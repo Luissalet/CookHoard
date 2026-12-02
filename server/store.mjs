@@ -37,12 +37,13 @@ function keepVersionOne(file) {
   } catch { /* unreadable file: normalizeKitchen reports it before we get here */ }
 }
 
-/** Read, transform and write under the cross-process lock. A transform that throws writes nothing. */
+/** Read, transform and write under the cross-process lock. Returning null skips the write. A throw writes nothing. */
 export function updateKitchen(transform, file = dataFile()) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   return withFileLock(file, () => {
     const current = readKitchen(file);
     const next = transform(structuredClone(current));
+    if (next === null) return current;
     keepVersionOne(file);
     writeKitchen(next, file);
     return next;

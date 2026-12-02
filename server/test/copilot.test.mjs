@@ -14,11 +14,16 @@ let server;
 let base;
 let scope;
 let before_env;
+let holdCapabilities;
 
 before(async () => {
   // A stand-in for Faustus: the capabilities probe and the panel script.
-  fake = http.createServer((req, res) => {
-    if (req.url === '/api/hoard-copilot/capabilities') { res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ contract_version: '1' })); }
+  fake = http.createServer(async (req, res) => {
+    if (req.url === '/api/hoard-copilot/capabilities') {
+      if (holdCapabilities) await holdCapabilities();
+      res.setHeader('content-type', 'application/json');
+      return res.end(JSON.stringify({ contract_version: '1' }));
+    }
     if (req.url === '/api/hoard-copilot/panel.js') { res.setHeader('content-type', 'application/javascript'); return res.end('export const panel = true;'); }
     res.statusCode = 404; return res.end('{}');
   });
@@ -42,6 +47,27 @@ after(async () => {
   if (!hadIndex) fs.rmSync(DIST, { recursive: true, force: true });
 });
 
+test('copilot info returns local metadata while discovery is blocked', async () => {
+  const started = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  holdCapabilities = async () => { started.resolve('probe'); await release.promise; };
+  const reply = fetch(`${base}/api/copilot/info`, { signal: AbortSignal.timeout(60000) });
+  try {
+    assert.equal(await Promise.race([reply.then(() => 'response'), started.promise]), 'response');
+    const response = await reply;
+    assert.equal(response.status, 200);
+    const info = await response.json();
+    assert.equal(info.app_id, 'cookhoard');
+    assert.equal(info.panel_url, '/api/copilot/panel.js');
+    assert.ok(info.data_space_id);
+  } finally {
+    holdCapabilities = null;
+    release.resolve();
+    const response = await reply.catch(() => null);
+    if (response && !response.bodyUsed) await response.arrayBuffer();
+  }
+});
+
 test('/api/copilot/info names the app and points at the same-origin panel', async () => {
   const response = await fetch(`${base}/api/copilot/info`);
   assert.equal(response.status, 200);
@@ -59,6 +85,13 @@ test('the panel script is relayed and the launcher is served', async () => {
   assert.equal(launcher.status, 200);
   assert.match(launcher.headers.get('content-type'), /javascript/);
   assert.match(await launcher.text(), /hoardCopilot/);
+});
+
+test('the settings link redirects to the discovered Faustus instance', async () => {
+  const info = await (await fetch(`${base}/api/copilot/info`)).json();
+  const response = await fetch(new URL(info.settings_url, base), { redirect: 'manual' });
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get('location'), process.env.HOARD_FAUSTUS_URL + '/studio/settings');
 });
 
 test('the page the app serves carries the launcher tag exactly once', async () => {

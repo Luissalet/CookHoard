@@ -29,6 +29,7 @@ export function withFileLock(file, fn, { timeoutMs = 15000, staleMs = 10000 } = 
       // holds this same lock. Retry only a readable lock owned by a live PID;
       // a genuine permission denial, missing or unreadable lock still throws.
       if (error.code !== 'EEXIST' && !(error.code === 'EPERM' && held && alive(held.pid))) throw error;
+      if (Date.now() >= deadline) throw new Error('La cocina está siendo modificada por otro proceso; inténtalo de nuevo en unos segundos.');
       // An empty file means its creator is between creating and writing it: only old ones count as abandoned.
       let stale;
       if (held) stale = !alive(held.pid) || Date.now() - (held.at || 0) > staleMs;
@@ -36,10 +37,12 @@ export function withFileLock(file, fn, { timeoutMs = 15000, staleMs = 10000 } = 
       if (stale) {
         // Only one contender wins the rename; the others see ENOENT and retry the exclusive create.
         const aside = `${lock}.stale.${process.pid}.${Date.now()}`;
-        try { fs.renameSync(lock, aside); fs.rmSync(aside, { force: true }); } catch { /* someone else took it over */ }
-        continue;
+        try {
+          fs.renameSync(lock, aside);
+          fs.rmSync(aside, { force: true });
+          continue;
+        } catch { /* wait before retrying a failed takeover */ }
       }
-      if (Date.now() > deadline) throw new Error('La cocina está siendo modificada por otro proceso; inténtalo de nuevo en unos segundos.');
       waited = Math.min(waited + 5, 40);
       sleepSync(waited);
     }

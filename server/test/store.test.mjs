@@ -141,3 +141,25 @@ test('a lock left by a dead process is taken over; a live one makes the other wa
   assert.deepEqual(readKitchen().savedIds, ['keep']);
   assert.ok(!fs.existsSync(`${file}.lock`));
 });
+
+test('the lock acquisition deadline also applies when a stale lock cannot be renamed', (t) => {
+  const s = scratch(); t.after(() => s.done());
+  const file = dataFile();
+  const lockFile = file + '.lock';
+  const start = Date.now();
+  fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, at: start - 60_000, token: 'test-holder' }));
+  let clock = start;
+  t.mock.method(Date, 'now', () => clock);
+  const rename = fs.renameSync;
+  let attempted = 0;
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (from === lockFile && ++attempted <= 2) {
+      clock += 1000;
+      throw Object.assign(new Error('test sharing violation'), { code: 'EPERM' });
+    }
+    return rename(from, to);
+  });
+  let acquired = false;
+  assert.throws(() => withFileLock(file, () => { acquired = true; }, { timeoutMs: 500 }), /otro proceso/);
+  assert.equal(acquired, false);
+});

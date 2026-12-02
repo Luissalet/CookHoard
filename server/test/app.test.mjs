@@ -40,6 +40,19 @@ test('health says who this is and carries the family block', async (t) => {
   assert.ok('ytdlp' in health && 'ffmpeg' in health && health.scheduler);
 });
 
+test('health reports an unreadable kitchen without losing the server', async (t) => {
+  const { base, dataDir } = await serve(t);
+  const kitchenFile = path.join(dataDir, 'kitchen.json');
+  fs.writeFileSync(kitchenFile, '{"version":999}');
+  const response = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(30000) });
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /formato desconocido/);
+  fs.rmSync(kitchenFile);
+  const recovered = await fetch(`${base}/api/health`);
+  assert.equal(recovered.status, 200);
+  assert.equal((await recovered.json()).service, 'cookhoard');
+});
+
 test('the agent catalogue lists every tool with hints, and calls need the token written in the data folder', async (t) => {
   const { base, token, dataDir } = await serve(t);
   assert.equal(fs.readFileSync(path.join(dataDir, 'mcp-token'), 'utf8'), token);

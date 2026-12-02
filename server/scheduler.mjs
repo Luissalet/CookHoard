@@ -32,17 +32,33 @@ export function runDaily({ force = false } = {}) {
   return result;
 }
 
-/** Start the daily scheduler. `tick` runs every minute; the first check happens at once (catch-up). */
+/** Start the daily scheduler. `tick` runs every minute; a separate startup check catches up after two seconds. */
 export function startScheduler({ enabled = process.env.COOKHOARD_SCHEDULER !== '0', intervalMs = 60000, setTimer = setInterval, clearTimer = clearInterval } = {}) {
   if (!enabled) return { enabled: false, stop() {}, tick() { return { ran: false, reason: 'disabled' }; } };
+  let running = true;
   const tick = () => {
-    if (now().getHours() < DAILY_HOUR) return { ran: false, reason: 'before_time' };
-    try { return runDaily(); } catch (error) { return { ran: false, reason: 'error', error: String(error?.message || error) }; }
+    if (!running) return { ran: false, reason: 'stopped' };
+    try {
+      if (now().getHours() < DAILY_HOUR) return { ran: false, reason: 'before_time' };
+      return runDaily();
+    } catch (error) {
+      return { ran: false, reason: 'error', error: String(error?.message || error) };
+    }
   };
   const timer = setTimer(tick, intervalMs);
   timer?.unref?.();
-  setTimeout(tick, 2000).unref?.();
-  return { enabled: true, tick, stop() { clearTimer(timer); } };
+  const startup = setTimeout(tick, 2000);
+  startup.unref?.();
+  return {
+    get enabled() { return running; },
+    tick,
+    stop() {
+      if (!running) return;
+      running = false;
+      clearTimeout(startup);
+      clearTimer(timer);
+    },
+  };
 }
 
 export function schedulerStatus(enabled = process.env.COOKHOARD_SCHEDULER !== '0') {

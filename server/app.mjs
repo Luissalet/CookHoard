@@ -16,6 +16,7 @@ import * as family from './hoard-link.js';
 import { createGuard, installSpa, installErrorHandlers, makeAgentRoutes, errorBody } from './hoard-commons/express.js';
 import { readOrCreateToken } from './hoard-commons/server.js';
 import { serviceAvailable } from './hoard-commons/fam-services.js';
+import { installCookCopilot } from './copilot.mjs';
 
 export { ROOT };
 
@@ -40,10 +41,14 @@ export function createApp({ dataDir, allowedHosts = process.env.COOKHOARD_ALLOWE
   app.use(createGuard({ allowedHosts }));
   app.use(express.json({ limit: '12mb' }));
 
-  app.get('/api/health', async (req, res) => {
-    const tools = await detectTools(getSettings(readKitchen()));
-    res.json({ service: 'cookhoard', version, ytdlp: tools.ytdlp ? { version: tools.ytdlp.version } : null, ffmpeg: tools.ffmpeg ? { version: tools.ffmpeg.version } : null,
-      links_media: await serviceAvailable('media'), scheduler: schedulerStatus(), tools: TOOLS_BY_NAME.size, hoard_link: family.healthBlock() });
+  app.get('/api/health', async (req, res, next) => {
+    try {
+      const tools = await detectTools(getSettings(readKitchen()));
+      res.json({ service: 'cookhoard', version, ytdlp: tools.ytdlp ? { version: tools.ytdlp.version } : null, ffmpeg: tools.ffmpeg ? { version: tools.ffmpeg.version } : null,
+        links_media: await serviceAvailable('media'), scheduler: schedulerStatus(scheduler.enabled), tools: TOOLS_BY_NAME.size, hoard_link: family.healthBlock() });
+    } catch (error) {
+      next(shaped(error));
+    }
   });
 
   // GET /api/agent/tools and POST /api/agent/call: Bearer token, result cap, one error envelope and the agent.call event of the family bus.
@@ -62,8 +67,10 @@ export function createApp({ dataDir, allowedHosts = process.env.COOKHOARD_ALLOWE
   app.get('/manifest.webmanifest', (req, res) => res.type('application/manifest+json').send(JSON.stringify(manifest())));
   app.get('/sw.js', (req, res) => res.set('Service-Worker-Allowed', '/').type('application/javascript').send(serviceWorker()));
 
-  if (serveStatic) installSpa(app, path.join(ROOT, 'apps', 'web', 'dist'), { express });
-  else app.all(/^\/api(\/.*)?$/, (req, res) => res.status(404).json({ error: 'Ruta no encontrada.', code: 'not_found' }));
+  if (serveStatic) {
+    installCookCopilot(app, directory);
+    installSpa(app, path.join(ROOT, 'apps', 'web', 'dist'), { express, copilot: false });
+  } else app.all(/^\/api(\/.*)?$/, (req, res) => res.status(404).json({ error: 'Ruta no encontrada.', code: 'not_found' }));
   installErrorHandlers(app);
 
   const scheduler = startBackground ? startScheduler() : { enabled: false, stop() {} };

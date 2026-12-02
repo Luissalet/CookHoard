@@ -5,6 +5,7 @@ import path from 'node:path';
 import { callTool } from '../tools/index.mjs';
 import { runDaily, startScheduler, readSchedulerState, schedulerStatus } from '../scheduler.mjs';
 import { readKitchen } from '../store.mjs';
+import { setClock } from '../clock.mjs';
 import { scratch, fakeHub, fixedClock } from './helpers.mjs';
 
 const expiring = (hub) => hub.log.events.filter((e) => e.type === 'cookhoard.pantry.expiring');
@@ -56,4 +57,31 @@ test('the timer waits for 09:00 and catches up when the app starts later; COOKHO
   assert.equal(startScheduler({ enabled: false }).enabled, false);
   process.env.COOKHOARD_SCHEDULER = '0';
   assert.equal(startScheduler().enabled, false);
+});
+
+test('stopping the scheduler cancels the startup check', async (t) => {
+  const s = scratch(); const hub = fakeHub(); t.after(() => s.done());
+  fixedClock('2026-09-10T09:05:00');
+  await callTool('pantry_set', { ingredient: 'yogur', expires_at: '2026-09-10' });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const scheduler = startScheduler({ enabled: true });
+  try {
+    scheduler.stop();
+    t.mock.timers.tick(2000);
+    assert.equal(scheduler.enabled, false);
+    assert.equal(scheduler.tick().reason, 'stopped');
+    assert.equal(expiring(hub).length, 0);
+    assert.equal(readSchedulerState().last_run, undefined);
+  } finally { scheduler.stop(); }
+});
+
+test('a clock error stays inside the scheduler tick and a later check can run', (t) => {
+  const s = scratch(); t.after(() => s.done());
+  setClock(() => { throw new Error('test clock unavailable'); });
+  const scheduler = startScheduler({ enabled: true });
+  try {
+    assert.deepEqual(scheduler.tick(), { ran: false, reason: 'error', error: 'test clock unavailable' });
+    fixedClock('2026-09-10T09:05:00');
+    assert.equal(scheduler.tick().ran, true);
+  } finally { scheduler.stop(); }
 });

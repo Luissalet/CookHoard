@@ -27,7 +27,7 @@ CookHoard is a small web app (Express and React, default `http://127.0.0.1:5210`
 
 **Tickets and prices**
 - Paste ticket text, read a photo or PDF with Kafka's extractor (text layer, OCR for scans), or import supermarket receipts found in the mail through Kafka. Food lines go to the pantry and the price book; lines it cannot recognise wait in a review queue where you say what they are (and it remembers), mark them as not food or ignore them for good. A model may suggest a match, shown but never applied by itself.
-- Pack sizes in product names ("3 KG", "500GR", "1,5L", "75 CL", "6 UDS", "6X125G") set the pantry quantity and the price per kg, L or unit. The store name is read from the ticket header when no known supermarket matches. Duplicate tickets are detected.
+- Pack sizes in product names ("3 KG", "500GR", "1,5L", "75 CL", "6 UDS", "6X125G") set the pantry quantity and the price per kg, L or unit. The store name is read from the ticket header when no known supermarket matches. Duplicate tickets are detected even when two imports overlap.
 - Costs: recipe and weekly menu cost from your own prices (median of recent purchases), spending per week and month from tickets, and food spending recorded in Ledger when it is running. Costs with missing prices are marked partial.
 - Price watching: `tantalus_watch_add` hands a product page to Tantalus.
 
@@ -80,7 +80,7 @@ Register [`faustus-plugin.json`](faustus-plugin.json) and set `COOKHOARD_DIR` to
 - Events: `cookhoard.recipe.imported`, `cookhoard.menu.planned`, `cookhoard.pantry.expiring`.
 - Optional services: Links Hoard (video links), Funes (audio transcription), Kafka (ticket documents and mail receipts), Ledger (food spending), Tantalus (price watching), all through the hub.
 
-**Faustus copilot.** Every page has a floating **Faustus** button that opens the assistant in a side panel. Conversation, model, memory and tools live in Faustus; this app only relays the panel and keeps no history. Without Faustus the button explains that the copilot is unavailable and the rest of the app is unaffected. Relay routes: `GET /api/copilot/info`, `GET /api/copilot/panel.js`, `GET /api/copilot/launcher.js`, `POST /api/copilot/proxy` (only the copilot's own Faustus routes; the Faustus token never reaches the browser).
+**Faustus copilot.** Every page has a floating **Faustus** button that opens the assistant in a side panel. Conversation, model, memory and tools live in Faustus; this app only relays the panel and keeps no history. Without Faustus the button explains that the copilot is unavailable and the rest of the app is unaffected. `GET /api/copilot/info` serves local panel metadata immediately. `GET /api/copilot/settings` redirects to the active settings page when opened. Panel relay routes are `GET /api/copilot/panel.js`, `GET /api/copilot/launcher.js` and `POST /api/copilot/proxy` (only the copilot's own Faustus routes; the Faustus token never reaches the browser).
 
 Each turn tells the assistant the current view (page, filters, servings of the open recipe, cooking step, import tab, pantry place, menu day, ticked shopping rows, price search), the active objects (open recipe, draft under review, pantry item being edited, this week's menu, ticked shopping rows, open price entry) and the fields typed in open forms and which changed. When the assistant finishes a turn the open views reload in place; forms keep what you typed. Saving sends only the fields you changed. The client is in `apps/web/src/copilot-context.js` and `apps/web/src/copilot-hooks.js`.
 

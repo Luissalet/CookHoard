@@ -64,7 +64,10 @@ export async function importTicketText(text, { store, date, source = 'text', doc
   const hint = useModel ? await suggestions(matched.filter((line) => line.status === 'queued'), lex) : { map: new Map(), note: 'desactivado' };
   const id = `ticket-${crypto.randomUUID().slice(0, 8)}`;
   const added = [];
+  let concurrentDuplicate;
   const state = updateKitchen((current) => {
+    concurrentDuplicate = current.tickets.find((ticket) => ticket.hash === hash);
+    if (concurrentDuplicate) return null;
     const ticket = { id, source, store: store ?? parsed.store, date: date ?? parsed.date ?? today(), total: parsed.total, ...(docId ? { docId } : {}), ...(fileName ? { fileName } : {}),
       hash, importedAt: nowIso(), warnings: [...parsed.warnings], lines: [] };
     matched.forEach((line, index) => {
@@ -82,6 +85,7 @@ export async function importTicketText(text, { store, date, source = 'text', doc
     reconcilePantry(current);
     return current;
   });
+  if (concurrentDuplicate) return { duplicate: true, ticket: ticketView(concurrentDuplicate, state), added_to_pantry: [] };
   const ticket = state.tickets[0];
   const view = pantryView(state, today());
   return { duplicate: false, ticket: ticketView(ticket, state),

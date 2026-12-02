@@ -188,3 +188,19 @@ test('a scan that Kafka is still reading is followed to the end; an empty or fai
   assert.equal(readKitchen().tickets.length, 1);
   assert.ok(hub.log.calls.length >= 2);
 });
+
+test('overlapping imports of the same ticket apply its items and prices once', async (t) => {
+  const hub = setup(t, { chat: () => ({ ok: true, json: { lines: [] } }) });
+  const text = 'MERCADONA\n05/09/2026\nZZQ KRL 2,00\nLECHE ENTERA 1L 0,95\nTOTAL 2,95';
+  const args = { text };
+  const results = await Promise.all([callTool('ticket_import_text', args), callTool('ticket_import_text', args)]);
+  assert.equal(hub.log.chats.length, 2, 'both calls passed the initial duplicate check');
+  assert.equal(readKitchen().tickets.length, 1);
+  assert.equal(readKitchen().priceBook.length, 1);
+  assert.deepEqual(results.map((result) => result.duplicate).sort(), [false, true]);
+  const [original, duplicate] = results.sort((a, b) => Number(a.duplicate) - Number(b.duplicate));
+  assert.equal(duplicate.ticket.id, original.ticket.id);
+  assert.deepEqual(duplicate.added_to_pantry, []);
+  const pantry = await callTool('pantry_list', {});
+  assert.equal(pantry.items.find((item) => item.id === 'leche').qty, 1);
+});
