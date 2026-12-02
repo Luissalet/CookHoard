@@ -6,37 +6,37 @@ A local kitchen app: recipes, a pantry with expiry dates, a weekly menu, a shopp
 
 ## What it is
 
-CookHoard is a small web app (Express and React, default `http://127.0.0.1:5210`) plus an MCP server that Faustus starts. Both use the same tools and the same `kitchen.json`. Nothing needs an account or leaves the computer, except the video links you ask it to read. When something cannot run (no yt-dlp, no ffmpeg, no local model, Funes, Kafka, Ledger or Tantalus unreachable) the answer says so; it never fills in data it did not read.
+CookHoard is a local web app (Express and React, on `http://127.0.0.1:5210` by default) with an MCP bridge for Faustus. Both use the same tools and share `kitchen.json` when pointed at the same data folder. The core app works without an account. Imports can make web requests, and optional features send the relevant text, media or requests to the services configured through the Hub.
 
 ## What it does
 
 **Recipes**
-- Search and filter by time, diet, source and saved. Scale servings, see cost per serving, approximate nutrition and print.
-- Cooking history: rating, notes, servings made and eaten, minutes and whether you would make it again, with a view of the latest records of every recipe (deleted recipes keep their records).
-- Cooking mode: one step at a time in large type, timers with sound and vibration, ingredient list on the side, keyboard navigation and a screen wake lock where the browser allows it.
+- Search and filter by time, diet, source and saved recipes. Scale servings, see cost per serving and approximate nutrition when available, and print. Add missing ingredients to the shopping list or delete your own recipes from the detail view. Agents can also create and edit recipes directly.
+- Cooking history records ratings, notes, servings made and eaten, and minutes. Browse the latest 20, 50 or 100 records across recipes, including deleted recipes. `record_cooking` can also record whether you would make the recipe again.
+- Cooking mode shows one step at a time in large type, with step and custom timers, an optional ingredient list and keyboard navigation. Sound, vibration and screen wake lock depend on browser support.
 - **Check quantities**: compares the selected servings with the pantry and shows required, covered and missing amounts, with optional ingredients and unconfirmed units separate. It does not reserve or consume anything. See [docs/RECIPE_CHECK.md](docs/RECIPE_CHECK.md).
 
 **Importing recipes**
-- From a video or reel (Instagram, TikTok, YouTube, Facebook): the link is read by Links Hoard through the hub when it is running, otherwise by the yt-dlp on this machine. It reads caption and subtitles; if that is not enough the audio is transcribed by Funes, and with ffmpeg and a vision model the on-screen text is read from key frames.
-- From text, in Spanish or English, with or without section headers, bullets or numbering; from a recipe page (JSON-LD).
-- A deterministic parser reads the text first and a local model fills gaps. Spoken text is read as prose (ingredients with the nearest spoken amount, steps grouped at "cuando", "después", "una vez", timers when a duration is said). The result is always a draft: every ingredient and step shows the line it came from and whether its number was found in the source, and nothing is saved until you accept it. The thumbnail is stored locally.
+- From a video or reel (Instagram, TikTok, YouTube, Facebook). By default the app tries Links Hoard through the Hub and uses local yt-dlp if that service is unavailable. It reads descriptions and subtitles when available. With the relevant settings enabled, Funes can transcribe audio when there are no subtitles or usable ingredient list, and local ffmpeg plus a vision model can read key frames when the available text is insufficient.
+- From pasted text in Spanish or English, with or without section headers, bullets or numbering. A recipe page with usable JSON-LD is saved directly. Recognisable recipe text on a page without usable JSON-LD can produce a draft. Agents can also import JSON-LD directly with `import_recipe_jsonld`.
+- The text parser runs first. The model configured through the Hub can help fill gaps in a draft. The speech parser uses nearby quantities, phrases such as “cuando”, “después” and “una vez”, and durations for timers. Text, video and unstructured page drafts are stored for review and become recipes when accepted. Review shows the source and verification status where available. Video thumbnails are stored locally when they can be fetched.
 
 **Pantry and ingredients**
-- Items live in the fridge, pantry or freezer, with quantity, opened date and expiry. A date you type is exact; one from general storage rules is estimated and always labelled `≈` with its basis. Cooked leftovers enter the fridge with a date.
+- Filter items by fridge, pantry or freezer. Edit quantities, mark an item as opened or used up, and set, estimate or clear its expiry. The pantry marks an estimated date with `≈` and shows its basis. Uneaten portions recorded in the cooking history go into the fridge as leftovers with an estimated expiry.
 - Own ingredient dictionary: unknown ingredients are created on the fly; add ingredients with category, aliases and shelf life, and teach aliases (for example a ticket abbreviation) that apply to recipes and tickets from then on.
 
 **Tickets and prices**
-- Paste ticket text, read a photo or PDF with Kafka's extractor (text layer, OCR for scans), or import supermarket receipts found in the mail through Kafka. Food lines go to the pantry and the price book; lines it cannot recognise wait in a review queue where you say what they are (and it remembers), mark them as not food or ignore them for good. A model may suggest a match, shown but never applied by itself.
+- Paste ticket text, enter the local path of a photo or PDF for Kafka to extract (OCR for scans), or import supermarket receipts that Kafka has already read from mail. Recognised food lines go to the pantry and the price book. In the review queue, map a line and teach its name, mark it as non-food or ignore future matches. Model suggestions need confirmation.
 - Pack sizes in product names ("3 KG", "500GR", "1,5L", "75 CL", "6 UDS", "6X125G") set the pantry quantity and the price per kg, L or unit. The store name is read from the ticket header when no known supermarket matches. Duplicate tickets are detected even when two imports overlap.
-- Costs: recipe and weekly menu cost from your own prices (median of recent purchases), spending per week and month from tickets, and food spending recorded in Ledger when it is running. Costs with missing prices are marked partial.
-- Price watching: `tantalus_watch_add` hands a product page to Tantalus.
+- Prices shows the last price, 90-day median, cheapest store, price history and a form for adding prices by hand. Recipe and menu costs use your price book, with the latest known price as a fallback when no recent price exists. Missing prices make cost totals partial. See ticket spending by week and month, compare it with the weekly budget and see food spending from Ledger when available.
+- Product monitoring: submit a product page from Prices or with `tantalus_watch_add`. CookHoard adds it to a Tantalus watcher.
 
 **Menu, shopping and suggestions**
-- Weekly menu with servings per day, ingredient totals with stock subtracted, and a shopping list grouped by supermarket section in an order you choose. Copy as text or Markdown, print, mark items as bought (they move to the pantry).
-- What to cook: dinner ideas ranked by what you have, what is about to expire, the season and how recently you cooked each dish; leftovers appear as options. With a `servings` target, recommendations check required quantities and deficits.
-- Daily routine: at 09:00 (and at startup if missed) CookHoard sends `cookhoard.pantry.expiring` on the family bus when something expires within two days.
+- Generate a weekly menu, swap dishes or choose a recipe and servings for each day, review ingredient totals against pantry stock and add deficits to the shopping list. The list shows price estimates and groups items in your chosen supermarket section order. Add or remove items, copy as text or Markdown, print, and mark selected items as bought to move them to the pantry.
+- What to cook ranks dinner ideas by what you have, what is about to expire, the season and how recently you cooked each dish. Leftovers appear as options. With a `servings` target, `what_to_cook` checks quantities and deficits. Today shows dinner ideas, upcoming expiries, today's menu, weekly spending and pending items.
+- The daily routine runs from 09:00 local time, with a catch-up at startup if today's run was missed. It emits `cookhoard.pantry.expiring` on the family bus for items that are overdue or due within two days.
 
-**Interface.** Spanish first with an English toggle, dark by default with a light theme, installable as a web app, usable at phone width. Screens: Hoy, Recetas, Importar, Despensa, Menú, Compra, Precios, Ajustes.
+**Interface.** Spanish and a dark theme by default, with English and a light theme available in Settings. The web app is installable and has a mobile layout. Screens include Today, Recipes, Import, Pantry, Menu, Shopping, Prices and Settings.
 
 ## How to run it
 
@@ -48,7 +48,7 @@ npm run build        # builds the web interface into apps/web/dist
 npm start            # app on http://127.0.0.1:5210
 ```
 
-For videos on Windows: `winget install yt-dlp.yt-dlp` and `winget install Gyan.FFmpeg`. Instagram and TikTok often refuse anonymous downloads: in Ajustes choose the browser whose cookies to use (Edge, Chrome or Firefox) or a `cookies.txt` file. A yt-dlp path or cookies set in Ajustes go first, and the family tools are asked only when there is none.
+For videos on Windows, yt-dlp and ffmpeg can be installed with `winget install yt-dlp` and `winget install Gyan.FFmpeg`. If a site requires a session, choose Edge, Chrome or Firefox in Settings, or enter a `cookies.txt` path. The file takes precedence over the browser choice. An explicit yt-dlp path in Settings or `COOKHOARD_YTDLP`, or a cookie setting, puts the local route first when available. The next route is tried when the first is unavailable.
 
 **Ajustes** covers language, theme, weekly budget, default servings, shopping section order, supermarket names for mail tickets, yt-dlp path, cookies, reading on-screen text, transcription with Funes, status of yt-dlp, ffmpeg, models, hub and the daily routine, backup download and restore, and the ingredient dictionary.
 
@@ -56,35 +56,38 @@ For videos on Windows: `winget install yt-dlp.yt-dlp` and `winget install Gyan.F
 
 | Variable | Meaning |
 | --- | --- |
-| `COOKHOARD_PORT` (or `PORT`) | Port, default 5210. With `PORT_STRICT=1` the app exits instead of choosing another port. |
-| `COOKHOARD_DATA_DIR` | Data folder. Default `%LOCALAPPDATA%\CookHoard` on Windows, `~/.local/share/CookHoard` elsewhere. |
-| `COOKHOARD_ALLOWED_HOSTS` | Extra host names allowed besides localhost. |
+| `COOKHOARD_PORT` (or `PORT`) | Preferred port, default 5210. If it is occupied, the app looks for another port. With `PORT_STRICT=1` it exits. |
+| `COOKHOARD_DATA_DIR` | Data folder. Defaults to `%LOCALAPPDATA%\CookHoard` when `LOCALAPPDATA` is set and to `~/.local/share/CookHoard` otherwise. |
+| `COOKHOARD_ALLOWED_HOSTS` | Comma-separated additional host names for request validation. The app listens on `127.0.0.1`. |
 | `COOKHOARD_SCHEDULER=0` | Turn off the daily routine. |
 | `COOKHOARD_YTDLP`, `COOKHOARD_FFMPEG`, `COOKHOARD_PYTHON` | Paths to yt-dlp and ffmpeg (a program, or a `.js`/`.mjs` script run with Node) and the Python that runs `python -m yt_dlp`. `HOARD_YTDLP`, `HOARD_FFMPEG` and the shared folder `$HOARD_HOME/bin` (default `~/.hoard/bin`) are found too. |
 | `COOKHOARD_ALLOW_PRIVATE_URLS=1` | Allow recipe pages and thumbnails from the local network. By default only public addresses are opened (loopback, private, link-local and cloud-metadata addresses are refused, redirects included). |
 | `COOKHOARD_URL`, `COOKHOARD_TOKEN`, `COOKHOARD_TOKEN_FILE` | Where the bridge finds the app and its token. |
 | `COOKHOARD_AUTOSTART=0` | The bridge does not start the app. |
 | `COOKHOARD_MODE=inprocess` | The bridge never proxies; it runs the tools itself. |
-| `HOARD_FAUSTUS_URL`, `HOARD_COPILOT=0` | Faustus address (default `http://127.0.0.1:7000`); turn the copilot off. |
+| `COOKHOARD_FAUSTUS_URL` (or `HOARD_FAUSTUS_URL`), `HOARD_FAUSTUS_TOKEN`, `HOARD_COPILOT=0` | Copilot server URL, with `http://127.0.0.1:7000` and `http://127.0.0.1:7001` as defaults, optional relay token, and switch to turn off the copilot. |
+| `HOARD_HUB_URL`, `HOARD_HUB_DATA_DIR`, `HOARD_LINK_DIR` | Override the Hub URL or point to a folder used to discover it. The default Hub URL is `http://127.0.0.1:8810`. |
+| `HOARD_EVENTS=0`, `HOARD_SKILLS=0` | Disable family event emission or the MCP skill tools, respectively. |
+| `VITE_PORT` | Port for the optional web development server (`npm run dev --workspace @cookhoard/web`), default 5173. |
 
 ### Data
 
-Everything is in the data folder: `kitchen.json` (recipes, pantry, shopping list, dictionary, tickets, price book, drafts, settings), `media/` (thumbnails), `mcp-token`, `app-url`, `app.pid`, `scheduler.json`. Older kitchen files are upgraded on first write, keeping the original as a `.bak`. `export_kitchen` and `import_kitchen` accept both versions.
+The data folder holds `kitchen.json` (recipes, cooking history, menu, pantry, shopping list, dictionary, tickets, price book, drafts and settings), `media/` for thumbnails, and the app's connection and scheduler files (`mcp-token`, `app-url`, `app.pid`, `scheduler.json`). It can also contain `copilot-space-id` and a `skills/` folder. A v1 kitchen is upgraded on first write, with the original kept as `kitchen.json.v1.bak`. `export_kitchen` returns the current kitchen as JSON. `import_kitchen` merges supported v1 or v2 records into the current kitchen and can restore this week's menu. Settings are kept from the current kitchen. The JSON backup does not include thumbnail files.
 
 ## Connection with Faustus and the Hub
 
-Register [`faustus-plugin.json`](faustus-plugin.json) and set `COOKHOARD_DIR` to this folder. Faustus launches `apps/mcp/bootstrap.mjs`; that bridge sends every tool call to the running app, starts the app if it is not answering, and runs the tools in the same process if the app cannot start. App and bridge write the same file under a lock.
+Register [`faustus-plugin.json`](faustus-plugin.json) and point `COOKHOARD_DIR` at this folder. For an isolated instance, give the app its own `COOKHOARD_PORT` and `COOKHOARD_DATA_DIR` and point the bridge at the matching URL and data folder. The manifest exposes these connection settings as `APP_URL`, `TOKEN_FILE` and `DATA_DIR`. Faustus launches `apps/mcp/bootstrap.mjs` over stdio. The bridge normally proxies calls to the app and can start it on demand or run the tools in-process if the app is unreachable. The app and bridge write the shared kitchen under a lock. If a write loses its response and the outcome is unknown, the bridge asks you to check the current state before retrying.
 
-- The web app calls the same tools as the assistant through `POST /api/tools/:name`. Agent routes: `GET /api/health`, `GET /api/agent/tools`, `POST /api/agent/call` with `Authorization: Bearer <contents of mcp-token>` (requests must come from the local machine; large results are cut with a `truncated` block). Errors share one envelope `{ error, code?, hint?, issues? }`.
-- MCP tools, by group: recipes (`find_recipes`, `get_recipe`, `recipe_check`, `save_recipe`, `update_recipe`, `delete_recipe`, `set_recipe_saved`, `saved_recipes`, `record_cooking`, `cooking_history`), import (`import_recipe_url`, `import_recipe_jsonld`, `import_recipe_video`, `import_recipe_text`, the `recipe_draft_*` family), pantry and ingredients (`pantry_list`, `pantry_set`, `set_expiry`, `use_expiring`, `ingredients_search`, `ingredient_add`, `ingredient_alias_add`), menu and shopping (`recommend_recipes`, `plan_week`, `set_menu_day`, `change_menu_day`, `menu_ingredients`, `add_menu_missing`, `shopping_list`, `shopping_mark_bought`), tickets and prices (`ticket_import_text`, `ticket_import_file`, `ticket_import_mail`, `tickets_list`, `ticket_review_list`, `ticket_line_map`, `price_book`, `tantalus_watch_add`), and `kitchen_state`, `export_kitchen`, `import_kitchen`. The full catalogue with arguments is in [docs/API.md](docs/API.md), generated from the code.
-- Events: `cookhoard.recipe.imported`, `cookhoard.menu.planned`, `cookhoard.pantry.expiring`.
-- Optional services: Links Hoard (video links), Funes (audio transcription), Kafka (ticket documents and mail receipts), Ledger (food spending), Tantalus (price watching), all through the hub.
+- The web interface calls `POST /api/tools/:name` with the tool arguments as the JSON body. Local agent routes are `GET /api/health`, `GET /api/agent/tools` and `POST /api/agent/call`. The call route takes `{ name, arguments }` and requires `Authorization: Bearer <token>` using the app's token. Large results can be shortened with a `truncated` block. Tool errors include `error` and may include `code`, `hint`, `issues`, `details` or `candidates`. The app serves thumbnails at `/media/:file` and web app files at `/manifest.webmanifest` and `/sw.js`.
+- Kitchen MCP tools, by group: recipes (`find_recipes`, `get_recipe`, `recipe_check`, `save_recipe`, `update_recipe`, `delete_recipe`, `set_recipe_saved`, `saved_recipes`, `record_cooking`, `cooking_history`), import (`import_recipe_url`, `import_recipe_jsonld`, `import_recipe_video`, `import_recipe_text`, `recipe_drafts_list`, `recipe_draft_get`, `recipe_draft_accept`, `recipe_draft_discard`), pantry and ingredients (`pantry_list`, `pantry_set`, `set_expiry`, `use_expiring`, `ingredients_search`, `ingredient_add`, `ingredient_alias_add`), menu, shopping and suggestions (`recommend_recipes`, `what_to_cook`, `plan_week`, `set_menu_day`, `change_menu_day`, `menu_ingredients`, `add_menu_missing`, `shopping_list`, `shopping_mark_bought`, `add_kitchen_item`, `set_kitchen_item`, `remove_kitchen_item`), tickets, prices and costs (`ticket_import_text`, `ticket_import_file`, `ticket_import_mail`, `tickets_list`, `ticket_review_list`, `ticket_line_map`, `price_book`, `price_add`, `recipe_cost`, `menu_cost`, `food_spending`, `tantalus_watch_add`), status and kitchen data (`today_overview`, `cookhoard_status`, `settings_get`, `settings_set`, `kitchen_state`, `export_kitchen`, `import_kitchen`). The full catalogue with arguments is in [docs/API.md](docs/API.md), generated from the code.
+- Events: `cookhoard.recipe.imported` when a draft is accepted, `cookhoard.menu.planned` when the app generates a menu or picks a replacement for a day, and `cookhoard.pantry.expiring` from the daily routine.
+- Optional services: Links Hoard (video links), Funes (audio transcription), Kafka (ticket documents and mail receipts), Ledger (food spending), Tantalus (product monitoring), all through the hub.
 
-**Faustus copilot.** Every page has a floating **Faustus** button that opens the assistant in a side panel. Conversation, model, memory and tools live in Faustus; this app only relays the panel and keeps no history. Without Faustus the button explains that the copilot is unavailable and the rest of the app is unaffected. `GET /api/copilot/info` serves local panel metadata immediately. `GET /api/copilot/settings` redirects to the active settings page when opened. Panel relay routes are `GET /api/copilot/panel.js`, `GET /api/copilot/launcher.js` and `POST /api/copilot/proxy` (only the copilot's own Faustus routes; the Faustus token never reaches the browser).
+**Faustus copilot.** When enabled and the web interface is served, a floating **Faustus** button opens the assistant in a side panel. Faustus runs the conversation, model, memory and tools. If Faustus is unavailable, the panel shows a retry option. `GET /api/copilot/info` serves local panel metadata immediately. `GET /api/copilot/settings` redirects to the active settings page when opened. Panel relay routes are `GET /api/copilot/panel.js`, `GET /api/copilot/launcher.js` and `POST /api/copilot/proxy`. The relay uses the Faustus token on the server.
 
-Each turn tells the assistant the current view (page, filters, servings of the open recipe, cooking step, import tab, pantry place, menu day, ticked shopping rows, price search), the active objects (open recipe, draft under review, pantry item being edited, this week's menu, ticked shopping rows, open price entry) and the fields typed in open forms and which changed. When the assistant finishes a turn the open views reload in place; forms keep what you typed. Saving sends only the fields you changed. The client is in `apps/web/src/copilot-context.js` and `apps/web/src/copilot-hooks.js`.
+Each turn supplies the current view, relevant open objects and fields from open forms, such as the active recipe and its servings, the cooking step and timers, the draft under review or the selected shopping rows. Subscribed views refresh in place after the turn. Editors that track changed fields keep unsaved edits and send only changes when saved. The client is in `apps/web/src/copilot-context.js` and `apps/web/src/copilot-hooks.js`.
 
-**Skills.** `faustus-plugin.json` names the procedures from the family's skill library that fit this app (`recipe-import-and-menu-planning`, `web-to-clean-markdown`); the hub's Skills tab shows and changes them.
+**Skills.** `faustus-plugin.json` declares `recipe-import-and-menu-planning` and `web-to-clean-markdown`. When the bridge has skills in the data folder, it offers `skills_list`, `skill_read` and a prompt for each skill.
 
 ## Project layout
 
@@ -112,13 +115,13 @@ Tests use invented recipes and tickets, a fake yt-dlp, a fake hub and an injecta
 
 ## Limits
 
-- Video import depends on the platform allowing the download. Without cookies Instagram and TikTok often refuse; the draft then says so and uses whatever text you paste.
-- A receipt photo or PDF is read, not filed: Kafka keeps no copy of it.
-- Reading audio, key frames, photos and mail needs Funes, a vision model, Kafka and the hub running.
+- Video import depends on platform access. If the video tools are unavailable or the platform refuses the download, CookHoard can try the description from the page or use the text you provide. It reports when it has too little material to import.
+- For a photo or PDF receipt, CookHoard uses Kafka's stateless extractor when available. With an older Kafka that lacks it, the fallback files the document in Kafka and reads its text back.
+- Audio transcription uses Funes through the Hub. Key frames use local ffmpeg and the configured vision model. Receipt files and mail use Kafka through the Hub, while ticket text can be pasted directly.
 - Expiry dates not typed by you are estimates from general rules, not the date printed on the package.
 - Costs and spending are only as complete as your price book; incomplete totals are marked.
 - Stock checks look at required quantities only, not expiry or food suitability. Conversions are g/kg and ml/L only; package sizes and densities are not inferred. Scaling requires a known recipe yield.
-- Texts coming from the server (reasons, notes) are in Spanish in both interface languages. Recipes are not translated.
+- Some server notes and recommendation reasons remain in Spanish in both interface languages. Recipe content keeps its original language.
 
 ## Licence
 
