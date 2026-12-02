@@ -3,6 +3,8 @@
 import fs from 'node:fs';
 import { sleepSync } from './hoard-commons/server.js';
 
+const LOCK_TIMEOUT = 'La cocina está siendo modificada por otro proceso; inténtalo de nuevo en unos segundos.';
+
 const alive = (pid) => {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
@@ -17,7 +19,8 @@ export function withFileLock(file, fn, { timeoutMs = 15000, staleMs = 10000 } = 
   const deadline = Date.now() + timeoutMs;
   const token = `${process.pid}:${Date.now()}:${Math.random().toString(36).slice(2)}`;
   let waited = 0;
-  for (;;) {
+  for (let retry = false; ; retry = true) {
+    if (retry && Date.now() >= deadline) throw new Error(LOCK_TIMEOUT);
     try {
       const fd = fs.openSync(lock, 'wx');
       fs.writeSync(fd, JSON.stringify({ pid: process.pid, at: Date.now(), token }));
@@ -29,7 +32,7 @@ export function withFileLock(file, fn, { timeoutMs = 15000, staleMs = 10000 } = 
       // holds this same lock. Retry only a readable lock owned by a live PID;
       // a genuine permission denial, missing or unreadable lock still throws.
       if (error.code !== 'EEXIST' && !(error.code === 'EPERM' && held && alive(held.pid))) throw error;
-      if (Date.now() >= deadline) throw new Error('La cocina está siendo modificada por otro proceso; inténtalo de nuevo en unos segundos.');
+      if (Date.now() >= deadline) throw new Error(LOCK_TIMEOUT);
       // An empty file means its creator is between creating and writing it: only old ones count as abandoned.
       let stale;
       if (held) stale = !alive(held.pid) || Date.now() - (held.at || 0) > staleMs;

@@ -2,10 +2,10 @@ import { buildCopilot, LAUNCHER_PATH } from './hoard-commons/copilot.js';
 
 const SETTINGS_PATH = '/api/copilot/settings';
 
-export function installCookCopilot(app, dataDir) {
+export function installCookCopilot(app, identityDir) {
   if (process.env.HOARD_COPILOT?.trim() === '0') return;
   let copilot;
-  const current = () => (copilot ??= buildCopilot({ appId: 'cookhoard', appName: 'CookHoard', dataDir }));
+  const current = () => (copilot ??= buildCopilot({ appId: 'cookhoard', appName: 'CookHoard', dataDir: identityDir }));
   app.locals.hoardCopilotReady = async () => current().info;
 
   app.get('/api/copilot/info', (req, res) => {

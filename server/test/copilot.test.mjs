@@ -114,3 +114,35 @@ test('the manifest declares the copilot contract and what the context sends', ()
   for (const key of ['recipe', 'draft', 'pantry_item', 'view.editor']) assert.ok(copilot.context.includes(key), key);
   assert.deepEqual(manifest['x-events'], ['cookhoard.pantry.expiring', 'cookhoard.recipe.imported', 'cookhoard.menu.planned']);   // the existing declarations are untouched
 });
+
+test('copilot keeps the saved space when the family token path is separate', async (t) => {
+  const { createApp } = await import('../app.mjs');
+  const fixture = fs.mkdtempSync(path.join(scope.dir, 'copilot-identity-'));
+  const kitchenDir = path.join(fixture, 'kitchen');
+  const tokenDir = path.join(fixture, 'family');
+  const spaceId = 'c635c4ff-788e-4e31-b409-db20c16c13da';
+  fs.mkdirSync(tokenDir);
+  fs.writeFileSync(path.join(tokenDir, 'copilot-space-id'), spaceId);
+
+  const oldTokenFile = process.env.HOARD_TOKEN_FILE;
+  const oldDataDir = process.env.COOKHOARD_DATA_DIR;
+  t.after(() => {
+    if (oldTokenFile === undefined) delete process.env.HOARD_TOKEN_FILE;
+    else process.env.HOARD_TOKEN_FILE = oldTokenFile;
+    process.env.COOKHOARD_DATA_DIR = oldDataDir;
+  });
+  process.env.HOARD_TOKEN_FILE = path.join(tokenDir, 'family-token.fixture');
+  const { app } = createApp({ dataDir: kitchenDir });
+  const listener = await new Promise((resolve) => {
+    const running = app.listen(0, '127.0.0.1', () => resolve(running));
+  });
+  t.after(() => {
+    listener.closeAllConnections();
+    return new Promise((resolve) => listener.close(resolve));
+  });
+
+  const response = await fetch(`http://127.0.0.1:${listener.address().port}/api/copilot/info`);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).data_space_id, spaceId);
+  assert.equal(fs.existsSync(path.join(kitchenDir, 'copilot-space-id')), false);
+});

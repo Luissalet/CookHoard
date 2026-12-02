@@ -34,7 +34,7 @@ export function createApp({ dataDir, allowedHosts = process.env.COOKHOARD_ALLOWE
   const directory = resolveDataDir();
   fs.mkdirSync(directory, { recursive: true });
   const token = loadToken(directory);
-  family.configure({ app: 'cookhoard', dataDir: directory });
+  const { tokenFile } = family.configure({ app: 'cookhoard', dataDir: directory });
 
   const app = express();
   app.disable('x-powered-by');
@@ -68,7 +68,7 @@ export function createApp({ dataDir, allowedHosts = process.env.COOKHOARD_ALLOWE
   app.get('/sw.js', (req, res) => res.set('Service-Worker-Allowed', '/').type('application/javascript').send(serviceWorker()));
 
   if (serveStatic) {
-    installCookCopilot(app, directory);
+    installCookCopilot(app, path.dirname(tokenFile));
     installSpa(app, path.join(ROOT, 'apps', 'web', 'dist'), { express, copilot: false });
   } else app.all(/^\/api(\/.*)?$/, (req, res) => res.status(404).json({ error: 'Ruta no encontrada.', code: 'not_found' }));
   installErrorHandlers(app);

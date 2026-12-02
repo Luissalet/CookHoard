@@ -163,3 +163,32 @@ test('the lock acquisition deadline also applies when a stale lock cannot be ren
   assert.throws(() => withFileLock(file, () => { acquired = true; }, { timeoutMs: 500 }), /otro proceso/);
   assert.equal(acquired, false);
 });
+
+test('a successful stale lock rename does not allow acquisition after the deadline', (t) => {
+  const s = scratch(); t.after(() => s.done());
+  const file = dataFile();
+  const lockFile = `${file}.lock`;
+  const start = Date.now();
+  fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, at: start - 60_000, token: 'test-holder' }));
+
+  let clock = start;
+  t.mock.method(Date, 'now', () => clock);
+  const rename = fs.renameSync;
+  const renamed = t.mock.method(fs, 'renameSync', (from, to) => {
+    rename(from, to);
+    if (from === lockFile) clock += 1000;
+  });
+  const open = fs.openSync;
+  let acquisitionAttempts = 0;
+  t.mock.method(fs, 'openSync', (target, flags, ...rest) => {
+    if (target === lockFile && flags === 'wx') acquisitionAttempts++;
+    return open(target, flags, ...rest);
+  });
+
+  const work = t.mock.fn();
+  assert.throws(() => withFileLock(file, work, { timeoutMs: 500 }), /otro proceso/);
+  assert.equal(renamed.mock.callCount(), 1);
+  assert.equal(acquisitionAttempts, 1);
+  assert.equal(work.mock.callCount(), 0);
+  assert.equal(fs.existsSync(lockFile), false);
+});
