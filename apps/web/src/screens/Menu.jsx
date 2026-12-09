@@ -28,6 +28,7 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [agendaPending, setAgendaPending] = useState(null);
+  const [pinPending, setPinPending] = useState(null);
   const menu = state.data?.menu;
   const archive = state.data?.menu_archive;
   const arrival = useFamilyArrival(Boolean(day), menu?.days[day - 1]?.title, (title) => {
@@ -48,6 +49,12 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
     const result = await call('menu_archive_document', { week });
     if (result.status !== 'filed') throw new Error(t('menu.archiveUnavailable'));
   }, t('menu.archiveSaved'));
+  async function togglePin(day, pinned) {
+    setPinPending({ day, pinned });
+    await act(() => call('set_menu_day_pinned', { day, week, pinned }));
+    setPinPending(null);
+  }
+
   async function toggleAgenda(agendaMenu) {
     setAgendaPending(agendaMenu);
     await act(() => call('settings_set', { settings: { agendaMenu } }), t(agendaMenu ? 'menu.agendaOn' : 'menu.agendaOff'));
@@ -83,6 +90,7 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
             {menu.days.map((d, i) => {
               const estimate = cost.data?.days?.[i];
               const dayCost = estimate?.cost;
+              const pinned = pinPending?.day === i + 1 ? pinPending.pinned : Boolean(d.pinned);
               const portions = d.servings ?? (estimate?.recipe_id === d.recipeId ? estimate.servings : null);
               return (
                 <article key={i} className="day card" ref={day === i + 1 ? arrival : null} tabIndex={day === i + 1 ? -1 : undefined}>
@@ -102,8 +110,8 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
                     {week && <>
                       <button className="btn btn-small" onClick={() => change(i + 1)} disabled={busy}>{t('menu.change')}</button>
                       <button className="btn btn-small" onClick={() => setPicking({ day: i + 1, current: d })}>{t('menu.choose')}</button>
-                      <label className="check small"><input type="checkbox" checked={Boolean(d.pinned)} disabled={busy}
-                        onChange={(event) => act(() => call('set_menu_day_pinned', { day: i + 1, week, pinned: event.target.checked }))} />
+                      <label className="check small"><input type="checkbox" checked={pinned} disabled={busy}
+                        onChange={(event) => togglePin(i + 1, event.target.checked)} />
                         {t('menu.pin')}
                       </label>
                     </>}
