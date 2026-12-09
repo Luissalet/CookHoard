@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { callTool } from '../tools/index.mjs';
+import { createApp } from '../app.mjs';
 import { scratch, fakeHub, fixedClock } from './helpers.mjs';
 
 test('a menu shopping preview scales selected meals and subtracts partial stock without saving', async (t) => {
@@ -138,4 +139,32 @@ test('the next weekly menu has its own quantities and becomes current on Monday'
   fixedClock('2026-09-14T10:00:00');
   await callTool('plan_week', { week: 'next' });
   assert.deepEqual((await callTool('kitchen_state')).menu, upcoming.menu);
+});
+
+test('upcoming meals appear in the family calendar and resolve by date when the week changes', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const { recipe } = await callTool('save_recipe', { title: 'Calendar stew', servings: 2, ingredients: ['arroz'], steps: ['Cook.'] });
+  await callTool('set_menu_day', { week: 'next', day: 4, recipe_id: recipe.id, servings: 4, plan_if_missing: true });
+  const server = createApp({ serveStatic: false }).app.listen(0, 'localhost');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  if (!server.listening) await new Promise((resolve) => server.once('listening', resolve));
+  const agenda = `http://localhost:${server.address().port}/api/family/agenda?from=2026-09-17&to=2026-09-17`;
+  const response = async () => (await fetch(agenda)).json();
+  assert.deepEqual((await response()).items, []);
+
+  await callTool('settings_set', { settings: { agendaMenu: true } });
+  const [event] = (await response()).items;
+  assert.deepEqual([event.title, event.start, event.all_day, event.url],
+    [recipe.title, '2026-09-17', true, 'hoard://cookhoard/menu-day/2026-09-17']);
+  const date = '2026-09-17';
+  assert.equal((await callTool('kitchen_state', { day_date: date })).menu_selection, 'next');
+  fixedClock('2026-09-14T10:00:00');
+  const view = await callTool('kitchen_state', { day_date: date });
+  assert.equal(view.menu_selection, 'current');
+  assert.equal(view.menu.days[view.menu_day - 1].servings, 4);
+  await callTool('settings_set', { settings: { agendaMenu: false } });
+  assert.deepEqual((await response()).items, []);
 });

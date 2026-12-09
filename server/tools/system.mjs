@@ -29,13 +29,14 @@ export async function statusView() {
 
 export function settingsView(state) {
   const s = getSettings(state);
-  return { lang: s.lang, sections: s.sections, weeklyBudget: s.weeklyBudget, defaultServings: s.defaultServings, supermarkets: s.supermarkets, media: mediaPublic(s), hub: s.hub,
+  return { lang: s.lang, sections: s.sections, weeklyBudget: s.weeklyBudget, defaultServings: s.defaultServings, agendaMenu: s.agendaMenu, supermarkets: s.supermarkets, media: mediaPublic(s), hub: s.hub,
     section_labels: SECTIONS.map(({ id, label, labelEn }) => ({ id, es: label, en: labelEn })), categories: CATEGORIES.map(({ id, label, section, place }) => ({ id, label, section, place })) };
 }
 
 const settingsPatch = z.object({
   lang: z.enum(['es', 'en']).optional(), sections: z.array(z.enum(SECTION_IDS)).max(30).optional(), weeklyBudget: z.number().min(0).max(100000).nullable().optional(),
   defaultServings: z.number().int().min(1).max(30).optional(), supermarkets: z.array(z.string().trim().min(2).max(40)).max(60).optional(),
+  agendaMenu: z.boolean().optional(),
   media: z.object({ ytdlp: z.string().max(500).optional(), cookies_from_browser: z.enum(['none', 'edge', 'chrome', 'firefox']).optional(), cookies_file: z.string().max(500).optional(),
     keyframes: z.boolean().optional(), transcript: z.boolean().optional() }).optional(),
   hub: z.object({ tantalus_watcher: z.string().max(60).optional() }).optional(),
@@ -45,7 +46,7 @@ export function applySettings(patch) {
   const parsed = settingsPatch.parse(patch);
   const state = updateKitchen((current) => {
     const s = { ...current.settings };
-    for (const key of ['lang', 'weeklyBudget', 'defaultServings']) if (parsed[key] !== undefined) s[key] = parsed[key];
+    for (const key of ['lang', 'weeklyBudget', 'defaultServings', 'agendaMenu']) if (parsed[key] !== undefined) s[key] = parsed[key];
     if (parsed.sections) s.sections = normaliseSections(parsed.sections);
     if (parsed.supermarkets) s.supermarkets = parsed.supermarkets.map((n) => n.toLowerCase());
     if (parsed.media) s.media = { ...(s.media ?? {}), ...parsed.media };

@@ -98,6 +98,7 @@ export interface KitchenSettings {
   lang: 'es' | 'en';
   sections: string[];
   weeklyBudget: number | null;
+  agendaMenu: boolean;
   defaultServings: number;
   /** Supermarkets for the Kafka mail import (issuer names, lowercase). */
   supermarkets: string[];
@@ -111,6 +112,7 @@ export const DEFAULT_SETTINGS: KitchenSettings = {
   lang: 'es',
   sections: [...SECTION_IDS],
   weeklyBudget: null,
+  agendaMenu: false,
   defaultServings: 2,
   supermarkets: DEFAULT_SUPERMARKETS,
   media: { ytdlp: '', cookies_from_browser: 'none', cookies_file: '', keyframes: true, transcript: true },

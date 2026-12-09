@@ -13,6 +13,7 @@ La interfaz y el puente MCP usan el mismo catálogo de herramientas. Las llamada
 - `tantalus_watch_add` recibe la página y el nombre del producto y devuelve su dirección de familia cuando el vigilante entrega el identificador. Compra y Precios ofrecen ese enlace al terminar.
 - `today_overview` devuelve `menu_today` con el día, la receta y las raciones previstas. Hoy usa esos datos para abrir el modo cocina o saltar al día del menú.
 - `shopping_import_text` añade una lista desde texto con un artículo por línea o con casillas. Conserva las existencias, convierte unidades compatibles y mantiene la mayor cantidad pendiente. Devuelve los artículos añadidos y los que necesitan revisar sus unidades.
+- `settings_set` acepta `agendaMenu` para mostrar u ocultar los próximos platos en la agenda personal de familia. `GET /api/family/agenda` ofrece entradas de día completo. La dirección `hoard://cookhoard/menu-day/<fecha>` abre la fecha, que también se puede consultar con `kitchen_state` y `day_date`.
 
 ## Familia
 

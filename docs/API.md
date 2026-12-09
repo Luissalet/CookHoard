@@ -103,13 +103,14 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 
 Read the local fridge, pantry, shopping list and the selected week’s menu. Estado de la cocina.
 
-Shopping items with checked: true are in the pantry (location, quantity, expiry exact or estimated); unchecked ones are still to buy.
+Set day_date to resolve a date in the current or next menu. Shopping items with checked: true are in the pantry; unchecked ones are still to buy.
 
 *read-only*
 
 | Argument | Type | Required | Default |
 | --- | --- | --- | --- |
 | `week` | "current" \| "next" | no |  |
+| `day_date` | string | no |  |
 
 Phrases: nevera, compra, menú, cocina, estado, qué tengo
 

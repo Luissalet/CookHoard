@@ -12,19 +12,25 @@ import MenuShopping from './MenuShopping.jsx';
 export default function Menu() {
   const { route } = useApp();
   const [first, nextDay] = route.params;
+  if (first === 'date' && nextDay) return <MenuWeek key={nextDay} date={nextDay} />;
   const week = first === 'next' ? 'next' : 'current';
   return <MenuWeek key={week} week={week} day={Number(week === 'next' ? nextDay : first)} />;
 }
 
-function MenuWeek({ week, day }) {
-  const { t, lang, go, toast, refreshCounts } = useApp();
-  const state = useAsync(() => call('kitchen_state', { week }), [week]);
-  const cost = useAsync(() => call('menu_cost', { week }).catch(() => null), [week, state.data?.menu?.days?.map((d) => `${d.recipeId}${d.servings ?? ''}`).join(',')]);
+function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
+  const { t, lang, go, route, toast, refreshCounts } = useApp();
+  const state = useAsync(() => call('kitchen_state', date ? { day_date: date } : { week: requestedWeek }), [requestedWeek, date]);
+  const week = date ? state.data?.menu_selection : requestedWeek;
+  const day = date ? state.data?.menu_day : requestedDay;
+  const cost = useAsync(() => week ? call('menu_cost', { week }).catch(() => null) : null, [week, state.data?.menu?.days?.map((d) => `${d.recipeId}${d.servings ?? ''}`).join(',')]);
   const [picking, setPicking] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const [agendaPending, setAgendaPending] = useState(null);
   const menu = state.data?.menu;
-  const arrival = useFamilyArrival(Boolean(day), menu?.days[day - 1]?.title, () => {});
+  const arrival = useFamilyArrival(Boolean(day), menu?.days[day - 1]?.title, (title) => {
+    if (route.fromFamily) toast(t('family.arrived', { title }));
+  });
   useCopilotRefresh(() => { state.reload(); cost.reload(); });
   useCopilotContext(() => ({ view: { ...(picking ? { picking_day: picking.day } : {}) } }));
 
@@ -36,19 +42,28 @@ function MenuWeek({ week, day }) {
   const plan = () => act(() => call('plan_week', { week }));
   const change = (day) => act(() => call('change_menu_day', { day, week }));
   const addMissing = () => act(() => call('add_menu_missing', { week }), t('menu.added'));
+  async function toggleAgenda(agendaMenu) {
+    setAgendaPending(agendaMenu);
+    await act(() => call('settings_set', { settings: { agendaMenu } }), t(agendaMenu ? 'menu.agendaOn' : 'menu.agendaOff'));
+    setAgendaPending(null);
+  }
 
   return (
     <>
       <PageHeader title={t('menu')} sub={state.data ? t('menu.week', { date: fmtDate(state.data.week, lang, { day: 'numeric', month: 'long' }) }) : ''}>
-        <button className="btn btn-primary" onClick={plan} disabled={busy}><Icon name="menu" size={16} />{menu ? t('menu.replan') : t('menu.plan')}</button>
+        {week && <button className="btn btn-primary" onClick={plan} disabled={busy}><Icon name="menu" size={16} />{menu ? t('menu.replan') : t('menu.plan')}</button>}
         {menu ? <button className="btn" onClick={addMissing} disabled={busy}><Icon name="shopping" size={16} />{t('menu.addMissing')}</button> : null}
       </PageHeader>
       <Segmented label={t('menu.selectWeek')} value={week}
         options={['current', 'next'].map((value) => ({ value, label: t(`menu.week.${value}`) }))}
         onChange={(value) => value === 'next' ? go('menu', 'next') : go('menu')} />
+      {state.data && week && <div className="actions">
+        <label className="check"><input type="checkbox" checked={agendaPending ?? state.data.agenda_menu} disabled={busy}
+          onChange={(event) => toggleAgenda(event.target.checked)} />{t('menu.agenda')}</label>
+      </div>}
       <ErrorNote error={error || state.error} onRetry={state.reload} t={t} />
       {!state.data && state.loading ? <Spinner label={t('loading')} /> : null}
-      {state.data && !menu ? <Empty icon="menu">{t(week === 'next' ? 'menu.nextNone' : 'menu.none')}</Empty> : null}
+      {state.data && !menu ? <Empty icon="menu">{t(date ? 'menu.dateUnavailable' : week === 'next' ? 'menu.nextNone' : 'menu.none')}</Empty> : null}
       {menu ? (
         <>
           <div className="week">

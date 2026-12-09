@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import {
   DEFAULT_STAPLES, recommend, planWeek, replaceMenuDay, buildShoppingList, mergeShopping, manualShoppingItem, estimateRecipeNutrition,
   expiringSoon, useItUp, computeBadges, parseJsonLdRecipe, findJsonLdRecipe, setPantryItem, addLeftovers, pantryView, recipeTraits, normaliseDiet, normaliseAllergen,
-  dishSeasonFit, seasonForMonth, round2, normalizeKitchen, reconcilePantry,
+  dishSeasonFit, seasonForMonth, round2, normalizeKitchen, reconcilePantry, getSettings, menuWeekKey, daysBetween,
 } from '@cookhoard/core';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { menuIngredients, addStockCoverage } from '../menu-ingredients.mjs';
@@ -47,14 +47,18 @@ const unitEnum = z.enum(['ud', 'L', 'kg', 'g', 'ml', 'ración']);
 const withSource = (recipe, kind, url) => ({ ...recipe, ...(url ? { sourceUrl: url } : {}), source: { kind, ...(url ? { url } : {}), importedAt: nowIso() } });
 
 export const KITCHEN_TOOLS = [
-  tool({ name: 'kitchen_state', readOnly: true, schema: z.object({ week: menuWeekArg }),
-    description: 'Read the local fridge, pantry, shopping list and the selected week’s menu. Estado de la cocina.\nShopping items with checked: true are in the pantry (location, quantity, expiry exact or estimated); unchecked ones are still to buy.\nSinónimos: nevera, compra, menú, cocina, estado, qué tengo',
-    run: ({ week: selection }) => {
+  tool({ name: 'kitchen_state', readOnly: true, schema: z.object({ week: menuWeekArg, day_date: z.iso.date().optional() }),
+    description: 'Read the local fridge, pantry, shopping list and the selected week’s menu. Estado de la cocina.\nSet day_date to resolve a date in the current or next menu. Shopping items with checked: true are in the pantry; unchecked ones are still to buy.\nSinónimos: nevera, compra, menú, cocina, estado, qué tengo',
+    run: ({ week: selection, day_date }) => {
       const state = readKitchen();
-      const week = menuWeek(now(), selection);
+      const date = now();
+      const week = day_date ? menuWeekKey(new Date(`${day_date}T12:00:00`)) : menuWeek(date, selection);
+      const relativeWeek = week === menuWeek(date, 'current') ? 'current' : week === menuWeek(date, 'next') ? 'next' : null;
       const view = pantryView(state, today());
       const byId = new Map(view.map((item) => [item.ingredientId, item]));
-      return { week, menu: freshWeek(state, week), recipe_count: recipesOf(state).length,
+      return { week, menu: relativeWeek ? freshWeek(state, week) : null, agenda_menu: getSettings(state).agendaMenu,
+        ...(day_date ? { menu_selection: relativeWeek, menu_day: daysBetween(week, day_date) + 1 } : {}),
+        recipe_count: recipesOf(state).length,
         own_recipe_count: state.recipes.length, cooked_count: state.makes.length,
         saved_recipe_ids: state.savedIds,
         shopping: state.shopping.map((item) => { const p = byId.get(item.ingredientId); return { ...item, name: item.name || nameOf(state, item.ingredientId),

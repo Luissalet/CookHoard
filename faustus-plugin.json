@@ -107,6 +107,7 @@
     ]
   },
   "x-family": {
+    "agenda": true,
     "open": [
       {
         "uri": "hoard://cookhoard/recipe/{id}",
@@ -127,6 +128,10 @@
       {
         "uri": "hoard://cookhoard/shopping/current",
         "path": "/?family=1#/shopping"
+      },
+      {
+        "uri": "hoard://cookhoard/menu-day/{id}",
+        "path": "/?family=1#/menu/date/{id}"
       }
     ],
     "isolated_instance": {

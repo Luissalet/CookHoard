@@ -19,6 +19,7 @@ import { serviceAvailable } from './hoard-commons/fam-services.js';
 import { installCookCopilot } from './copilot.mjs';
 import { installRecipeRelated } from './related.mjs';
 import { installOpen } from './hoard-commons/fam-open.js';
+import { installMenuAgenda } from './agenda.mjs';
 
 export { ROOT };
 
@@ -73,6 +74,7 @@ export function createApp({ dataDir, allowedHosts = process.env.COOKHOARD_ALLOWE
   // «family links» (hoard:// URIs written in descriptions and cooking notes open the item in its own app).
   installRecipeRelated(app);
   installOpen(app);
+  installMenuAgenda(app);
 
   if (serveStatic) {
     installCookCopilot(app, path.dirname(tokenFile));
