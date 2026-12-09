@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import { useAsync } from '../hooks.js';
-import { Badge, Empty, ErrorNote, Field, Icon, Modal, PageHeader, Spinner } from '../components/ui.jsx';
+import { Badge, Empty, ErrorNote, Field, Icon, Modal, PageHeader, Segmented, Spinner } from '../components/ui.jsx';
 import { useFamilyArrival } from '../family.js';
 import { fmtDate, fmtMoney } from '../format.js';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
@@ -10,14 +10,20 @@ import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 import MenuShopping from './MenuShopping.jsx';
 
 export default function Menu() {
-  const { t, lang, go, toast, refreshCounts, route } = useApp();
-  const state = useAsync(() => call('kitchen_state', {}), []);
-  const cost = useAsync(() => call('menu_cost', {}).catch(() => null), [state.data?.menu?.days?.map((d) => `${d.recipeId}${d.servings ?? ''}`).join(',')]);
+  const { route } = useApp();
+  const [first, nextDay] = route.params;
+  const week = first === 'next' ? 'next' : 'current';
+  return <MenuWeek key={week} week={week} day={Number(week === 'next' ? nextDay : first)} />;
+}
+
+function MenuWeek({ week, day }) {
+  const { t, lang, go, toast, refreshCounts } = useApp();
+  const state = useAsync(() => call('kitchen_state', { week }), [week]);
+  const cost = useAsync(() => call('menu_cost', { week }).catch(() => null), [week, state.data?.menu?.days?.map((d) => `${d.recipeId}${d.servings ?? ''}`).join(',')]);
   const [picking, setPicking] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const menu = state.data?.menu;
-  const day = Number(route.params[0]);
   const arrival = useFamilyArrival(Boolean(day), menu?.days[day - 1]?.title, () => {});
   useCopilotRefresh(() => { state.reload(); cost.reload(); });
   useCopilotContext(() => ({ view: { ...(picking ? { picking_day: picking.day } : {}) } }));
@@ -27,9 +33,9 @@ export default function Menu() {
     try { await fn(); if (ok) toast(ok); await state.reload(); refreshCounts(); } catch (err) { setError(err); }
     setBusy(false);
   };
-  const plan = () => act(() => call('plan_week', {}));
-  const change = (day) => act(() => call('change_menu_day', { day }));
-  const addMissing = () => act(() => call('add_menu_missing', {}), t('menu.added'));
+  const plan = () => act(() => call('plan_week', { week }));
+  const change = (day) => act(() => call('change_menu_day', { day, week }));
+  const addMissing = () => act(() => call('add_menu_missing', { week }), t('menu.added'));
 
   return (
     <>
@@ -37,9 +43,12 @@ export default function Menu() {
         <button className="btn btn-primary" onClick={plan} disabled={busy}><Icon name="menu" size={16} />{menu ? t('menu.replan') : t('menu.plan')}</button>
         {menu ? <button className="btn" onClick={addMissing} disabled={busy}><Icon name="shopping" size={16} />{t('menu.addMissing')}</button> : null}
       </PageHeader>
+      <Segmented label={t('menu.selectWeek')} value={week}
+        options={['current', 'next'].map((value) => ({ value, label: t(`menu.week.${value}`) }))}
+        onChange={(value) => value === 'next' ? go('menu', 'next') : go('menu')} />
       <ErrorNote error={error || state.error} onRetry={state.reload} t={t} />
       {!state.data && state.loading ? <Spinner label={t('loading')} /> : null}
-      {state.data && !menu ? <Empty icon="menu">{t('menu.none')}</Empty> : null}
+      {state.data && !menu ? <Empty icon="menu">{t(week === 'next' ? 'menu.nextNone' : 'menu.none')}</Empty> : null}
       {menu ? (
         <>
           <div className="week">
@@ -66,10 +75,10 @@ export default function Menu() {
               {cost.data.budget ? <p><Badge tone={cost.data.vs_budget?.over ? 'danger' : 'ok'}>{cost.data.vs_budget?.over ? t('menu.over') : t('menu.within')}</Badge> <span className="muted">{t('menu.budget')}: {fmtMoney(cost.data.budget, lang)}</span></p> : null}
             </section>
           ) : null}
-          <MenuShopping key={state.data.week} menu={menu} />
+          <MenuShopping key={state.data.week} menu={menu} week={week} />
         </>
       ) : null}
-      {picking ? <PickModal picking={picking} onClose={() => setPicking(null)} onPick={(recipe, servings) => { setPicking(null); act(() => call('set_menu_day', { day: picking.day, recipe_id: recipe.id, ...(servings ? { servings: Number(servings) } : {}) })); }} /> : null}
+      {picking ? <PickModal picking={picking} onClose={() => setPicking(null)} onPick={(recipe, servings) => { setPicking(null); act(() => call('set_menu_day', { day: picking.day, week, recipe_id: recipe.id, ...(servings ? { servings: Number(servings) } : {}) })); }} /> : null}
     </>
   );
 }

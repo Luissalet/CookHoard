@@ -1,7 +1,7 @@
 // Shared pieces of the tool modules: the tool() constructor, state helpers and the checks every tool description must pass.
 import { z } from 'zod';
 import {
-  SEED_RECIPES, ingredientInfo, ingredientName, resolveName, resolveOrCreate, knownId, recipeTraits, recipeCost, reconcilePantry,
+  SEED_RECIPES, addDays, menuWeekKey, ingredientInfo, ingredientName, resolveName, resolveOrCreate, knownId, recipeTraits, recipeCost, reconcilePantry,
 } from '@cookhoard/core';
 import { today } from '../clock.mjs';
 
@@ -18,7 +18,27 @@ export const lexOf = (state) => ({ userIngredients: state.userIngredients, learn
 export const nameOf = (state, id) => ingredientName(id, lexOf(state));
 export const recipesOf = (state) => [...state.recipes, ...SEED_RECIPES];
 export const pantryIds = (state) => state.shopping.filter((item) => item.checked).map((item) => item.ingredientId);
-export const freshWeek = (state, week) => (state.menu?.week === week ? state.menu.plan : null);
+export const menuWeekArg = z.enum(['current', 'next']).optional();
+
+export const menuWeek = (date, selection) => {
+  const current = menuWeekKey(date);
+  return selection === 'next' ? addDays(current, 7) : current;
+};
+
+export const freshWeek = (state, week) => (
+  state.menu?.week === week ? state.menu.plan : state.nextMenu?.week === week ? state.nextMenu.plan : null
+);
+
+export function saveMenuWeek(state, date, week, plan) {
+  const current = menuWeekKey(date);
+  if (week === current) {
+    state.menu = { week, plan };
+    if (state.nextMenu?.week === week) delete state.nextMenu;
+  } else {
+    if (state.nextMenu?.week === current) state.menu = state.nextMenu;
+    state.nextMenu = { week, plan };
+  }
+}
 
 /** Id for a name or id typed by a person or an assistant. Creates a user ingredient (added to `state`) when asked and nothing matches. */
 export function ingredientRef(state, value, { create = false } = {}) {

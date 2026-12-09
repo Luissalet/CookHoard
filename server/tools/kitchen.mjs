@@ -2,7 +2,7 @@
 // now on top of the version 2 kitchen: places, estimated expiry, user ingredients, leftovers.
 import crypto from 'node:crypto';
 import {
-  DEFAULT_STAPLES, recommend, planWeek, menuWeekKey, replaceMenuDay, buildShoppingList, mergeShopping, manualShoppingItem, estimateRecipeNutrition,
+  DEFAULT_STAPLES, recommend, planWeek, replaceMenuDay, buildShoppingList, mergeShopping, manualShoppingItem, estimateRecipeNutrition,
   expiringSoon, useItUp, computeBadges, parseJsonLdRecipe, findJsonLdRecipe, setPantryItem, addLeftovers, pantryView, recipeTraits, normaliseDiet, normaliseAllergen,
   dishSeasonFit, seasonForMonth, round2, normalizeKitchen, reconcilePantry,
 } from '@cookhoard/core';
@@ -11,10 +11,10 @@ import { menuIngredients, addStockCoverage } from '../menu-ingredients.mjs';
 import { deductRecipeStock, recipeCheck } from '../recipe-check.mjs';
 import { now, nowIso, today } from '../clock.mjs';
 import { emit } from '../hub.mjs';
-import { z, fail, tool, lexOf, nameOf, recipesOf, pantryIds, freshWeek, ingredientRef, mapIngredientLine, recipeSummary, costSummary } from './common.mjs';
+import { z, fail, tool, lexOf, nameOf, recipesOf, pantryIds, freshWeek, menuWeek, menuWeekArg, saveMenuWeek, ingredientRef, mapIngredientLine, recipeSummary, costSummary } from './common.mjs';
 import { importRecipeUrl } from '../importers/url.mjs';
 
-const freshMenu = (state) => freshWeek(state, menuWeekKey(now()));
+const freshMenu = (state) => freshWeek(state, menuWeek(now(), 'current'));
 const ingredientInput = z.union([z.string().trim().min(1).max(100), z.object({
   name: z.string().trim().min(1).max(100), quantity: z.number().positive().optional(),
   unit: z.string().trim().max(30).optional(), optional: z.boolean().optional(),
@@ -47,13 +47,14 @@ const unitEnum = z.enum(['ud', 'L', 'kg', 'g', 'ml', 'ración']);
 const withSource = (recipe, kind, url) => ({ ...recipe, ...(url ? { sourceUrl: url } : {}), source: { kind, ...(url ? { url } : {}), importedAt: nowIso() } });
 
 export const KITCHEN_TOOLS = [
-  tool({ name: 'kitchen_state', readOnly: true, schema: z.object({}),
-    description: 'Read the local fridge, pantry, shopping list and this week’s menu. Estado de la cocina.\nShopping items with checked: true are in the pantry (location, quantity, expiry exact or estimated); unchecked ones are still to buy.\nSinónimos: nevera, compra, menú, cocina, estado, qué tengo',
-    run: () => {
+  tool({ name: 'kitchen_state', readOnly: true, schema: z.object({ week: menuWeekArg }),
+    description: 'Read the local fridge, pantry, shopping list and the selected week’s menu. Estado de la cocina.\nShopping items with checked: true are in the pantry (location, quantity, expiry exact or estimated); unchecked ones are still to buy.\nSinónimos: nevera, compra, menú, cocina, estado, qué tengo',
+    run: ({ week: selection }) => {
       const state = readKitchen();
+      const week = menuWeek(now(), selection);
       const view = pantryView(state, today());
       const byId = new Map(view.map((item) => [item.ingredientId, item]));
-      return { week: menuWeekKey(now()), menu: freshMenu(state), recipe_count: recipesOf(state).length,
+      return { week, menu: freshWeek(state, week), recipe_count: recipesOf(state).length,
         own_recipe_count: state.recipes.length, cooked_count: state.makes.length,
         saved_recipe_ids: state.savedIds,
         shopping: state.shopping.map((item) => { const p = byId.get(item.ingredientId); return { ...item, name: item.name || nameOf(state, item.ingredientId),
@@ -133,42 +134,50 @@ export const KITCHEN_TOOLS = [
           have: item.have.map((id) => nameOf(state, id)), missing: item.missing.map((id) => nameOf(state, id)), reasons: item.reasons })) };
     } }),
 
-  tool({ name: 'plan_week', schema: z.object({ month: z.number().int().min(1).max(12).optional(), hemisphere: z.enum(['N', 'S']).default('N') }),
-    description: 'Save a seven-day menu from recipes, season and pantry; replaces this week’s menu. Planificar la semana.\nSinónimos: planificar menú, menú semanal, qué comemos esta semana',
-    run: ({ month, hemisphere }) => {
+  tool({ name: 'plan_week', schema: z.object({ week: menuWeekArg, month: z.number().int().min(1).max(12).optional(), hemisphere: z.enum(['N', 'S']).default('N') }),
+    description: 'Save a seven-day menu from recipes, season and pantry; uses the selected week. Planificar la semana.\nSinónimos: planificar menú, menú semanal, qué comemos esta semana',
+    run: ({ month, hemisphere, week: selection }) => {
+      const date = now();
+      const week = menuWeek(date, selection);
+      const seasonMonth = month ?? (selection === 'next' ? Number(week.slice(5, 7)) : undefined);
       const state = updateKitchen((current) => {
-        current.menu = { week: menuWeekKey(now()), plan: planWeek(recipesOf(current), { month, hemisphere, pantry: pantryIds(current), staples: DEFAULT_STAPLES }) };
+        const plan = planWeek(recipesOf(current), { month: seasonMonth, hemisphere, pantry: pantryIds(current), staples: DEFAULT_STAPLES });
+        saveMenuWeek(current, date, week, plan);
         return current;
       });
-      emit('cookhoard.menu.planned', { week: state.menu.week });
-      return { week: state.menu.week, menu: state.menu.plan };
+      emit('cookhoard.menu.planned', { week });
+      return { week, menu: freshWeek(state, week) };
     } }),
 
-  tool({ name: 'change_menu_day', schema: z.object({ day: z.number().int().min(1).max(7) }),
+  tool({ name: 'change_menu_day', schema: z.object({ week: menuWeekArg, day: z.number().int().min(1).max(7) }),
     description: 'Change one day’s recipe without touching the other six. Cambiar un día del menú.\nSinónimos: cambiar un día, sustituir receta, variar menú, otro plato para el martes',
-    run: ({ day }) => {
+    run: ({ day, week: selection }) => {
+      const date = now();
+      const week = menuWeek(date, selection);
       const state = updateKitchen((current) => {
-        const plan = freshMenu(current) || fail('No hay un menú guardado para esta semana.');
+        const plan = freshWeek(current, week) || fail('No hay un menú guardado para esa semana.');
         const next = replaceMenuDay(plan, recipesOf(current), day - 1);
         if (next === plan) fail('No hay otra receta disponible para ese día.');
-        current.menu = { week: menuWeekKey(now()), plan: next };
+        saveMenuWeek(current, date, week, next);
         return current;
       });
-      emit('cookhoard.menu.planned', { week: state.menu.week });
-      return { week: state.menu.week, menu: state.menu.plan };
+      emit('cookhoard.menu.planned', { week });
+      return { week, menu: freshWeek(state, week) };
     } }),
 
   tool({ name: 'set_menu_day', idempotent: true,
-    schema: z.object({ day: z.number().int().min(1).max(7), recipe_id: z.string().min(1), servings: z.number().int().positive().optional(), plan_if_missing: z.boolean().default(false) }),
-    description: 'Choose a recipe and servings for one day of this week’s menu (day 1 = Monday). Elegir plato y raciones.\nOmit servings for the original yield. A target requires known base servings. With plan_if_missing, suggest the rest of the week when no menu exists.\nSinónimos: elegir plato, raciones, personas, corregir menú, pon la tortilla el lunes',
-    run: ({ day, recipe_id, servings, plan_if_missing }) => {
+    schema: z.object({ day: z.number().int().min(1).max(7), recipe_id: z.string().min(1), servings: z.number().int().positive().optional(), plan_if_missing: z.boolean().default(false), week: menuWeekArg }),
+    description: 'Choose a recipe and servings for one day of the selected menu (day 1 = Monday). Elegir plato y raciones.\nOmit servings for the original yield. A target requires known base servings. With plan_if_missing, suggest the rest of the week when no menu exists.\nSinónimos: elegir plato, raciones, personas, corregir menú, pon la tortilla el lunes',
+    run: ({ day, recipe_id, servings, plan_if_missing, week: selection }) => {
+      const date = now();
+      const week = menuWeek(date, selection);
       let created = false;
       const state = updateKitchen((current) => {
         const recipes = recipesOf(current);
-        let plan = freshMenu(current);
+        let plan = freshWeek(current, week);
         if (!plan && plan_if_missing) {
-          plan = planWeek(recipes.filter(({ id }) => id !== recipe_id), { pantry: pantryIds(current), staples: DEFAULT_STAPLES });
-          current.menu = { week: menuWeekKey(now()), plan };
+          const month = selection === 'next' ? Number(week.slice(5, 7)) : undefined;
+          plan = planWeek(recipes.filter(({ id }) => id !== recipe_id), { month, pantry: pantryIds(current), staples: DEFAULT_STAPLES });
           created = true;
         }
         if (!plan) fail('No hay un menú guardado para esta semana. Usa plan_week primero.');
@@ -180,17 +189,19 @@ export const KITCHEN_TOOLS = [
         plan.days[day - 1] = { ...plan.days[day - 1], recipeId: recipe.id, title: recipe.title };
         delete plan.days[day - 1].servings;
         if (servings !== undefined) plan.days[day - 1].servings = servings;
+        saveMenuWeek(current, date, week, plan);
         return current;
       });
-      if (created) emit('cookhoard.menu.planned', { week: state.menu.week });
-      return { week: state.menu.week, menu: state.menu.plan };
+      if (created) emit('cookhoard.menu.planned', { week });
+      return { week, menu: freshWeek(state, week) };
     } }),
 
-  tool({ name: 'menu_ingredients', readOnly: true, schema: z.object({ days: z.array(z.number().int().min(1).max(7)).min(1).max(7).optional() }),
+  tool({ name: 'menu_ingredients', readOnly: true, schema: z.object({ week: menuWeekArg, days: z.array(z.number().int().min(1).max(7)).min(1).max(7).optional() }),
     description: 'Menu quantities and exact shopping deficits from known pantry stock. Cantidades del menú y lo que falta.\nOptional days selects Monday=1 … Sunday=7. Scales servings; converts g/kg and ml/L; marks unknown or incompatible stock for checking. Never changes anything.\nSinónimos: cantidades menú, cuánto falta comprar, raciones, calcular compra',
-    run: ({ days }) => {
+    run: ({ days, week: selection }) => {
       const state = readKitchen();
-      const plan = freshMenu(state) || fail('No hay un menú guardado para esta semana.');
+      const week = menuWeek(now(), selection);
+      const plan = freshWeek(state, week) || fail('No hay un menú guardado para esta semana.');
       if (days?.some((day) => !plan.days[day - 1])) fail('Ese día no existe en el menú guardado.');
       const result = menuIngredients(plan, recipesOf(state), pantryIds(state), days);
       for (const group of [...result.required, ...result.optional]) {
@@ -201,14 +212,15 @@ export const KITCHEN_TOOLS = [
       }
       result.notes.push('shopping_status: to_buy falta (también si un básico se marca agotado); check_stock exige comprobar la cantidad; assumed_staple se supone disponible sin inventario confirmado.');
       addStockCoverage(result, state.shopping, DEFAULT_STAPLES);
-      return { week: state.menu.week, ...result };
+      return { week, ...result };
     } }),
 
-  tool({ name: 'add_menu_missing', idempotent: true, schema: z.object({}),
+  tool({ name: 'add_menu_missing', idempotent: true, schema: z.object({ week: menuWeekArg }),
     description: 'Add the menu’s missing ingredients to the shopping list without duplicates. Apuntar lo que falta del menú.\nSinónimos: comprar lo que falta, ingredientes del menú, lista de la compra del menú',
-    run: () => {
+    run: ({ week: selection }) => {
+      const week = menuWeek(now(), selection);
       const state = updateKitchen((current) => {
-        const menu = freshMenu(current) || fail('No hay un menú guardado para esta semana.');
+        const menu = freshWeek(current, week) || fail('No hay un menú guardado para esta semana.');
         const chosen = menu.days.map((day) => recipesOf(current).find((r) => r.id === day.recipeId)).filter(Boolean);
         current.shopping = mergeShopping(current.shopping, buildShoppingList(chosen, new Set([...pantryIds(current), ...DEFAULT_STAPLES])));
         reconcilePantry(current);
@@ -284,6 +296,7 @@ export const KITCHEN_TOOLS = [
         current.recipes = current.recipes.filter((recipe) => recipe.id !== recipe_id);
         current.savedIds = current.savedIds.filter((id) => id !== recipe_id);
         if (current.menu?.plan?.days?.some((day) => day.recipeId === recipe_id)) current.menu = null;
+        if (current.nextMenu?.plan.days.some((day) => day.recipeId === recipe_id)) delete current.nextMenu;
         return current;
       });
       return { deleted: recipe_id, remaining_recipes: state.recipes.length };
@@ -410,7 +423,12 @@ export const KITCHEN_TOOLS = [
         current.learnedAliases = { ...current.learnedAliases, ...imported.learnedAliases };
         current.ignoredTerms = [...new Set([...current.ignoredTerms, ...imported.ignoredTerms])];
         current.pantry = { ...current.pantry, ...imported.pantry };
-        if (imported.menu?.week === menuWeekKey(now())) current.menu = imported.menu;
+        const date = now();
+        for (const selection of ['current', 'next']) {
+          const week = menuWeek(date, selection);
+          const plan = freshWeek(imported, week);
+          if (plan) saveMenuWeek(current, date, week, plan);
+        }
         reconcilePantry(current);
         return current;
       });

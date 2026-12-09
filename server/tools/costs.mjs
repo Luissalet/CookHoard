@@ -1,9 +1,9 @@
 // Prices learned from tickets, what a recipe or the menu costs, spending against the weekly budget, and "¿qué ceno?".
-import { priceStats, priceFor, recipeCost, whatToCook, getSettings, round2, addDays, menuWeekKey, fold } from '@cookhoard/core';
+import { priceStats, priceFor, recipeCost, whatToCook, getSettings, round2, addDays, fold } from '@cookhoard/core';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { now, today } from '../clock.mjs';
 import { callApp } from '../hub.mjs';
-import { z, fail, tool, nameOf, recipesOf, ingredientRef, costSummary, freshWeek } from './common.mjs';
+import { z, fail, tool, nameOf, recipesOf, ingredientRef, costSummary, freshWeek, menuWeek, menuWeekArg } from './common.mjs';
 import { recipeCheck } from '../recipe-check.mjs';
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa AAAA-MM-DD.');
@@ -15,7 +15,8 @@ export function priceBookView(state, query = '') {
 }
 
 export function menuCost(state, options = {}) {
-  const plan = freshWeek(state, menuWeekKey(now()));
+  const week = menuWeek(now(), options.week);
+  const plan = freshWeek(state, week);
   if (!plan) return null;
   const days = plan.days.map((entry, index) => {
     const recipe = recipesOf(state).find((r) => r.id === entry.recipeId);
@@ -26,7 +27,7 @@ export function menuCost(state, options = {}) {
   const total = round2(days.reduce((sum, d) => sum + (d.cost?.total ?? 0), 0));
   const missing = [...new Set(days.flatMap((d) => d.cost?.missing_prices ?? []))];
   const budget = getSettings(state).weeklyBudget;
-  return { week: state.menu.week, days, total, complete: days.every((d) => d.cost?.complete), missing_prices: missing,
+  return { week, days, total, complete: days.every((d) => d.cost?.complete), missing_prices: missing,
     budget: budget ?? null, vs_budget: budget ? { remaining: round2(budget - total), over: total > budget } : null };
 }
 
@@ -85,9 +86,9 @@ export const COST_TOOLS = [
       return recipeCost(state, recipe, today(), { servings, store, mode });
     } }),
 
-  tool({ name: 'menu_cost', readOnly: true, schema: z.object({ store: z.string().max(60).optional() }),
-    description: 'Cost of this week’s menu by day, and against the weekly budget. Cuánto cuesta el menú.\nSinónimos: coste del menú, presupuesto de la semana, cuánto gasto comiendo, menú barato',
-    run: ({ store }) => menuCost(readKitchen(), { store }) ?? fail('No hay un menú guardado para esta semana.') }),
+  tool({ name: 'menu_cost', readOnly: true, schema: z.object({ week: menuWeekArg, store: z.string().max(60).optional() }),
+    description: 'Cost of the selected weekly menu by day, and against the weekly budget. Cuánto cuesta el menú.\nSinónimos: coste del menú, presupuesto de la semana, cuánto gasto comiendo, menú barato',
+    run: ({ store, week }) => menuCost(readKitchen(), { store, week }) ?? fail('No hay un menú guardado para esta semana.') }),
 
   tool({ name: 'food_spending', readOnly: true, openWorld: true, schema: z.object({ month: z.string().regex(/^\d{4}-\d{2}$/).optional() }),
     description: 'Food spending from tickets against the weekly budget, plus Ledger food categories. Gasto en comida.\nIf the finance app is not reachable only tickets are used (it says so).\nSinónimos: cuánto gasto en comida, presupuesto de la compra, gasto del súper, cuánto llevo esta semana',

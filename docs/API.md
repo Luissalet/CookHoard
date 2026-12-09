@@ -99,13 +99,15 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 
 ### `kitchen_state`
 
-Read the local fridge, pantry, shopping list and this week’s menu. Estado de la cocina.
+Read the local fridge, pantry, shopping list and the selected week’s menu. Estado de la cocina.
 
 Shopping items with checked: true are in the pantry (location, quantity, expiry exact or estimated); unchecked ones are still to buy.
 
 *read-only*
 
-No arguments.
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `week` | "current" \| "next" | no |  |
 
 Phrases: nevera, compra, menú, cocina, estado, qué tengo
 
@@ -205,12 +207,13 @@ Phrases: qué puedo cocinar, recomendar recetas, aprovechar nevera, ideas de com
 
 ### `plan_week`
 
-Save a seven-day menu from recipes, season and pantry; replaces this week’s menu. Planificar la semana.
+Save a seven-day menu from recipes, season and pantry; uses the selected week. Planificar la semana.
 
 *writes*
 
 | Argument | Type | Required | Default |
 | --- | --- | --- | --- |
+| `week` | "current" \| "next" | no |  |
 | `month` | integer | no |  |
 | `hemisphere` | "N" \| "S" | no | `"N"` |
 
@@ -224,13 +227,14 @@ Change one day’s recipe without touching the other six. Cambiar un día del me
 
 | Argument | Type | Required | Default |
 | --- | --- | --- | --- |
+| `week` | "current" \| "next" | no |  |
 | `day` | integer | yes |  |
 
 Phrases: cambiar un día, sustituir receta, variar menú, otro plato para el martes
 
 ### `set_menu_day`
 
-Choose a recipe and servings for one day of this week’s menu (day 1 = Monday). Elegir plato y raciones.
+Choose a recipe and servings for one day of the selected menu (day 1 = Monday). Elegir plato y raciones.
 
 Omit servings for the original yield. A target requires known base servings. With plan_if_missing, suggest the rest of the week when no menu exists.
 
@@ -242,6 +246,7 @@ Omit servings for the original yield. A target requires known base servings. Wit
 | `recipe_id` | string | yes |  |
 | `servings` | integer | no |  |
 | `plan_if_missing` | boolean | no | `false` |
+| `week` | "current" \| "next" | no |  |
 
 Phrases: elegir plato, raciones, personas, corregir menú, pon la tortilla el lunes
 
@@ -255,6 +260,7 @@ Optional days selects Monday=1 … Sunday=7. Scales servings; converts g/kg and 
 
 | Argument | Type | Required | Default |
 | --- | --- | --- | --- |
+| `week` | "current" \| "next" | no |  |
 | `days` | integer[] | no |  |
 
 Phrases: cantidades menú, cuánto falta comprar, raciones, calcular compra
@@ -265,7 +271,9 @@ Add the menu’s missing ingredients to the shopping list without duplicates. Ap
 
 *writes, idempotent*
 
-No arguments.
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `week` | "current" \| "next" | no |  |
 
 Phrases: comprar lo que falta, ingredientes del menú, lista de la compra del menú
 
@@ -794,6 +802,7 @@ Days run Monday=1 to Sunday=7. Returns known deficits, stock to check and a copy
 
 | Argument | Type | Required | Default |
 | --- | --- | --- | --- |
+| `week` | "current" \| "next" | no |  |
 | `days` | integer[] | no |  |
 
 Phrases: compra del menú, comprar para unos días, cantidades que faltan
@@ -808,6 +817,7 @@ Days run Monday=1 to Sunday=7. Keeps pantry quantities and the higher of existin
 
 | Argument | Type | Required | Default |
 | --- | --- | --- | --- |
+| `week` | "current" \| "next" | no |  |
 | `days` | integer[] | no |  |
 
 Phrases: añadir al carro, comprar lo que falta, reponer para el menú
@@ -966,12 +976,13 @@ Phrases: coste de la receta, cuánto cuesta cocinar, precio por ración, receta 
 
 ### `menu_cost`
 
-Cost of this week’s menu by day, and against the weekly budget. Cuánto cuesta el menú.
+Cost of the selected weekly menu by day, and against the weekly budget. Cuánto cuesta el menú.
 
 *read-only*
 
 | Argument | Type | Required | Default |
 | --- | --- | --- | --- |
+| `week` | "current" \| "next" | no |  |
 | `store` | string | no |  |
 
 Phrases: coste del menú, presupuesto de la semana, cuánto gasto comiendo, menú barato

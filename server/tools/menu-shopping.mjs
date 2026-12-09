@@ -1,14 +1,14 @@
-import { DEFAULT_STAPLES, SHOP_UNITS, addQuantities, getSettings, manualShoppingItem, menuWeekKey, unitInfo } from '@cookhoard/core';
+import { DEFAULT_STAPLES, SHOP_UNITS, addQuantities, getSettings, manualShoppingItem, unitInfo } from '@cookhoard/core';
 import { now } from '../clock.mjs';
 import { addStockCoverage, menuIngredients } from '../menu-ingredients.mjs';
 import { recipeCheck } from '../recipe-check.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
-import { fail, freshWeek, nameOf, pantryIds, recipesOf, tool, z } from './common.mjs';
+import { fail, freshWeek, menuWeek, menuWeekArg, nameOf, pantryIds, recipesOf, tool, z } from './common.mjs';
 
-const schema = z.object({ days: z.array(z.number().int().min(1).max(7)).optional() });
+const schema = z.object({ week: menuWeekArg, days: z.array(z.number().int().min(1).max(7)).optional() });
 
-function menuPreview(state, days) {
-  const menu = freshWeek(state, menuWeekKey(now())) || fail('No hay un menú guardado para esta semana.');
+function menuPreview(state, days, week) {
+  const menu = freshWeek(state, week) || fail('No hay un menú guardado para esta semana.');
   const coverage = menuIngredients(menu, recipesOf(state), pantryIds(state), days);
   addStockCoverage(coverage, state.shopping, DEFAULT_STAPLES);
   const rows = coverage.required.map((group) => ({
@@ -73,17 +73,18 @@ export const PLANNED_SHOPPING_TOOLS = [
     readOnly: true,
     schema,
     description: 'Build a shopping preview for selected menu days. Compra para los días elegidos.\nDays run Monday=1 to Sunday=7. Returns known deficits, stock to check and a copyable list. It does not change the pantry or the shopping list.\nSinónimos: compra del menú, comprar para unos días, cantidades que faltan',
-    run: ({ days }) => menuPreview(readKitchen(), days),
+    run: ({ days, week }) => menuPreview(readKitchen(), days, menuWeek(now(), week)),
   }),
   tool({
     name: 'menu_shopping_add',
     idempotent: true,
     schema,
     description: 'Add measured menu deficits for selected days to the shopping list. Comprar el déficit del menú.\nDays run Monday=1 to Sunday=7. Keeps pantry quantities and the higher of existing and requested shopping amounts. Incompatible shopping units are reported.\nSinónimos: añadir al carro, comprar lo que falta, reponer para el menú',
-    run: ({ days }) => {
+    run: ({ days, week: selection }) => {
+      const week = menuWeek(now(), selection);
       let result;
       updateKitchen((current) => {
-        result = addMeasuredShortages(current, menuPreview(current, days).rows);
+        result = addMeasuredShortages(current, menuPreview(current, days, week).rows);
         return current;
       });
       return result;

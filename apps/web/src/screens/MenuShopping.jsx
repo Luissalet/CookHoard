@@ -11,7 +11,7 @@ const labels = {
   en: { days: 'Shopping days', all: 'All', none: 'Choose at least one day.', copy: 'Copy menu shopping', add: 'Add quantities to shopping', added: 'Quantities added: {n}', skipped: 'Check the units for: {names}', list: 'Go to the shopping list', empty: 'These days have no required ingredients.', unknown: 'No quantity' },
 };
 
-export default function MenuShopping({ menu }) {
+export default function MenuShopping({ menu, week }) {
   const { t, lang, go, toast, refreshCounts } = useApp();
   const copy = labels[lang] ?? labels.es;
   const [excluded, setExcluded] = useState([]);
@@ -21,7 +21,7 @@ export default function MenuShopping({ menu }) {
   const days = menu.days.map((_, index) => index + 1);
   const selected = days.filter((day) => !excluded.includes(day));
   const signature = JSON.stringify(menu.days.map(({ recipeId, servings }) => [recipeId, servings]));
-  const preview = useAsync(() => selected.length ? call('menu_shopping_preview', { days: selected }) : null, [signature, selected.join(',')]);
+  const preview = useAsync(() => selected.length ? call('menu_shopping_preview', { days: selected, week }) : null, [week, signature, selected.join(',')]);
   useCopilotRefresh(preview.reload);
   const data = preview.data?.days.join(',') === selected.join(',') ? preview.data : null;
   const number = new Intl.NumberFormat(lang, { maximumSignificantDigits: 12 });
@@ -34,7 +34,7 @@ export default function MenuShopping({ menu }) {
     setAddError(null);
     setSkipped([]);
     try {
-      const result = await call('menu_shopping_add', { days: selected });
+      const result = await call('menu_shopping_add', { days: selected, week });
       setSkipped(result.skipped);
       if (result.added.length) toast(copy.added.replace('{n}', result.added.length));
       refreshCounts();
@@ -56,6 +56,7 @@ export default function MenuShopping({ menu }) {
 
   return <section className="card menu-shopping">
     <h2>{t('menu.totals')}</h2>
+    {week === 'next' && <p className="muted small">{t('menu.nextStock')}</p>}
     <fieldset className="menu-shopping__days">
       <legend>{copy.days}</legend>
       {days.map((day) => (

@@ -99,3 +99,22 @@ test('placing a recipe from its detail creates an empty week and preserves the o
   assert.deepEqual(again.menu.days.filter((_, index) => index !== 3), result.menu.days.filter((_, index) => index !== 3));
   assert.equal(again.menu.days[3].servings, 3);
 });
+
+test('the next weekly menu has its own quantities and becomes current on Monday', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const { recipe } = await callTool('save_recipe', { title: 'Test dish for next week', servings: 2, steps: ['Cook'],
+    ingredients: [{ name: 'arroz', quantity: 200, unit: 'g' }] });
+  const current = await callTool('set_menu_day', { day: 4, recipe_id: recipe.id, servings: 2, plan_if_missing: true });
+  const upcoming = await callTool('set_menu_day', { week: 'next', day: 4, recipe_id: recipe.id, servings: 4, plan_if_missing: true });
+
+  assert.equal((await callTool('kitchen_state')).menu.days[3].servings, current.menu.days[3].servings);
+  assert.equal((await callTool('menu_shopping_preview', { week: 'next', days: [4] })).rows[0].required, 400);
+  assert.equal((await callTool('menu_cost', { week: 'next' })).week, '2026-09-14');
+
+  fixedClock('2026-09-14T10:00:00');
+  await callTool('plan_week', { week: 'next' });
+  assert.deepEqual((await callTool('kitchen_state')).menu, upcoming.menu);
+});
