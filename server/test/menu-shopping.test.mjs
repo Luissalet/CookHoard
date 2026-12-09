@@ -122,6 +122,24 @@ test('placing a recipe from its detail creates an empty week and preserves the o
   assert.equal(again.menu.days[3].servings, 3);
 });
 
+test('replanning keeps pinned recipes and their servings only in the selected week', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const { recipe } = await callTool('save_recipe', { title: 'Pinned stew', servings: 2, ingredients: ['arroz'], steps: ['Cook.'] });
+  const entry = { week: 'next', day: 4 };
+  const initial = await callTool('set_menu_day', { ...entry, recipe_id: recipe.id, servings: 4, plan_if_missing: true });
+  await callTool('set_menu_day_pinned', { ...entry, pinned: true });
+  await callTool('plan_week');
+  const replanned = await callTool('plan_week', { week: 'next' });
+  assert.deepEqual(replanned.menu.days[3], { ...initial.menu.days[3], pinned: true });
+  assert.equal(replanned.menu.days.filter(({ recipeId }) => recipeId === recipe.id).length, 1);
+  assert.ok(!(await callTool('kitchen_state')).menu.days.some(({ pinned }) => pinned));
+  await callTool('set_menu_day_pinned', { ...entry, pinned: false });
+  assert.equal((await callTool('plan_week', { week: 'next' })).menu.days[3].servings, undefined);
+});
+
 test('the next weekly menu has its own quantities and becomes current on Monday', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

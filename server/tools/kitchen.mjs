@@ -138,14 +138,34 @@ export const KITCHEN_TOOLS = [
           have: item.have.map((id) => nameOf(state, id)), missing: item.missing.map((id) => nameOf(state, id)), reasons: item.reasons })) };
     } }),
 
+  tool({ name: 'set_menu_day_pinned', idempotent: true,
+    schema: z.object({ day: z.number().int().min(1).max(7), pinned: z.boolean(), week: menuWeekArg }),
+    description: 'Keep a meal and its servings when planning the week again. Fijar plato del menú.\nUse pinned: false to let the planner replace it again. The day can still be edited directly.\nSinónimos: fijar plato, conservar receta del día, desfijar plato',
+    run: ({ day, pinned, week: selection }) => {
+      const date = now();
+      const week = menuWeek(date, selection);
+      const state = updateKitchen((current) => {
+        const plan = freshWeek(current, week);
+        const meal = plan?.days[day - 1];
+        if (!meal) fail('No se encuentra el día en el menú.');
+        if (Boolean(meal.pinned) === pinned) return null;
+        if (pinned) meal.pinned = true;
+        else delete meal.pinned;
+        saveMenuWeek(current, date, week, plan);
+        return current;
+      });
+      return { week, menu: freshWeek(state, week) };
+    } }),
+
   tool({ name: 'plan_week', schema: z.object({ week: menuWeekArg, month: z.number().int().min(1).max(12).optional(), hemisphere: z.enum(['N', 'S']).default('N') }),
-    description: 'Save a seven-day menu from recipes, season and pantry; uses the selected week. Planificar la semana.\nSinónimos: planificar menú, menú semanal, qué comemos esta semana',
+    description: 'Save a seven-day menu from recipes, season and pantry. Planificar la semana.\nKeeps the recipes and servings on pinned days of the selected week.\nSinónimos: planificar menú, menú semanal, qué comemos esta semana',
     run: ({ month, hemisphere, week: selection }) => {
       const date = now();
       const week = menuWeek(date, selection);
       const seasonMonth = month ?? (selection === 'next' ? Number(week.slice(5, 7)) : undefined);
       const state = updateKitchen((current) => {
-        const plan = planWeek(recipesOf(current), { month: seasonMonth, hemisphere, pantry: pantryIds(current), staples: DEFAULT_STAPLES });
+        const pinnedDays = freshWeek(current, week)?.days.map((day) => day.pinned ? day : undefined);
+        const plan = planWeek(recipesOf(current), { month: seasonMonth, hemisphere, pantry: pantryIds(current), staples: DEFAULT_STAPLES, pinnedDays });
         saveMenuWeek(current, date, week, plan);
         return current;
       });

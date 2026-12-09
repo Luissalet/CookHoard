@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 87 tools (34 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 88 tools (34 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -35,6 +35,7 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`recipe_check`](#recipe_check)
 - [`save_recipe`](#save_recipe)
 - [`recommend_recipes`](#recommend_recipes)
+- [`set_menu_day_pinned`](#set_menu_day_pinned)
 - [`plan_week`](#plan_week)
 - [`change_menu_day`](#change_menu_day)
 - [`set_menu_day`](#set_menu_day)
@@ -226,9 +227,27 @@ For a full dinner plan with filters, expiring food and leftovers use what_to_coo
 
 Phrases: qué puedo cocinar, recomendar recetas, aprovechar nevera, ideas de comida
 
+### `set_menu_day_pinned`
+
+Keep a meal and its servings when planning the week again. Fijar plato del menú.
+
+Use pinned: false to let the planner replace it again. The day can still be edited directly.
+
+*writes, idempotent*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `day` | integer | yes |  |
+| `pinned` | boolean | yes |  |
+| `week` | "current" \| "next" | no |  |
+
+Phrases: fijar plato, conservar receta del día, desfijar plato
+
 ### `plan_week`
 
-Save a seven-day menu from recipes, season and pantry; uses the selected week. Planificar la semana.
+Save a seven-day menu from recipes, season and pantry. Planificar la semana.
+
+Keeps the recipes and servings on pinned days of the selected week.
 
 *writes*
 

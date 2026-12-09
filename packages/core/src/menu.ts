@@ -4,7 +4,7 @@ import type { Recipe, Hemisphere } from './types';
 import { recommend } from './recommend';
 import { seasonForMonth, dishSeasonFit } from './season';
 
-export interface MenuDay { label: string; recipeId: string; title: string; servings?: number; }
+export interface MenuDay { label: string; recipeId: string; title: string; servings?: number; pinned?: boolean; }
 export interface MenuPlan { days: MenuDay[]; season: string; }
 
 /** Local Monday of the week, used to keep a saved menu attached to its week. */
@@ -25,7 +25,7 @@ export function replaceMenuDay(plan: MenuPlan, recipes: Recipe[], index: number)
     const replacement = recipes[(start + offset + recipes.length) % recipes.length];
     if (replacement && replacement.id !== current.recipeId && !usedElsewhere.has(replacement.id)) {
       return { ...plan, days: plan.days.map((d, i) => i === index
-        ? { label: d.label, recipeId: replacement.id, title: replacement.title } : d) };
+        ? { label: d.label, recipeId: replacement.id, title: replacement.title, ...(d.pinned ? { pinned: true } : {}) } : d) };
     }
   }
   return plan;
@@ -37,6 +37,7 @@ export interface MenuContext {
   pantry?: string[];
   staples?: Set<string>;
   days?: number;
+  pinnedDays?: (MenuDay | undefined)[];
 }
 
 export function planWeek(recipes: Recipe[], ctx: MenuContext = {}): MenuPlan {
@@ -50,31 +51,41 @@ export function planWeek(recipes: Recipe[], ctx: MenuContext = {}): MenuPlan {
         .map((s) => ({ recipe: s.recipe, fit: dishSeasonFit(s.recipe, season) + s.coverage }))
     : recipes.map((r) => ({ recipe: r, fit: dishSeasonFit(r, season) }));
 
-  let pool = [...base].sort((a, b) => b.fit - a.fit);
-  const chosen: Recipe[] = [];
+  const ranked = base.sort((a, b) => b.fit - a.fit);
+  const pinnedDays = ctx.pinnedDays?.slice(0, days) ?? [];
+  const pinnedIds = new Set(pinnedDays.flatMap((day) => day ? [day.recipeId] : []));
+  const alternatives = ranked.filter(({ recipe }) => !pinnedIds.has(recipe.id));
+  const candidates = alternatives.length ? alternatives : ranked;
+  let pool = [...candidates];
+  const planned: MenuDay[] = [];
   const usedCuisine = new Map<string, number>();
   const usedTemp = new Map<string, number>();
-
-  while (chosen.length < days) {
-    if (pool.length === 0) pool = [...base].sort((a, b) => b.fit - a.fit); // allow repeats if exhausted
-    if (pool.length === 0) break;
-    let idx = pool.findIndex((p) => {
-      const c = p.recipe.cuisine ?? '';
-      const tmp = p.recipe.temperature ?? '';
-      return (usedCuisine.get(c) ?? 0) < 2 && (usedTemp.get(tmp) ?? 0) < 3;
-    });
-    if (idx < 0) idx = 0;
-    const picked = pool.splice(idx, 1)[0];
-    if (!picked) break;
-    chosen.push(picked.recipe);
-    const c = picked.recipe.cuisine ?? '';
-    const tmp = picked.recipe.temperature ?? '';
-    usedCuisine.set(c, (usedCuisine.get(c) ?? 0) + 1);
-    usedTemp.set(tmp, (usedTemp.get(tmp) ?? 0) + 1);
+  const countRecipe = (recipe: Recipe) => {
+    const cuisine = recipe.cuisine ?? '';
+    const temperature = recipe.temperature ?? '';
+    usedCuisine.set(cuisine, (usedCuisine.get(cuisine) ?? 0) + 1);
+    usedTemp.set(temperature, (usedTemp.get(temperature) ?? 0) + 1);
+  };
+  const recipesById = new Map(recipes.map((recipe) => [recipe.id, recipe]));
+  for (const day of pinnedDays) {
+    const recipe = day && recipesById.get(day.recipeId);
+    if (recipe) countRecipe(recipe);
   }
 
-  return {
-    season,
-    days: chosen.slice(0, days).map((r, i) => ({ label: `D${i + 1}`, recipeId: r.id, title: r.title })),
-  };
+  for (let index = 0; index < days; index += 1) {
+    const pinned = pinnedDays[index];
+    if (pinned) {
+      planned.push(pinned);
+      continue;
+    }
+    if (pool.length === 0) pool = [...candidates];
+    if (pool.length === 0) break;
+    const varied = pool.findIndex(({ recipe }) =>
+      (usedCuisine.get(recipe.cuisine ?? '') ?? 0) < 2 && (usedTemp.get(recipe.temperature ?? '') ?? 0) < 3);
+    const [{ recipe }] = pool.splice(Math.max(0, varied), 1);
+    planned.push({ label: `D${index + 1}`, recipeId: recipe.id, title: recipe.title });
+    countRecipe(recipe);
+  }
+
+  return { season, days: planned };
 }

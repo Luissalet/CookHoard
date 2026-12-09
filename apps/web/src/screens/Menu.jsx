@@ -78,6 +78,10 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
                     <button className="btn btn-small" onClick={() => go('recipes', d.recipeId, 'cook', ...(d.servings ? [d.servings] : []))}>{t('recipe.cook')}</button>
                     <button className="btn btn-small" onClick={() => change(i + 1)} disabled={busy}>{t('menu.change')}</button>
                     <button className="btn btn-small" onClick={() => setPicking({ day: i + 1, current: d })}>{t('menu.choose')}</button>
+                    <label className="check small"><input type="checkbox" checked={Boolean(d.pinned)} disabled={busy}
+                      onChange={(event) => act(() => call('set_menu_day_pinned', { day: i + 1, week, pinned: event.target.checked }))} />
+                      {t('menu.pin')}
+                    </label>
                   </div>
                 </article>
               );
