@@ -27,3 +27,37 @@ test('a scaled menu order distinguishes the requested, received and missing unit
   assert.deepEqual([complete.purchase.lines[0].received, complete.purchase.lines[0].missing], [3, 0]);
   assert.equal((await callTool('pantry_list')).items[0].qty, 3);
 });
+
+test('family deliveries apply two and one units once and preserve the exact saved pantry reference', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const order = await prepareOrder();
+  const [line] = order.lines;
+  const shipment = { uri: 'hoard://hermes/shipment/sample', locator: 'parcel:2', revision: 'r2' };
+  const input = {
+    v: 1, request_id: 'sample-receipt-a', flow_id: 'sample-order', origin: shipment, scope: { sphere: 'personal' },
+    project: { uri: 'hoard://atlas/project/sample', revision: 'r1' },
+    payload: { shipment, place: { uri: 'hoard://cookhoard/pantry-place/nevera', revision: 'r1' }, received_at: '2026-09-10T09:00:00+02:00',
+      lines: [{ line_id: line.line_id, item: { uri: `hoard://cookhoard/pantry-item/${line.ingredient_id}`, revision: 'r1' }, quantity: 2, unit: line.unit }] },
+  };
+  const first = await callTool('receive_delivery_lines', input);
+  assert.equal(first.status, 'done');
+  assert.equal(first.result.uri, 'hoard://cookhoard/pantry-place/nevera');
+  assert.equal(first.result.locator, `item:${line.ingredient_id}`);
+  assert.equal(first.outputs[0].revision, first.result.revision);
+  assert.deepEqual(await callTool('receive_delivery_lines', input), first);
+  assert.deepEqual(await callTool('family_delivery_get', { request_id: input.request_id }), first);
+
+  input.payload.lines[0].quantity = 1;
+  assert.equal((await callTool('receive_delivery_lines', input)).code, 'request_mismatch');
+  input.request_id = 'sample-receipt-b';
+  const second = await callTool('receive_delivery_lines', input);
+  assert.notEqual(second.result.revision, first.result.revision);
+  assert.equal(second.details.applied[0].quantity, 1);
+  const { purchase } = await callTool('menu_purchase_get', { purchase_id: order.id });
+  assert.deepEqual([purchase.lines[0].received, purchase.lines[0].missing, purchase.deliveries.length], [3, 0, 2]);
+  const [stock] = (await callTool('pantry_list')).items;
+  assert.deepEqual([stock.location, stock.qty], ['nevera', 3]);
+});

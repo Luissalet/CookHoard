@@ -137,12 +137,38 @@ export interface MenuPurchase {
   lines: MenuPurchaseLine[];
 }
 
+export interface KitchenFamilyRef {
+  uri: string;
+  locator?: string;
+  revision: string;
+}
+
+export interface KitchenDelivery {
+  request_id: string;
+  fingerprint: string;
+  purchase_ids: string[];
+  shipment: KitchenFamilyRef;
+  origin: KitchenFamilyRef;
+  project: KitchenFamilyRef;
+  flow_id: string;
+  scope: { sphere: string; project?: string; world?: string };
+  received_at: string;
+  response: {
+    status: 'done';
+    request_id: string;
+    result: KitchenFamilyRef;
+    outputs: KitchenFamilyRef[];
+    details: { applied: { line_id: string; item: KitchenFamilyRef; quantity: number; unit: string }[] };
+  };
+}
+
 export interface KitchenV2 {
   version: 2;
   shopping: ShoppingItem[];
   menu: { week: string; plan: MenuPlan } | null;
   nextMenu?: KitchenV2['menu'];
   menuPurchases?: MenuPurchase[];
+  familyDeliveries?: KitchenDelivery[];
   recipes: Recipe[];
   makes: Make[];
   savedIds: string[];
@@ -208,6 +234,7 @@ export function normalizeKitchen(parsed: any): KitchenV2 {
     ...(isObject(parsed.nextMenu) && typeof parsed.nextMenu.week === 'string' && Array.isArray((parsed.nextMenu.plan as MenuPlan)?.days)
       ? { nextMenu: parsed.nextMenu as KitchenV2['nextMenu'] } : {}),
     ...(Array.isArray(parsed.menuPurchases) ? { menuPurchases: parsed.menuPurchases as MenuPurchase[] } : {}),
+    ...(Array.isArray(parsed.familyDeliveries) ? { familyDeliveries: parsed.familyDeliveries as KitchenDelivery[] } : {}),
     recipes: (parsed.recipes as Recipe[]) ?? [],
     makes: (parsed.makes as Make[]) ?? [],
     savedIds: (parsed.savedIds as string[]) ?? [],

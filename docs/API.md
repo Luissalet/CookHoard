@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 73 tools (30 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 75 tools (31 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -85,6 +85,8 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`menu_purchase_list`](#menu_purchase_list)
 - [`menu_purchase_get`](#menu_purchase_get)
 - [`menu_purchase_receive`](#menu_purchase_receive)
+- [`receive_delivery_lines`](#receive_delivery_lines)
+- [`family_delivery_get`](#family_delivery_get)
 - [`ticket_import_text`](#ticket_import_text)
 - [`ticket_import_file`](#ticket_import_file)
 - [`ticket_import_mail`](#ticket_import_mail)
@@ -929,6 +931,40 @@ Adds only the received quantity to the pantry in the original unit and updates t
 | `quantity` | number | yes |  |
 
 Phrases: recibir parte del pedido, apuntar entrega, llegaron unidades
+
+### `receive_delivery_lines`
+
+Apply delivered quantities to a pantry location. Recibir líneas de un envío.
+
+Use the original line_id, item and unit. Repeating the same request returns the saved receipt without adding stock again.
+
+*writes, idempotent*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `v` | number | yes |  |
+| `request_id` | string | yes |  |
+| `flow_id` | string | yes |  |
+| `origin` | object | yes |  |
+| `scope` | object | yes |  |
+| `project` | object | yes |  |
+| `payload` | object | yes |  |
+
+Phrases: recibir entrega parcial, pasar envío a despensa, recepción de compra
+
+### `family_delivery_get`
+
+Read the saved receipt for a family delivery request. Consultar recepción de familia.
+
+Returns the original result, outputs and applied lines, or status missing if it was never saved.
+
+*read-only*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `request_id` | string | yes |  |
+
+Phrases: consultar entrega, recuperar resultado de entrega, estado de recepción
 
 ### `ticket_import_text`
 

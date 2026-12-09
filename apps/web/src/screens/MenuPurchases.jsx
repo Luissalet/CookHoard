@@ -1,14 +1,18 @@
 import React, { useState } from 'react';
 import { call } from '../api.js';
 import { useApp } from '../App.jsx';
-import { useFamilyArrival } from '../family.js';
+import { FamilySourceLink, useFamilyArrival } from '../family.js';
+import { useCopilotRefresh } from '../copilot-hooks.js';
 import { fmtDate, fmtQty } from '../format.js';
 import { useAsync } from '../hooks.js';
 import { Empty, ErrorNote, Field, Icon, PageHeader, Spinner } from '../components/ui.jsx';
 
+const referenceHref = (ref) => ref.locator ? `${ref.uri}#${encodeURIComponent(ref.locator)}` : ref.uri;
+
 export default function MenuPurchases({ id }) {
   const { go, lang, route, t, toast } = useApp();
   const data = useAsync(() => id ? call('menu_purchase_get', { purchase_id: id }) : call('menu_purchase_list'), [id]);
+  useCopilotRefresh(data.reload);
   const order = data.data?.purchase;
   const orders = data.data?.purchases ?? [];
   const weekLabel = (week) => t('menu.week', { date: fmtDate(week, lang) });
@@ -18,7 +22,9 @@ export default function MenuPurchases({ id }) {
     <button className="link back" onClick={() => id ? go('shopping', 'orders') : go('shopping')}>
       <Icon name="left" size={16} />{t(id ? 'purchase.orders' : 'shopping')}
     </button>
-    <PageHeader title={t(id ? 'purchase.title' : 'purchase.orders')} sub={order ? weekLabel(order.week) : ''} arrivalRef={arrival} />
+    <PageHeader title={t(id ? 'purchase.title' : 'purchase.orders')} sub={order ? weekLabel(order.week) : ''} arrivalRef={arrival}>
+      {id && <button className="btn" onClick={data.reload} disabled={data.loading}>{t('purchase.refresh')}</button>}
+    </PageHeader>
     <ErrorNote error={data.error} onRetry={data.reload} t={t} />
     {!data.data && data.loading && <Spinner label={t('loading')} />}
     {order && <MenuPurchaseDetail key={order.id} order={order} onUpdate={(purchase) => data.setData({ purchase })} />}
@@ -71,6 +77,16 @@ function MenuPurchaseDetail({ order, onUpdate }) {
         </tr>)}</tbody>
       </table>
     </div>
+    {order.deliveries.length > 0 && <div>
+      <h2>{t('purchase.deliveries')}</h2>
+      <ul className="rows">
+        {order.deliveries.map((delivery) => <li key={delivery.request_id}>
+          <span>{fmtDate(delivery.received_at, lang)}</span>
+          <FamilySourceLink uri={referenceHref(delivery.shipment)}>{t('purchase.openShipment')}</FamilySourceLink>
+          <FamilySourceLink uri={referenceHref(delivery.result)}>{t('purchase.openReceipt')}</FamilySourceLink>
+        </li>)}
+      </ul>
+    </div>}
     <form className="form" onSubmit={receive}>
       <ErrorNote error={error} t={t} />
       <div className="two">

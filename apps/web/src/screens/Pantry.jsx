@@ -14,8 +14,11 @@ const UNITS = ['', 'ud', 'kg', 'g', 'L', 'ml', 'ración'];
 
 export default function Pantry() {
   const { t, lang, toast, refreshCounts, route, go } = useApp();
-  const [itemId] = route.params;
-  const [place, setPlace] = useState('all');
+  const [first, routePlace] = route.params;
+  const itemId = first === 'place' ? null : first;
+  const [selectedPlace, setPlace] = useState('all');
+  const fromPlace = first === 'place' && PLACES.includes(routePlace);
+  const place = fromPlace ? routePlace : selectedPlace;
   const [editing, setEditing] = useState(null);
   const [adding, setAdding] = useState(false);
   const [actionError, setActionError] = useState(null);
@@ -23,6 +26,7 @@ export default function Pantry() {
   const items = (list.data?.items ?? []).filter((i) => itemId || place === 'all' || i.location === place);
   const target = list.data?.items.find((item) => item.id === itemId);
   const arrival = useFamilyArrival(Boolean(itemId), target?.name, (title) => { if (route.fromFamily) toast(t('family.arrived', { title })); });
+  const placeArrival = useFamilyArrival(fromPlace, list.data && t(`pantry.${place}`), (title) => { if (route.fromFamily) toast(t('family.arrived', { title })); });
   const counts = list.data?.counts ?? {};
   useCopilotRefresh(() => { list.reload(); });
   useCopilotContext(() => ({ view: { place } }));
@@ -45,10 +49,10 @@ export default function Pantry() {
 
   return (
     <>
-      <PageHeader title={t('pantry')} sub={list.data ? t('pantry.items', { n: list.data.total }) : ''}>
+      <PageHeader title={t('pantry')} sub={list.data ? t('pantry.items', { n: items.length }) : ''} arrivalRef={fromPlace ? placeArrival : undefined}>
         <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" size={16} />{t('pantry.add')}</button>
       </PageHeader>
-      <Segmented value={place} onChange={(next) => { if (itemId) go('pantry'); setPlace(next); }} label={t('pantry')} options={[{ value: 'all', label: t('pantry.all'), count: list.data?.total }, ...PLACES.map((p) => ({ value: p, label: t(`pantry.${p}`), count: counts[p] }))]} />
+      <Segmented value={place} onChange={(next) => { if (first) go('pantry'); setPlace(next); }} label={t('pantry')} options={[{ value: 'all', label: t('pantry.all'), count: list.data?.total }, ...PLACES.map((p) => ({ value: p, label: t(`pantry.${p}`), count: counts[p] }))]} />
       <ErrorNote error={list.error} onRetry={list.reload} t={t} />
       <ErrorNote error={actionError} t={t} />
       {!list.data && list.loading ? <Spinner label={t('loading')} /> : null}

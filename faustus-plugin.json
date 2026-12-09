@@ -108,6 +108,14 @@
   },
   "x-family": {
     "agenda": true,
+    "handoffs": [
+      {
+        "v": 1,
+        "tool": "receive_delivery_lines",
+        "accepts": ["shipment"],
+        "result_kind": "pantry-place"
+      }
+    ],
     "open": [
       {
         "uri": "hoard://cookhoard/recipe/{id}",
@@ -136,6 +144,15 @@
       {
         "uri": "hoard://cookhoard/menu-purchase/{id}",
         "path": "/?family=1#/shopping/orders/{id}"
+      },
+      {
+        "uri": "hoard://cookhoard/pantry-place/{id}",
+        "locator": "item:{item}",
+        "path": "/?family=1#/pantry/{item}"
+      },
+      {
+        "uri": "hoard://cookhoard/pantry-place/{id}",
+        "path": "/?family=1#/pantry/place/{id}"
       }
     ],
     "isolated_instance": {
