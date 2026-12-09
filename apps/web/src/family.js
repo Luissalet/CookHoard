@@ -34,9 +34,59 @@ export function loadFamilyLinks() {
   return links;
 }
 
-export function FamilyRelated({ recipeId, lang }) {
-  useEffect(() => { loadRelatedElement(); }, []);
-  return createElement('section', { className: 'family-related', 'data-testid': 'family-related' }, createElement(RELATED_TAG, relatedAttributes(recipeId, lang)));
+export function FamilyRelated({ recipeId, lang, t, onCount }) {
+  const panel = useRef(null);
+  const text = useRef(t);
+  text.current = t;
+
+  useEffect(() => {
+    const node = panel.current;
+    let timer;
+    function update() {
+      clearTimeout(timer);
+      onCount?.(node.state === 'ready' ? node.data?.items?.length ?? 0 : 0);
+      if (node.state === 'loading') {
+        timer = setTimeout(() => {
+          const message = node.shadowRoot?.querySelector('.live');
+          if (message && text.current) message.textContent = text.current('family.slow');
+        }, 1600);
+      } else if (node.state === 'unavailable') {
+        const message = node.shadowRoot?.querySelector('.note');
+        const key = node.data?.reason === 'memory_unavailable' ? 'family.unavailable' : 'family.error';
+        if (message && text.current) message.textContent = text.current(key);
+      }
+    }
+
+    async function openRelated(event) {
+      const { item, url } = event.detail;
+      event.preventDefault();
+      try {
+        const response = await fetch('/api/family/open', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uri: item.uri, locator: item.locator, start: true }),
+        });
+        const result = await response.json();
+        if (response.ok && result.ok && result.opened) return;
+      } catch {
+        // The resolver already supplied the corresponding browser address.
+      }
+      window.open(url, '_blank', 'noopener');
+    }
+
+    node.addEventListener('hoard-related-state', update);
+    node.addEventListener('hoard-related-open', openRelated);
+    update();
+    loadRelatedElement();
+    return () => {
+      clearTimeout(timer);
+      node.removeEventListener('hoard-related-state', update);
+      node.removeEventListener('hoard-related-open', openRelated);
+    };
+  }, [onCount]);
+
+  return createElement('section', { id: 'family-related', tabIndex: -1, className: 'family-related', 'data-testid': 'family-related' },
+    createElement(RELATED_TAG, { ...relatedAttributes(recipeId, lang), ref: panel }));
 }
 
 /** Wraps static text; every family URI written in it turns into a link. `as` picks the tag. */

@@ -36,7 +36,7 @@ CookHoard is a local web app (Express and React, on `http://127.0.0.1:5210` by d
 - What to cook ranks dinner ideas by what you have, what is about to expire, the season and how recently you cooked each dish. Leftovers appear as options. With a `servings` target, `what_to_cook` checks quantities and deficits. Today filters dinner ideas by time, portions and pantry stock. It also shows upcoming expiries, today's menu, weekly spending and pending items.
 - The daily routine runs from 09:00 local time, with a catch-up at startup if today's run was missed. It emits `cookhoard.pantry.expiring` on the family bus for items that are overdue or due within two days.
 
-**Interface.** Family links land directly on recipes, recipe drafts, pantry items and price histories. Spanish and a dark theme by default, with English and a light theme available in Settings. The web app is installable and has a mobile layout. Screens include Today, Recipes, Import, Pantry, Menu, Shopping, Prices and Settings.
+**Interface.** Family links land directly on recipes, recipe drafts, pantry items and price histories. From a recipe, jump to related items and open them in their own app. Spanish and a dark theme by default, with English and a light theme available in Settings. The web app is installable and has a mobile layout. Screens include Today, Recipes, Import, Pantry, Menu, Shopping, Prices and Settings.
 
 ## How to run it
 

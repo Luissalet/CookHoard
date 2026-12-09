@@ -155,6 +155,7 @@ function RecipeDetail({ id }) {
   const base = r?.servings ?? null;
   const [servings, setServings] = useState(null);
   const [cooked, setCooked] = useState(false);
+  const [relatedCount, setRelatedCount] = useState(0);
   useEffect(() => { if (r) setServings(r.servings ?? null); }, [r?.id]); // eslint-disable-line
   const factor = base && servings ? servings / base : 1;
   const cost = useAsync(() => (r && servings && base && servings !== base ? call('recipe_cost', { recipe_id: id, servings }) : Promise.resolve(null)), [id, servings, r?.id]);
@@ -185,6 +186,9 @@ function RecipeDetail({ id }) {
         <RecipeThumb recipe={r} className="thumb-large" />
         <div>
           <h1>{r.title}</h1>
+          <button type="button" className="link" onClick={() => document.getElementById('family-related')?.focus()}>
+            {relatedCount ? t('family.relatedCount', { n: relatedCount }) : t('family.related')}
+          </button>
           {r.description ? <FamilyLinks as="p" className="muted" key={r.description}>{r.description}</FamilyLinks> : null}
           <Meta minutes={r.totalMin} servings={base}>
             {r.rating ? <span><Icon name="star" size={14} />{String(r.rating).replace('.', ',')}</span> : null}
@@ -276,7 +280,7 @@ function RecipeDetail({ id }) {
           )}
         </section>
       </div>
-      <FamilyRelated recipeId={r.id} lang={lang} />
+      <FamilyRelated recipeId={r.id} lang={lang} t={t} onCount={setRelatedCount} />
       {cooked ? <CookedModal recipe={r} onClose={() => setCooked(false)} onDone={() => { setCooked(false); recipe.reload(); pantry.reload(); }} /> : null}
     </article>
   );

@@ -49,7 +49,7 @@ export function recipeOfRequest(query = {}, state = readKitchen()) {
  * GET /api/family/related, /api/family/related/open and /api/family/related.js. Call it before installSpa.
  * `ask` / `open` default to the shared package's related() / openTarget() (tests pass fakes only when they must).
  */
-export function installRecipeRelated(app, { ask = related, open = openTarget, timeoutS = 1.5 } = {}) {
+export function installRecipeRelated(app, { ask = related, open = openTarget, timeoutS = 4 } = {}) {
   app.get(RELATED_PATH, async (req, res, next) => {
     try {
       res.set('Cache-Control', 'no-store');

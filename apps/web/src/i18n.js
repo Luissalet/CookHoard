@@ -1,5 +1,8 @@
 // Spanish first, English second. Text that comes from the server (reasons, notes, explanations) is Spanish and shown as is.
 export const es = {
+  'family.related': 'Relacionado en la familia', 'family.relatedCount': 'Relacionado ({n})',
+  'family.slow': 'Sigue buscando…', 'family.unavailable': 'La memoria central no está disponible.',
+  'family.error': 'La memoria central no ha podido contestar.',
   'family.arrived': 'Abierto desde la familia: {title}', 'family.missing': 'Este elemento ya no está', 'family.back': 'Volver a la lista',
   'stock.check': 'Comprobar cantidades', 'stock.present': 'Ingredientes presentes; comprueba las cantidades',
   'stock.scope': 'Compara las raciones elegidas con la despensa. No consume existencias ni comprueba la caducidad.',
@@ -65,6 +68,9 @@ export const es = {
 };
 
 export const en = {
+  'family.related': 'Related across the family', 'family.relatedCount': 'Related ({n})',
+  'family.slow': 'Still looking…', 'family.unavailable': 'Central memory is unavailable.',
+  'family.error': 'Central memory could not answer.',
   'family.arrived': 'Opened from the family: {title}', 'family.missing': 'This item is no longer available', 'family.back': 'Back to list',
   'stock.check': 'Check quantities', 'stock.present': 'Ingredients present; check the quantities',
   'stock.scope': 'Compare the selected servings with the pantry. This does not consume stock or check expiry.',
