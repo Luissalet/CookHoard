@@ -8,7 +8,7 @@ import {
 } from '@cookhoard/core';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { menuIngredients, addStockCoverage } from '../menu-ingredients.mjs';
-import { recipeCheck } from '../recipe-check.mjs';
+import { deductRecipeStock, recipeCheck } from '../recipe-check.mjs';
 import { now, nowIso, today } from '../clock.mjs';
 import { emit } from '../hub.mjs';
 import { z, fail, tool, lexOf, nameOf, recipesOf, pantryIds, freshWeek, ingredientRef, mapIngredientLine, recipeSummary, costSummary } from './common.mjs';
@@ -283,10 +283,11 @@ export const KITCHEN_TOOLS = [
   tool({ name: 'record_cooking',
     schema: z.object({ recipe_id: z.string().min(1), rating: z.number().int().min(1).max(5).optional(),
       notes: z.string().max(2000).optional(), servings_made: z.number().int().positive().optional(), servings_eaten: z.number().min(0).optional(),
-      time_taken_min: z.number().int().min(0).optional(), would_repeat: z.boolean().optional() }),
-    description: 'Record that you cooked a recipe: rating, notes, time, portions eaten. La he hecho.\nWhen servings_made is greater than servings_eaten the difference is added to the pantry as "Sobras: <recipe>" with an estimated 3-day expiry. The result returns the leftover item.\nSinónimos: la he hecho, cocinar, valorar receta, hemos comido, sobras',
-    run: ({ recipe_id, rating, notes, servings_made, servings_eaten, time_taken_min, would_repeat }) => {
+      time_taken_min: z.number().int().min(0).optional(), would_repeat: z.boolean().optional(), use_pantry: z.boolean().default(false) }),
+    description: 'Record that you cooked a recipe: rating, notes, time, portions eaten. La he hecho.\nWhen servings_made is greater than servings_eaten the difference is added to the pantry as "Sobras: <recipe>" with an estimated 3-day expiry. With use_pantry, deduct known required quantities for the cooked servings and return the deductions and amounts to check. Recipes without a base yield use the original amounts.\nSinónimos: la he hecho, cocinar, valorar receta, hemos comido, sobras',
+    run: ({ recipe_id, rating, notes, servings_made, servings_eaten, time_taken_min, would_repeat, use_pantry }) => {
       let leftover = null;
+      let pantry;
       const state = updateKitchen((current) => {
         const recipe = recipesOf(current).find((item) => item.id === recipe_id) || fail('Receta no encontrada.');
         if (servings_eaten !== undefined && servings_made === undefined) fail('Indica también servings_made (raciones cocinadas) para calcular las sobras.');
@@ -294,6 +295,7 @@ export const KITCHEN_TOOLS = [
         const make = { id: `make-${crypto.randomUUID()}`, recipeId: recipe_id, authorId: 'local', rating, notes, servingsMade: servings_made,
           ...(servings_eaten !== undefined ? { servingsEaten: servings_eaten } : {}), timeTakenMin: time_taken_min, wouldRepeat: would_repeat, createdAt: nowIso() };
         current.makes.push(make);
+        if (use_pantry) pantry = deductRecipeStock(current, recipe, servings_made);
         if (servings_made && servings_eaten !== undefined && servings_made > servings_eaten) {
           leftover = addLeftovers(current, { recipeId: recipe_id, title: recipe.title, servings: servings_made - servings_eaten, makeId: make.id }, today());
         }
@@ -301,6 +303,7 @@ export const KITCHEN_TOOLS = [
       });
       const view = leftover ? pantryView(state, today()).find((p) => p.ingredientId === leftover.ingredientId) : null;
       return { cooking: state.makes.at(-1), cooked_count: state.makes.length, badges: computeBadges(state.recipes, state.makes),
+        ...(pantry ? { pantry } : {}),
         ...(view ? { leftovers: { ingredient_id: view.ingredientId, name: view.name, servings: view.qty, expiresAt: view.expiresAt, expiry_kind: view.expiry_kind, expiry_basis: view.expiry_basis } } : {}) };
     } }),
 

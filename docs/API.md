@@ -339,7 +339,7 @@ Phrases: borrar receta propia, eliminar receta
 
 Record that you cooked a recipe: rating, notes, time, portions eaten. La he hecho.
 
-When servings_made is greater than servings_eaten the difference is added to the pantry as "Sobras: <recipe>" with an estimated 3-day expiry. The result returns the leftover item.
+When servings_made is greater than servings_eaten the difference is added to the pantry as "Sobras: <recipe>" with an estimated 3-day expiry. With use_pantry, deduct known required quantities for the cooked servings and return the deductions and amounts to check. Recipes without a base yield use the original amounts.
 
 *writes*
 
@@ -352,6 +352,7 @@ When servings_made is greater than servings_eaten the difference is added to the
 | `servings_eaten` | number | no |  |
 | `time_taken_min` | integer | no |  |
 | `would_repeat` | boolean | no |  |
+| `use_pantry` | boolean | no | `false` |
 
 Phrases: la he hecho, cocinar, valorar receta, hemos comido, sobras
 

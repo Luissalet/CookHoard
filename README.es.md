@@ -13,7 +13,7 @@ CookHoard es una aplicación web local (Express y React, en `http://127.0.0.1:52
 **Recetas**
 - Busca y filtra por tiempo, dieta, origen y recetas guardadas. Escala las raciones, consulta el coste por ración y la nutrición aproximada cuando estén disponibles e imprime la receta. Desde la ficha puedes añadir ingredientes a la compra, copiar la dirección, archivar la receta como documento de la familia, publicar recetas propias en la memoria central o borrarlas. Los agentes también pueden crear y editar recetas directamente.
 - El historial guarda la valoración, las notas, las raciones hechas y comidas y los minutos. Consulta los últimos 20, 50 o 100 registros de todas las recetas, incluidas las borradas. `record_cooking` también puede guardar si repetirías la receta.
-- El modo cocina muestra un paso cada vez en letra grande, con temporizadores por paso y personalizados, lista de ingredientes opcional y navegación con teclado. El sonido, la vibración y el bloqueo de apagado de pantalla dependen del navegador.
+- El modo cocina conserva las raciones elegidas y muestra un paso cada vez con temporizadores, lista de ingredientes y navegación con teclado. Al terminar puedes registrar el plato, guardar las sobras y descontar las cantidades conocidas de la despensa. El sonido, la vibración y el bloqueo de apagado de pantalla dependen del navegador.
 - **Comprobar cantidades**: compara las raciones elegidas con la despensa y muestra lo necesario, lo cubierto y lo que falta, con los ingredientes opcionales y las unidades sin confirmar aparte. No reserva ni consume nada. Véase [docs/RECIPE_CHECK.md](docs/RECIPE_CHECK.md).
 
 **Importar recetas**

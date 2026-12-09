@@ -38,3 +38,30 @@ test('global cooking history: current titles, unavailable recipes, zeros and fal
   assert.equal(JSON.stringify(readKitchen().makes), before, 'reading the history changes nothing');
   assert.ok(!('recipe_title' in readKitchen().makes[0]), 'the title is added to the answer, not stored');
 });
+
+test('registering a cooked meal can consume scaled required stock and keep the leftovers', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const { recipe } = await callTool('save_recipe', { title: 'Test dish', servings: 2, steps: ['Cook.'],
+    ingredients: [{ name: 'arroz', quantity: 200, unit: 'g' },
+      { name: 'manzana', quantity: 1, unit: 'ud', optional: true },
+      { name: 'queso' }] });
+  await callTool('pantry_set', { ingredient: 'arroz', qty: 0.6, unit: 'kg' });
+  await callTool('pantry_set', { ingredient: 'manzana', qty: 3, unit: 'ud' });
+  await callTool('pantry_set', { ingredient: 'queso', qty: 0.5, unit: 'kg' });
+
+  const previous = await callTool('record_cooking', { recipe_id: recipe.id });
+  assert.equal(previous.pantry, undefined);
+  const outcome = await callTool('record_cooking', { recipe_id: recipe.id, servings_made: 4, servings_eaten: 3, use_pantry: true });
+  assert.equal(outcome.pantry.deducted.length, 1);
+  assert.equal(outcome.pantry.deducted[0].quantity, 0.4);
+  assert.deepEqual(outcome.pantry.needs_check, ['Queso']);
+  assert.equal(outcome.leftovers.servings, 1);
+  const items = (await callTool('pantry_list')).items;
+  const rice = items.find(({ id }) => id === outcome.pantry.deducted[0].ingredient_id);
+  assert.ok(Math.abs(rice.qty - 0.2) < 1e-12);
+  assert.equal(items.find(({ name }) => name === 'Manzana').qty, 3);
+  assert.equal(items.find(({ name }) => name === 'Queso').qty, 0.5);
+});

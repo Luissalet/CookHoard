@@ -14,9 +14,9 @@ import { FamilyLinks, FamilyRelated, useFamilyArrival } from '../family.js';
 
 export default function Recipes() {
   const { route } = useApp();
-  const [id, mode] = route.params;
+  const [id, mode, requestedServings] = route.params;
   if (id === 'history' && !mode) return <CookingHistory />;
-  if (id && mode === 'cook') return <CookingScreen id={id} />;
+  if (id && mode === 'cook') return <CookingScreen key={id} id={id} requestedServings={requestedServings} />;
   if (id) return <RecipeDetail key={id} id={id} />;
   return <RecipeList />;
 }
@@ -201,7 +201,7 @@ function RecipeDetail({ id }) {
             {r.allergens_detected?.map((a) => <Badge key={a} tone="warn">{a}</Badge>)}
           </div>
           <div className="actions">
-            <button className="btn btn-primary" onClick={() => go('recipes', id, 'cook')}><Icon name="cook" size={18} />{t('recipe.cook')}</button>
+            <button className="btn btn-primary" onClick={() => go('recipes', id, 'cook', ...(base && servings ? [servings] : []))}><Icon name="cook" size={18} />{t('recipe.cook')}</button>
             <button className="btn" onClick={() => setCooked(true)}><Icon name="check" size={18} />{t('recipe.markCooked')}</button>
             <button className="btn" onClick={toggleSaved}><Icon name="star" size={18} />{r.saved ? t('recipe.unsave') : t('recipe.save')}</button>
             <button className="btn" onClick={() => window.print()}><Icon name="print" size={18} />{t('recipe.print')}</button>
@@ -281,27 +281,36 @@ function RecipeDetail({ id }) {
         </section>
       </div>
       <FamilyRelated recipeId={r.id} lang={lang} t={t} onCount={setRelatedCount} />
-      {cooked ? <CookedModal recipe={r} onClose={() => setCooked(false)} onDone={() => { setCooked(false); recipe.reload(); pantry.reload(); }} /> : null}
+      {cooked ? <CookedModal recipe={r} initialServings={servings} onClose={() => setCooked(false)} onDone={() => { setCooked(false); recipe.reload(); pantry.reload(); }} /> : null}
     </article>
   );
 }
 
-function CookedModal({ recipe, onClose, onDone }) {
-  const { t, lang, toast } = useApp();
-  const [made, setMade] = useState(recipe.servings ?? 2);
-  const [eaten, setEaten] = useState(recipe.servings ?? 2);
+function CookedModal({ recipe, initialServings, onClose, onDone }) {
+  const { t, lang, toast, refreshCounts } = useApp();
+  const [made, setMade] = useState(initialServings ?? recipe.servings ?? 2);
+  const [eaten, setEaten] = useState(initialServings ?? recipe.servings ?? 2);
   const [rating, setRating] = useState(0);
   const [minutes, setMinutes] = useState('');
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const base = recipe.servings ?? 2;
+  const base = initialServings ?? recipe.servings ?? 2;
   useCopilotContext(() => ({ editors: [{ kind: 'cooked-record', object_id: recipe.id, dirty: !!(rating || minutes || notes) || Number(made) !== base || Number(eaten) !== base, fields: clipFields({ servings_made: Number(made), servings_eaten: Number(eaten), rating, time_taken_min: minutes, notes }) }] }));
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setError(null);
     try {
-      const result = await call('record_cooking', { recipe_id: recipe.id, servings_made: Number(made), servings_eaten: Number(eaten), ...(rating ? { rating } : {}), ...(minutes ? { time_taken_min: Number(minutes) } : {}), ...(notes ? { notes } : {}) });
+
+      const usePantry = e.nativeEvent.submitter?.value === 'pantry';
+      const result = await call('record_cooking', { recipe_id: recipe.id, servings_made: Number(made), servings_eaten: Number(eaten),
+        ...(rating ? { rating } : {}), ...(minutes ? { time_taken_min: Number(minutes) } : {}), ...(notes ? { notes } : {}),
+        ...(usePantry ? { use_pantry: true } : {}) });
       toast(result.leftovers ? t('cooked.leftovers', { n: result.leftovers.servings, date: fmtDate(result.leftovers.expiresAt, lang) }) : t('cooked.saved'));
+      if (result.pantry) {
+        toast(t('cooked.pantryResult', { n: result.pantry.deducted.length }));
+        if (result.pantry.needs_check.length) toast(t('cooked.pantryCheck', { names: result.pantry.needs_check.join(', ') }), 'warn');
+      }
+      refreshCounts();
       onDone();
     } catch (err) { setError(err); setBusy(false); }
   };
@@ -316,17 +325,24 @@ function CookedModal({ recipe, onClose, onDone }) {
         <Field label={t('cooked.time')}><input type="number" min="0" value={minutes} onChange={(e) => setMinutes(e.target.value)} /></Field>
         <Field label={t('cooked.notes')}><textarea rows="2" value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
         <ErrorNote error={error} t={t} />
-        <div className="actions end"><button type="button" className="btn" onClick={onClose}>{t('cancel')}</button><button className="btn btn-primary" disabled={busy}>{t('save')}</button></div>
+        <div className="actions end"><button type="button" className="btn" onClick={onClose}>{t('cancel')}</button><button className="btn" type="submit" disabled={busy}>{t('save')}</button><button className="btn btn-primary" type="submit" value="pantry" disabled={busy}>{t('cooked.saveWithPantry')}</button></div>
       </form>
     </Modal>
   );
 }
 
-function CookingScreen({ id }) {
+function CookingScreen({ id, requestedServings }) {
   const { t, go } = useApp();
   const recipe = useAsync(() => call('get_recipe', { recipe_id: id }), [id]);
+  const [recording, setRecording] = useState(false);
   useCopilotRefresh(() => { recipe.reload(); });
   if (recipe.error) return <ErrorNote error={recipe.error} onRetry={recipe.reload} t={t} />;
   if (!recipe.data) return <Spinner label={t('loading')} />;
-  return <CookingMode recipe={recipe.data} onExit={() => go('recipes', id)} />;
+  const amount = Number(requestedServings);
+  const servings = recipe.data.servings > 0 && Number.isSafeInteger(amount) && amount > 0 ? amount : recipe.data.servings;
+  const exit = () => go('recipes', id);
+  return <>
+    <CookingMode recipe={recipe.data} servings={servings} onExit={exit} onFinish={() => setRecording(true)} keyboardEnabled={!recording} />
+    {recording && <CookedModal recipe={recipe.data} initialServings={servings} onClose={() => setRecording(false)} onDone={exit} />}
+  </>;
 }

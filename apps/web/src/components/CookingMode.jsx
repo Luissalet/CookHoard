@@ -45,7 +45,7 @@ function useWakeLock() {
   return active;
 }
 
-export default function CookingMode({ recipe, onExit }) {
+export default function CookingMode({ recipe, servings, onExit, onFinish, keyboardEnabled = true }) {
   const { t, lang } = useApp();
   const steps = recipe.steps;
   const [index, setIndex] = useState(0);
@@ -74,14 +74,15 @@ export default function CookingMode({ recipe, onExit }) {
 
   const go = useCallback((delta) => setIndex((i) => Math.min(steps.length - 1, Math.max(0, i + delta))), [steps.length]);
   useEffect(() => {
+    if (!keyboardEnabled) return;
     const onKey = (e) => { if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); go(1); } else if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'Escape') onExit(); };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [go, onExit]);
+  }, [go, onExit, keyboardEnabled]);
 
   const step = steps[index];
-  const base = recipe.servings;
-  const ingredientLines = useMemo(() => recipe.ingredients.map((i) => `${i.quantity ? fmtQty(i.quantity, lang) : ''} ${i.unit ?? ''} ${i.name}`.trim()), [recipe, lang]);
+  const factor = recipe.servings && servings ? servings / recipe.servings : 1;
+  const ingredientLines = useMemo(() => recipe.ingredients.map((i) => `${i.quantity ? fmtQty(i.quantity * factor, lang) : ''} ${i.unit ?? ''} ${i.name}`.trim()), [recipe, lang, factor]);
   const finished = index === steps.length - 1;
   const ringing = timers.filter((x) => !x.paused && x.end <= now);
   // The Faustus copilot: which step is on screen and the timers running.
@@ -93,7 +94,7 @@ export default function CookingMode({ recipe, onExit }) {
         <div><small className="muted">{t('cooking.mode')}</small><h1>{recipe.title}</h1></div>
         <div className="cooking-tools">
           <Badge tone={awake ? 'ok' : 'neutral'} title={awake ? t('cooking.awake') : t('cooking.noAwake')}>{awake ? t('cooking.awake') : t('cooking.noAwake')}</Badge>
-          <button className="btn" onClick={() => setShowIngredients(!showIngredients)}>{t('cooking.ingredients')}{base ? ` · ${base} p.` : ''}</button>
+          <button className="btn" onClick={() => setShowIngredients(!showIngredients)}>{t('cooking.ingredients')}{servings ? ` · ${servings} p.` : ''}</button>
           <button className="btn" onClick={onExit}><Icon name="x" size={16} />{t('cooking.exit')}</button>
         </div>
       </header>
@@ -129,7 +130,7 @@ export default function CookingMode({ recipe, onExit }) {
       </section>
       <footer className="cooking-nav">
         <button className="btn btn-big" onClick={() => go(-1)} disabled={index === 0}><Icon name="left" />{t('cooking.prev')}</button>
-        {finished ? <button className="btn btn-primary btn-big" onClick={onExit}><Icon name="check" />{t('cooking.finish')}</button> : <button className="btn btn-primary btn-big" onClick={() => go(1)}>{t('cooking.next')}<Icon name="right" /></button>}
+        {finished ? <button className="btn btn-primary btn-big" onClick={onFinish}><Icon name="check" />{t('cooking.finish')}</button> : <button className="btn btn-primary btn-big" onClick={() => go(1)}>{t('cooking.next')}<Icon name="right" /></button>}
       </footer>
     </div>
   );

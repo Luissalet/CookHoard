@@ -13,7 +13,7 @@ CookHoard is a local web app (Express and React, on `http://127.0.0.1:5210` by d
 **Recipes**
 - Search and filter by time, diet, source and saved recipes. Scale servings, see cost per serving and approximate nutrition when available, and print. From the detail view, add missing ingredients to the shopping list, copy the recipe address, file the recipe as a family document, or publish and delete your own recipes. Agents can also create and edit recipes directly.
 - Cooking history records ratings, notes, servings made and eaten, and minutes. Browse the latest 20, 50 or 100 records across recipes, including deleted recipes. `record_cooking` can also record whether you would make the recipe again.
-- Cooking mode shows one step at a time in large type, with step and custom timers, an optional ingredient list and keyboard navigation. Sound, vibration and screen wake lock depend on browser support.
+- Cooking mode keeps the selected servings and shows one step at a time, with timers, an ingredient list and keyboard navigation. At the end you can record the meal, keep leftovers and deduct measured ingredients from the pantry. Sound, vibration and screen wake lock depend on browser support.
 - **Check quantities**: compares the selected servings with the pantry and shows required, covered and missing amounts, with optional ingredients and unconfirmed units separate. It does not reserve or consume anything. See [docs/RECIPE_CHECK.md](docs/RECIPE_CHECK.md).
 
 **Importing recipes**
