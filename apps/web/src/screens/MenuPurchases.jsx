@@ -12,12 +12,30 @@ import PurchaseRemainder from '../components/PurchaseRemainder.jsx';
 
 export default function MenuPurchases({ id, focusedLine }) {
   const { go, lang, route, t, toast } = useApp();
+  const [archiving, setArchiving] = useState(false);
+  const [archiveError, setArchiveError] = useState(null);
   const data = useAsync(() => id ? call('menu_purchase_get', { purchase_id: id }) : call('menu_purchase_list'), [id]);
   useCopilotRefresh(data.reload);
   const order = data.data?.purchase;
   const orders = data.data?.purchases ?? [];
   const weekLabel = (week) => t('menu.week', { date: fmtDate(week, lang) });
   const arrival = useFamilyArrival(route.fromFamily && Boolean(id) && !focusedLine, order && weekLabel(order.week), (title) => toast(t('family.arrived', { title })));
+  const archiveIsCurrent = order?.archive && order.archive.revision === order.revision;
+
+  async function archive() {
+    setArchiving(true);
+    setArchiveError(null);
+    try {
+      const result = await call('menu_purchase_archive_document', { purchase_id: id });
+      if (result.status !== 'filed') throw new Error(t('purchase.archiveUnavailable'));
+      await data.reload();
+      toast(t('purchase.archiveSaved'));
+    } catch (problem) {
+      setArchiveError(problem);
+    } finally {
+      setArchiving(false);
+    }
+  }
 
   return <>
     <button className="link back" onClick={() => id ? go('shopping', 'orders') : go('shopping')}>
@@ -26,7 +44,15 @@ export default function MenuPurchases({ id, focusedLine }) {
     <PageHeader title={t(id ? 'purchase.title' : 'purchase.orders')} sub={order ? weekLabel(order.week) : ''} arrivalRef={arrival}>
       {order && <button className="btn" onClick={() => go('menu', 'date', order.menu_date)}>{t('purchase.openMenu')}</button>}
       {id && <button className="btn" onClick={data.reload} disabled={data.loading}>{t('purchase.refresh')}</button>}
+      {order && !archiveIsCurrent && <button className="btn" onClick={archive} disabled={archiving}>
+        <Icon name="receipt" size={16} />{t(archiving ? 'loading' : order.archive ? 'purchase.archiveUpdate' : 'purchase.archive')}
+      </button>}
     </PageHeader>
+    {order?.archive && <p className="small">
+      <FamilySourceLink key={order.archive.uri} uri={order.archive.uri}>{t('purchase.archiveOpen')}</FamilySourceLink>
+      {!archiveIsCurrent && <span className="muted"> · {t('purchase.archiveEarlier')}</span>}
+    </p>}
+    <ErrorNote error={archiveError} onRetry={archive} t={t} />
     <ErrorNote error={data.error} onRetry={data.reload} t={t} />
     {!data.data && data.loading && <Spinner label={t('loading')} />}
     {order && <MenuPurchaseDetail key={order.id} order={order} focusedLine={focusedLine} onUpdate={(purchase) => data.setData({ purchase })} />}

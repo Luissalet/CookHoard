@@ -11,8 +11,8 @@ const compatibleAmount = (quantity, from, to) => addQuantities({ quantity: 0, un
 const cleanAmount = (value) => Number(value.toPrecision(12));
 const amountLeft = (total, covered) => Math.max(0, cleanAmount(cleanAmount(total) - cleanAmount(covered)));
 const findStock = (state, id) => state.shopping.find(({ ingredientId }) => ingredientId === id);
-const findPurchase = (state, id) => state.menuPurchases?.find((order) => order.id === id);
-const purchaseUri = (id) => `hoard://cookhoard/menu-purchase/${encodeURIComponent(id)}`;
+export const findPurchase = (state, id) => state.menuPurchases?.find((order) => order.id === id);
+export const purchaseUri = (id) => `hoard://cookhoard/menu-purchase/${encodeURIComponent(id)}`;
 const pantryItemUri = (id) => `hoard://cookhoard/pantry-item/${encodeURIComponent(id)}`;
 const pantryPlaceUri = (place) => `hoard://cookhoard/pantry-place/${place}`;
 const ticketUri = (id) => `hoard://cookhoard/ticket/${encodeURIComponent(id)}`;

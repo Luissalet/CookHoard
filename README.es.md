@@ -37,6 +37,7 @@ CookHoard es una aplicación web local (Express y React, en `http://127.0.0.1:52
 - En **Compra**, usa **Traer del archivo** para buscar una lista guardada y añadir sus artículos. El resultado enlaza al documento de origen.
 - La compra del menú muestra el pedido de los días elegidos y si está pendiente, recibido en parte o recibido. Puedes abrir el pedido o volver desde él al día de origen.
 - Si cambian los platos o las raciones, el pedido muestra las necesidades actuales y las entregas pendientes de esos días. **Preparar pedido adicional** crea un pedido vinculado con la cantidad que sigue faltando.
+- **Archivar pedido** guarda las cantidades pedidas y recibidas en un documento de familia con un enlace de vuelta. El pedido conserva el enlace a la copia y admite archivar una nueva versión tras una entrega.
 - Diccionario propio de ingredientes: los desconocidos se crean al vuelo; puedes añadir ingredientes con categoría, alias y vida útil, y enseñar alias (por ejemplo una abreviatura de ticket) que valen desde entonces para recetas y tickets.
 
 **Tickets y precios**

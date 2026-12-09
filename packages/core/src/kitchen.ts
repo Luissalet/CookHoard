@@ -138,6 +138,7 @@ export interface MenuPurchase {
   lines: MenuPurchaseLine[];
   handoffs?: MenuPurchaseHandoff[];
   tickets?: { ticket_id: string; lines: { ticket_line_id: string; line_id: string; quantity: number; paid_minor: number | null }[] }[];
+  archive?: { uri: string; revision: number };
 }
 
 export interface KitchenFamilyRef {

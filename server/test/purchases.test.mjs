@@ -54,6 +54,29 @@ test('a larger menu creates an additional order only for what the pantry and exi
   assert.equal((await callTool('menu_purchase_get', input)).purchase.lines[0].quantity, 3);
 });
 
+test('archiving a menu order keeps its exact address and reuses the saved document for its revision', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  let archived = 0;
+  const hub = fakeHub({ calls: {
+    'kafka.doc_add_text': () => ({ created: 1, documents: [{ id: `order-snapshot-${++archived}` }] }),
+  } });
+  const order = await prepareOrder();
+  const input = { purchase_id: order.id };
+  const first = await callTool('menu_purchase_archive_document', input);
+  assert.equal(first.source_uri, order.uri);
+  assert.deepEqual(await callTool('menu_purchase_archive_document', input), first);
+  assert.equal(archived, 1);
+  await callTool('menu_purchase_receive', { ...input, line_id: order.lines[0].line_id, quantity: 2 });
+  const second = await callTool('menu_purchase_archive_document', input);
+  assert.equal(second.revision, first.revision + 1);
+  assert.equal((await callTool('menu_purchase_get', input)).purchase.archive.uri, second.uri);
+  const { args } = hub.log.calls.filter(({ tool }) => tool === 'doc_add_text').at(-1);
+  assert.ok(args.text.includes(order.uri));
+  assert.match(args.text, /Pedido: 3 ud.*Recibido: 2 ud/);
+});
+
 test('an imported receipt credits its order once, keeps pantry stock and prefills payment', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

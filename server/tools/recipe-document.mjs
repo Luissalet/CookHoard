@@ -1,11 +1,12 @@
-import { getSettings } from '@cookhoard/core';
+import { addDays, getSettings } from '@cookhoard/core';
 import { today } from '../clock.mjs';
 import { callApp } from '../hub.mjs';
 import { parse as parseFamilyUri } from '../hoard-commons/fam-open.js';
 import { recipeUri } from '../related.mjs';
-import { readKitchen } from '../store.mjs';
+import { readKitchen, updateKitchen } from '../store.mjs';
 import { fail, nameOf, recipesOf, tool, z } from './common.mjs';
 import { importShoppingText, shoppingView } from './pantry.mjs';
+import { findPurchase, purchaseUri } from './purchases.mjs';
 
 const SHOPPING_URI = 'hoard://cookhoard/shopping/current';
 
@@ -53,6 +54,40 @@ export const DOCUMENT_TOOLS = [
       const title = `${es ? 'Lista de la compra' : 'Shopping list'} · ${today()}`;
       const text = [title, list.text, `${es ? 'Lista actual' : 'Current list'}\n${SHOPPING_URI}`].join('\n\n');
       return { ...(await fileText(title, text)), source_uri: SHOPPING_URI };
+    },
+  }),
+  tool({
+    name: 'menu_purchase_archive_document',
+    idempotent: true,
+    openWorld: true,
+    schema: z.object({ purchase_id: z.string() }),
+    description: 'Archive a menu order with its received quantities. Archivar un pedido del menú.\nKeeps a link to the original order in the document and saves the document address for that revision.\nSinónimos: archivar pedido, enviar pedido al archivo, guardar copia del pedido',
+    async run({ purchase_id }) {
+      const state = readKitchen();
+      const order = findPurchase(state, purchase_id);
+      if (!order) fail('No se encuentra el pedido.', { status: 404 });
+      const source_uri = purchaseUri(order.id);
+      if (order.archive?.revision === order.revision) {
+        return { status: 'filed', source_uri, ...order.archive };
+      }
+      const { lang } = getSettings(state);
+      const es = lang === 'es';
+      const fmt = new Intl.NumberFormat(lang, { maximumSignificantDigits: 12 });
+      const title = `${es ? 'Pedido del menú' : 'Menu order'} · ${order.week}`;
+      const dates = order.days.map((day) => addDays(order.week, day - 1)).join(', ');
+      const labels = es ? ['Días', 'Pedido original', 'Pedido', 'Recibido'] : ['Days', 'Original order', 'Ordered', 'Received'];
+      const rows = order.lines.map((line) => `- ${line.name} · ${labels[2]}: ${fmt.format(line.quantity)} ${line.unit} · ${labels[3]}: ${fmt.format(line.received)} ${line.unit}`);
+      const text = [title, `${labels[0]}: ${dates}`, rows.join('\n'), `${labels[1]}\n${source_uri}`].join('\n\n');
+      const result = await fileText(title, text);
+      if (result.status !== 'filed') return result;
+      const revision = order.revision;
+      updateKitchen((current) => {
+        const saved = findPurchase(current, purchase_id);
+        if (!saved || saved.archive?.revision >= revision) return null;
+        saved.archive = { uri: result.uri, revision };
+        return current;
+      });
+      return { ...result, source_uri, revision };
     },
   }),
   tool({
