@@ -1003,7 +1003,7 @@ Phrases: esto significa, enseñar abreviatura, alias de ingrediente, PECH POLLO 
 
 Build a shopping preview for selected menu days. Compra para los días elegidos.
 
-Days run Monday=1 to Sunday=7. Returns known deficits, a copyable list and the matching order status when there is one. It does not change stock.
+Days run Monday=1 to Sunday=7. Returns the meals and servings, known deficits, a copyable list and the matching order status. It does not change stock.
 
 *read-only*
 

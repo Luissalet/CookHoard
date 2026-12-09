@@ -37,6 +37,7 @@ CookHoard is a local web app (Express and React, on `http://127.0.0.1:5210` by d
 - In **Today**, mark one leftover serving as eaten or finish the dish. Any remaining portions keep their expiry. `pantry_consume_leftovers` performs the same operation through MCP.
 - Start cooking today's planned dish with its planned servings from **Today**, or open its day in **Menu** to change it.
 - Select the serving count on a menu day to adjust the portions without choosing the recipe again. The cost and shopping preview update with the new quantities.
+- **Shop for this day** opens one day's shopping quantities using its planned servings. Returning to the menu keeps the weekly day selection.
 - **Move meal** swaps it with the recipe planned for the selected day. Servings and pin settings move with both meals, and the menu opens at the destination day.
 - Tick **Pin meal** on a menu day to keep its recipe and servings when planning the week again. You can still edit the day directly.
 - **Copy to next week** reuses the meals and servings from the open menu, including a past copy. It preserves any meals already pinned in next week and keeps a link to the source week.

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { addDays } from '@cookhoard/core';
 import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import { useAsync } from '../hooks.js';
@@ -12,18 +13,18 @@ import MenuArchivePicker from '../components/MenuArchivePicker.jsx';
 
 export default function Menu() {
   const { route } = useApp();
-  const [first, nextDay] = route.params;
-  if (first === 'date' && nextDay) return <MenuWeek key={nextDay} date={nextDay} />;
+  const [first, nextDay, view] = route.params;
+  if (first === 'date' && nextDay) return <MenuWeek key={`${nextDay}/${view ?? ''}`} date={nextDay} shopping={view === 'shopping'} />;
   const week = first === 'next' ? 'next' : 'current';
   return <MenuWeek key={week} week={week} day={Number(week === 'next' ? nextDay : first)} />;
 }
 
-function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
+function MenuWeek({ week: requestedWeek, day: requestedDay, date, shopping }) {
   const { t, lang, go, route, toast, refreshCounts } = useApp();
   const state = useAsync(() => call('kitchen_state', date ? { day_date: date } : { week: requestedWeek }), [requestedWeek, date]);
   const week = date ? state.data?.menu_selection : requestedWeek;
   const day = date ? state.data?.menu_day : requestedDay;
-  const cost = useAsync(() => week ? call('menu_cost', { week }).catch(() => null) : null, [week, state.data?.menu?.days?.map((d) => `${d.recipeId}${d.servings ?? ''}`).join(',')]);
+  const cost = useAsync(() => week && !shopping ? call('menu_cost', { week }).catch(() => null) : null, [week, shopping, state.data?.menu?.days?.map((d) => `${d.recipeId}${d.servings ?? ''}`).join(',')]);
   const [picking, setPicking] = useState(null);
   const [moving, setMoving] = useState(null);
   const [archivePicker, setArchivePicker] = useState(false);
@@ -34,7 +35,7 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
   const [pinPending, setPinPending] = useState(null);
   const menu = state.data?.menu;
   const archive = state.data?.menu_archive;
-  const arrival = useFamilyArrival(Boolean(day), menu?.days[day - 1]?.title, (title) => {
+  const arrival = useFamilyArrival(Boolean(day) && !shopping, menu?.days[day - 1]?.title, (title) => {
     if (route.fromFamily) toast(t('family.arrived', { title }));
   });
   useCopilotRefresh(() => { state.reload(); cost.reload(); });
@@ -91,6 +92,17 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
     await act(() => call('settings_set', { settings: { agendaMenu } }), t(agendaMenu ? 'menu.agendaOn' : 'menu.agendaOff'));
     setAgendaPending(null);
   }
+
+  if (shopping) return <>
+    <button className="link back" type="button" onClick={() => go('menu', 'date', date)}>
+      <Icon name="left" size={16} />{t('menu.backToWeek')}
+    </button>
+    <ErrorNote error={state.error} onRetry={state.reload} t={t} />
+    {!state.data && state.loading && <Spinner label={t('loading')} />}
+    {state.data && (week && day && menu
+      ? <MenuShopping menu={menu} week={week} weekDate={state.data.week} focusedDay={day} />
+      : <Empty icon="menu">{t('menu.dateUnavailable')}</Empty>)}
+  </>;
 
   return (
     <>
@@ -150,6 +162,9 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
                   <div className="actions">
                     <button className="btn btn-small" onClick={() => go('recipes', d.recipeId, 'cook', ...(d.servings ? [d.servings] : []))}>{t('recipe.cook')}</button>
                     {week && <>
+                      <button className="link small" onClick={() => go('menu', 'date', addDays(state.data.week, i), 'shopping')}>
+                        {t('menu.dayShopping')}
+                      </button>
                       <button className="btn btn-small" onClick={() => change(i + 1)} disabled={busy}>{t('menu.change')}</button>
                       <button className="btn btn-small" onClick={() => setPicking({ day: i + 1, current: d })}>{t('menu.choose')}</button>
                       <button className="btn btn-small" disabled={busy}

@@ -20,6 +20,7 @@ test('a menu shopping preview scales selected meals and subtracts partial stock 
 
   const preview = await callTool('menu_shopping_preview', { days: [1] });
   assert.deepEqual(preview.days, [1]);
+  assert.deepEqual(preview.meals.map(({ recipe_id, servings }) => [recipe_id, servings]), [[rice.recipe.id, 4]]);
   assert.equal(preview.rows.length, 1);
   assert.deepEqual([preview.rows[0].required, preview.rows[0].missing, preview.rows[0].unit], [400, 300, 'g']);
   assert.match(preview.text, /300 g/);

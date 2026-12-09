@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { call } from '../api.js';
 import { useApp } from '../App.jsx';
+import { useFamilyArrival } from '../family.js';
 import { useCopilotRefresh } from '../copilot-hooks.js';
 import { useAsync, useLocal } from '../hooks.js';
 import { Badge, Empty, ErrorNote, Icon, Spinner } from '../components/ui.jsx';
@@ -11,7 +12,7 @@ const labels = {
   en: { days: 'Shopping days', all: 'All', none: 'Choose at least one day.', copy: 'Copy menu shopping', add: 'Add quantities to shopping', added: 'Quantities added: {n}', skipped: 'Check the units for: {names}', list: 'Go to the shopping list', empty: 'These days have no required ingredients.', unknown: 'No quantity' },
 };
 
-export default function MenuShopping({ menu, week, weekDate }) {
+export default function MenuShopping({ menu, week, weekDate, focusedDay }) {
   const { t, lang, go, toast, refreshCounts } = useApp();
   const copy = labels[lang] ?? labels.es;
   const [excluded, setExcluded] = useLocal(`cookhoard-menu-days-${weekDate}`, []);
@@ -19,11 +20,15 @@ export default function MenuShopping({ menu, week, weekDate }) {
   const [addError, setAddError] = useState(null);
   const [skipped, setSkipped] = useState([]);
   const days = menu.days.map((_, index) => index + 1);
-  const selected = days.filter((day) => !excluded.includes(day));
+  const selected = focusedDay ? [focusedDay] : days.filter((day) => !excluded.includes(day));
+  const title = focusedDay ? t('menu.dayShoppingTitle', { day: t(`day.${focusedDay}`) }) : t('menu.totals');
+  const Heading = focusedDay ? 'h1' : 'h2';
+  const arrival = useFamilyArrival(Boolean(focusedDay), title, () => {});
   const signature = JSON.stringify(menu.days.map(({ recipeId, servings }) => [recipeId, servings]));
   const preview = useAsync(() => selected.length ? call('menu_shopping_preview', { days: selected, week }) : null, [week, signature, selected.join(',')]);
   useCopilotRefresh(preview.reload);
   const data = preview.data?.days.join(',') === selected.join(',') ? preview.data : null;
+  const meal = focusedDay && data?.meals?.[0];
   const number = new Intl.NumberFormat(lang, { maximumSignificantDigits: 12 });
   const quantity = (amount, unit) => amount == null ? '—' : [number.format(amount), unit].filter(Boolean).join(' ');
   const status = { to_buy: 'to_buy', check_stock: 'check_stock', unknown_required_quantity: 'check_stock', covered: 'in_stock', assumed_staple: 'assumed_staple' };
@@ -68,10 +73,11 @@ export default function MenuShopping({ menu, week, weekDate }) {
     }
   }
 
-  return <section className="card menu-shopping">
-    <h2>{t('menu.totals')}</h2>
+  return <section className="card menu-shopping" ref={arrival} tabIndex={focusedDay ? -1 : undefined}>
+    <Heading>{title}</Heading>
+    {meal && <p className="small muted">{meal.title}{meal.servings ? ` · ${meal.servings} p.` : ''}</p>}
     {week === 'next' && <p className="muted small">{t('menu.nextStock')}</p>}
-    <fieldset className="menu-shopping__days">
+    {!focusedDay && <fieldset className="menu-shopping__days">
       <legend>{copy.days}</legend>
       {days.map((day) => (
         <label className="check menu-shopping__day" key={day}>
@@ -79,7 +85,7 @@ export default function MenuShopping({ menu, week, weekDate }) {
         </label>
       ))}
       {excluded.length > 0 && <button className="btn btn-small" onClick={() => setExcluded([])}>{copy.all}</button>}
-    </fieldset>
+    </fieldset>}
     <ErrorNote error={addError} onRetry={addQuantities} t={t} />
     {skipped.length > 0 && <p className="muted small" role="status">{copy.skipped.replace('{names}', skipped.join(', '))}</p>}
     {selected.length === 0 ? <Empty>{copy.none}</Empty> : <>
