@@ -1,33 +1,91 @@
-import { DEFAULT_STAPLES, getSettings, menuWeekKey } from '@cookhoard/core';
+import { DEFAULT_STAPLES, SHOP_UNITS, addQuantities, getSettings, manualShoppingItem, menuWeekKey, unitInfo } from '@cookhoard/core';
 import { now } from '../clock.mjs';
 import { addStockCoverage, menuIngredients } from '../menu-ingredients.mjs';
-import { readKitchen } from '../store.mjs';
+import { readKitchen, updateKitchen } from '../store.mjs';
 import { fail, freshWeek, nameOf, pantryIds, recipesOf, tool, z } from './common.mjs';
 
-export const MENU_SHOPPING_TOOL = tool({
-  name: 'menu_shopping_preview',
-  readOnly: true,
-  schema: z.object({ days: z.array(z.number().int().min(1).max(7)).optional() }),
-  description: 'Build a shopping preview for selected menu days. Compra para los días elegidos.\nDays run Monday=1 to Sunday=7. Returns known deficits, stock to check and a copyable list. It does not change the pantry or the shopping list.\nSinónimos: compra del menú, comprar para unos días, cantidades que faltan',
-  run: ({ days }) => {
-    const state = readKitchen();
-    const menu = freshWeek(state, menuWeekKey(now())) || fail('No hay un menú guardado para esta semana.');
-    const coverage = menuIngredients(menu, recipesOf(state), pantryIds(state), days);
-    addStockCoverage(coverage, state.shopping, DEFAULT_STAPLES);
-    const rows = coverage.required.map((group) => ({
-      ingredient_id: group.ingredient_id,
-      name: nameOf(state, group.ingredient_id),
-      unit: group.unit,
-      required: group.quantity,
-      missing: group.to_buy_quantity,
-      status: group.stock_status,
-    }));
-    const lang = getSettings(state).lang;
-    const quantity = new Intl.NumberFormat(lang, { maximumSignificantDigits: 12 });
-    const buy = rows.filter((row) => row.missing > 0);
-    const check = rows.filter((row) => row.status === 'check_stock' || row.status === 'unknown_required_quantity');
-    const lines = buy.map(({ name, missing, unit }) => `[ ] ${name} · ${[quantity.format(missing), unit].filter(Boolean).join(' ')}`);
-    if (check.length) lines.push('', lang === 'es' ? 'Comprobar cantidades' : 'Check quantities', ...check.map(({ name }) => `[ ] ${name}`));
-    return { days: coverage.days.map((row) => row.day), rows, text: lines.join('\n').trim() };
-  },
-});
+const schema = z.object({ days: z.array(z.number().int().min(1).max(7)).optional() });
+
+function menuPreview(state, days) {
+  const menu = freshWeek(state, menuWeekKey(now())) || fail('No hay un menú guardado para esta semana.');
+  const coverage = menuIngredients(menu, recipesOf(state), pantryIds(state), days);
+  addStockCoverage(coverage, state.shopping, DEFAULT_STAPLES);
+  const rows = coverage.required.map((group) => ({
+    ingredient_id: group.ingredient_id,
+    name: nameOf(state, group.ingredient_id),
+    unit: group.unit,
+    required: group.quantity,
+    missing: group.to_buy_quantity,
+    status: group.stock_status,
+  }));
+  const lang = getSettings(state).lang;
+  const quantity = new Intl.NumberFormat(lang, { maximumSignificantDigits: 12 });
+  const buy = rows.filter((row) => row.missing > 0);
+  const check = rows.filter((row) => row.status === 'check_stock' || row.status === 'unknown_required_quantity');
+  const lines = buy.map(({ name, missing, unit }) => `[ ] ${name} · ${[quantity.format(missing), unit].filter(Boolean).join(' ')}`);
+  if (check.length) lines.push('', lang === 'es' ? 'Comprobar cantidades' : 'Check quantities', ...check.map(({ name }) => `[ ] ${name}`));
+  return { days: coverage.days.map((row) => row.day), rows, text: lines.join('\n').trim() };
+}
+
+function selectedPurchases(current, rows) {
+  const demands = new Map();
+  const skipped = new Map();
+  for (const { ingredient_id: id, name, missing, unit } of rows) {
+    if (!(missing > 0) || skipped.has(id)) continue;
+    const before = demands.get(id);
+    const total = before ? addQuantities(before, { quantity: missing, unit }) : { quantity: missing, unit };
+    if (!total || !SHOP_UNITS.includes(total.unit) || total.unit === 'ración') {
+      demands.delete(id);
+      skipped.set(id, name);
+    } else {
+      demands.set(id, total);
+    }
+  }
+
+  const added = [];
+  for (const [ingredientId, demand] of demands) {
+    let item = current.shopping.find((entry) => entry.ingredientId === ingredientId);
+    if (!item) {
+      item = manualShoppingItem(ingredientId);
+      current.shopping.push(item);
+    }
+    const before = item.toBuy ?? (item.checked ? null : item);
+    if (before?.qty && before.unit) {
+      const currentUnit = unitInfo(before.unit);
+      const requestedUnit = unitInfo(demand.unit);
+      if (currentUnit?.key !== requestedUnit?.key) {
+        skipped.set(ingredientId, nameOf(current, ingredientId));
+        continue;
+      }
+      const existing = before.qty * currentUnit.factor / requestedUnit.factor;
+      demand.quantity = Math.max(demand.quantity, existing);
+    }
+    item.toBuy = { qty: demand.quantity, unit: demand.unit };
+    added.push(ingredientId);
+  }
+  return { added, skipped: [...skipped.values()] };
+}
+
+export const MENU_SHOPPING_TOOLS = [
+  tool({
+    name: 'menu_shopping_preview',
+    readOnly: true,
+    schema,
+    description: 'Build a shopping preview for selected menu days. Compra para los días elegidos.\nDays run Monday=1 to Sunday=7. Returns known deficits, stock to check and a copyable list. It does not change the pantry or the shopping list.\nSinónimos: compra del menú, comprar para unos días, cantidades que faltan',
+    run: ({ days }) => menuPreview(readKitchen(), days),
+  }),
+  tool({
+    name: 'menu_shopping_add',
+    idempotent: true,
+    schema,
+    description: 'Add measured menu deficits for selected days to the shopping list. Comprar el déficit del menú.\nDays run Monday=1 to Sunday=7. Keeps pantry quantities and the higher of existing and requested shopping amounts. Incompatible shopping units are reported.\nSinónimos: añadir al carro, comprar lo que falta, reponer para el menú',
+    run: ({ days }) => {
+      let result;
+      updateKitchen((current) => {
+        result = selectedPurchases(current, menuPreview(current, days).rows);
+        return current;
+      });
+      return result;
+    },
+  }),
+];

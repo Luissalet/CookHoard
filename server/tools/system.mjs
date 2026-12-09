@@ -1,5 +1,6 @@
 // Status, settings, the "Hoy" overview and the link to the price watcher app.
 import { getSettings, pantryView, whatToCook, menuWeekKey, normaliseSections, SECTION_IDS, SECTIONS, CATEGORIES } from '@cookhoard/core';
+import { isShoppingPending } from '@cookhoard/core';
 import { readKitchen, updateKitchen, dataDir } from '../store.mjs';
 import { now, today } from '../clock.mjs';
 import { callApp, modelStatus, hub } from '../hub.mjs';
@@ -19,7 +20,7 @@ export async function statusView() {
   const tools = await detectTools(settings);
   const models = await modelStatus();
   return { app: 'cookhoard', version, data_dir: dataDir(), today: today(),
-    counts: { recipes: state.recipes.length, makes: state.makes.length, pantry: Object.keys(state.pantry).length, shopping_to_buy: state.shopping.filter((i) => !i.checked).length,
+    counts: { recipes: state.recipes.length, makes: state.makes.length, pantry: Object.keys(state.pantry).length, shopping_to_buy: state.shopping.filter(isShoppingPending).length,
       drafts: state.drafts.length, tickets: state.tickets.length, review_queue: reviewQueue(state).length, prices: state.priceBook.length, user_ingredients: state.userIngredients.length },
     media: { ytdlp: tools.ytdlp ? { path: tools.ytdlp.path, version: tools.ytdlp.version } : null, ffmpeg: tools.ffmpeg ? { version: tools.ffmpeg.version } : null, links: await serviceAvailable('media'),
       cookies: settings.media.cookies_file ? 'file' : settings.media.cookies_from_browser },
@@ -66,7 +67,7 @@ export function todayView(state, { dinners = 3 } = {}) {
   const planned = plan?.days?.[dow] ?? null;
   const cost = menuCost(state);
   return { date: day, expiring, dinner: { options: dinner.options, leftovers: dinner.leftovers }, menu_today: planned ? { day: dow + 1, recipe_id: planned.recipeId, title: planned.title, servings: planned.servings ?? null } : null,
-    menu_planned: !!plan, shopping_to_buy: state.shopping.filter((i) => !i.checked).length, drafts_pending: state.drafts.length, review_queue: reviewQueue(state).length,
+    menu_planned: !!plan, shopping_to_buy: state.shopping.filter(isShoppingPending).length, drafts_pending: state.drafts.length, review_queue: reviewQueue(state).length,
     week_budget: getSettings(state).weeklyBudget, menu_cost: cost ? { total: cost.total, complete: cost.complete } : null };
 }
 

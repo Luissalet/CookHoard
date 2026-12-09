@@ -156,6 +156,14 @@ export function applyPurchase(state: KitchenV2, p: PurchaseInput, today: string)
     item.qty = amounts.qty; item.unit = amounts.unit;
   }
   item.checked = true;
+  if (item.toBuy) {
+    const remaining = addQuantities({ quantity: item.toBuy.qty, unit: item.toBuy.unit },
+      { quantity: -amounts.qty, unit: amounts.unit });
+    if (remaining) {
+      if (remaining.quantity > Number.EPSILON * 8 * item.toBuy.qty) item.toBuy.qty = remaining.quantity;
+      else delete item.toBuy;
+    }
+  }
   const previous = state.pantry[p.ingredientId];
   const location: Place = p.frozen ? 'congelador' : (previous?.location ?? info.place);
   const record: PantryRecord = { ...(previous ?? {}), location, addedAt: p.date, openedAt: null };

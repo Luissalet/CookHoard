@@ -1,7 +1,7 @@
 // Pantry places and expiry, the shopping list by supermarket section, and the user's ingredient dictionary.
 import {
   PLACES, getSettings, pantryView, setPantryItem, sectionLabel, categoryOf, CATEGORIES, allIngredients, makeUserIngredient, resolveName, aliasKey,
-  priceFor, lineCost, ingredientInfo, applyPurchase, reconcilePantry, round2, fold,
+  priceFor, lineCost, ingredientInfo, applyPurchase, reconcilePantry, round2, fold, isShoppingPending,
 } from '@cookhoard/core';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { today } from '../clock.mjs';
@@ -23,17 +23,18 @@ export function pantryList(state, { place, expiring_within_days } = {}) {
 export function shoppingView(state) {
   const settings = getSettings(state);
   const lex = lexOf(state);
-  const rows = state.shopping.filter((item) => !item.checked).map((item) => {
+  const rows = state.shopping.filter(isShoppingPending).map((item) => {
+    const { qty, unit } = item.toBuy ?? item;
     const info = ingredientInfo(item.ingredientId, lex);
     const section = categoryOf(info.category).section;
     const price = priceFor(state, item.ingredientId, today());
     let estimate = null;
-    if (price && item.qty && item.unit) {
-      const cost = lineCost(item.qty, item.unit, price, info.unitWeightG);
+    if (price && qty && unit) {
+      const cost = lineCost(qty, unit, price, info.unitWeightG);
       if (cost) estimate = { amount: round2(cost.cost), approx: cost.approx, basis: price.basis, store: price.store ?? null };
-    } else if (price && !item.qty && price.price_unit === 'ud') estimate = { amount: round2(price.unit_price), approx: true, basis: price.basis, store: price.store ?? null };
-    return { ingredient_id: item.ingredientId, name: item.name || info.name, qty: item.qty ?? null, unit: item.unit ?? null, section, section_label: sectionLabel(section, settings.lang),
-      from_recipes: item.fromRecipes.length, price: price ? { unit_price: price.unit_price, price_unit: price.price_unit, basis: price.basis, date: price.date } : null, estimate };
+    } else if (price && !qty && price.price_unit === 'ud') estimate = { amount: round2(price.unit_price), approx: true, basis: price.basis, store: price.store ?? null };
+    return { ingredient_id: item.ingredientId, name: item.name || info.name, qty: qty ?? null, unit: unit ?? null, section, section_label: sectionLabel(section, settings.lang),
+      restock: !!item.checked, from_recipes: item.fromRecipes.length, price: price ? { unit_price: price.unit_price, price_unit: price.price_unit, basis: price.basis, date: price.date } : null, estimate };
   });
   const sections = settings.sections.map((id) => ({ id, label: sectionLabel(id, settings.lang), items: rows.filter((row) => row.section === id).sort((a, b) => a.name.localeCompare(b.name, 'es')) })).filter((s) => s.items.length);
   const fmt = (row) => `${row.name}${row.qty ? ` · ${String(row.qty).replace('.', ',')}${row.unit ? ` ${row.unit}` : ''}` : ''}`;
@@ -68,6 +69,18 @@ export const PANTRY_TOOLS = [
     description: 'The shopping list by supermarket section, with a price estimate and ready-to-copy text. Lista de la compra.\nSections follow the order set in Ajustes. Estimates use the learned price book and say when they are approximate or missing.\nSinónimos: lista de la compra, qué tengo que comprar, copiar la lista, lista por pasillos, cuánto costará la compra',
     run: () => shoppingView(readKitchen()) }),
 
+  tool({ name: 'shopping_remove', idempotent: true, schema: z.object({ ingredient_id: z.string().min(1) }),
+    description: 'Remove a shopping line and keep its pantry stock. Quitar de la compra.\nSinónimos: quitar de la lista, eliminar reposición',
+    run: ({ ingredient_id }) => {
+      const state = updateKitchen((current) => {
+        const item = current.shopping.find(({ ingredientId }) => ingredientId === ingredient_id);
+        if (item?.checked) delete item.toBuy;
+        else current.shopping = current.shopping.filter(({ ingredientId }) => ingredientId !== ingredient_id);
+        return current;
+      });
+      return shoppingView(state);
+    } }),
+
   tool({ name: 'shopping_mark_bought', schema: z.object({ items: z.array(z.object({ ingredient: z.string().trim().min(1).max(100), qty: z.number().positive().optional(), unit: unitEnum.optional(),
     price: z.number().positive().optional(), store: z.string().max(60).optional() })).min(1).max(100) }),
     description: 'Mark shopping-list items as bought; they enter the pantry with an estimated expiry. Ya comprado.\nqty and unit replace the list amount; price is the total paid for that line and feeds the price book.\nSinónimos: ya he comprado, marcar como comprado, tachar de la lista, llegué del súper',
@@ -77,13 +90,13 @@ export const PANTRY_TOOLS = [
         for (const entry of items) {
           const id = ingredientRef(current, entry.ingredient, { create: true });
           const listed = current.shopping.find((item) => item.ingredientId === id);
-          let qty = entry.qty ?? listed?.qty ?? 1;
-          let unit = entry.unit ?? listed?.unit ?? 'ud';
+          let qty = entry.qty ?? listed?.toBuy?.qty ?? listed?.qty ?? 1;
+          let unit = entry.unit ?? listed?.toBuy?.unit ?? listed?.unit ?? 'ud';
           if (unit === 'g') { qty /= 1000; unit = 'kg'; } else if (unit === 'ml') { qty /= 1000; unit = 'L'; } else if (unit === 'ración') unit = 'ud';
           const pack = unit === 'L' ? { qty, unit: 'L', count: 1 } : null;
           if (pack) { qty = 1; unit = 'ud'; }
-          if (listed?.checked) { bought.push({ ingredient_id: id, name: nameOf(current, id), already_in_pantry: true }); continue; }
-          if (listed) { listed.checked = true; listed.qty = undefined; listed.unit = undefined; }
+          if (listed?.checked && !listed.toBuy) { bought.push({ ingredient_id: id, name: nameOf(current, id), already_in_pantry: true }); continue; }
+          if (listed && !listed.checked) { listed.qty = undefined; listed.unit = undefined; }
           const result = applyPurchase(current, { ingredientId: id, qty, unit, pack, total: entry.price ?? null, store: entry.store ?? null, date: today() }, today());
           bought.push({ ingredient_id: id, name: nameOf(current, id), qty: result.added.qty, unit: result.added.unit });
         }

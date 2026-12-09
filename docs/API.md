@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 59 tools (27 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 61 tools (27 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -66,11 +66,13 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`pantry_list`](#pantry_list)
 - [`pantry_set`](#pantry_set)
 - [`shopping_list`](#shopping_list)
+- [`shopping_remove`](#shopping_remove)
 - [`shopping_mark_bought`](#shopping_mark_bought)
 - [`ingredients_search`](#ingredients_search)
 - [`ingredient_add`](#ingredient_add)
 - [`ingredient_alias_add`](#ingredient_alias_add)
 - [`menu_shopping_preview`](#menu_shopping_preview)
+- [`menu_shopping_add`](#menu_shopping_add)
 - [`ticket_import_text`](#ticket_import_text)
 - [`ticket_import_file`](#ticket_import_file)
 - [`ticket_import_mail`](#ticket_import_mail)
@@ -632,6 +634,18 @@ No arguments.
 
 Phrases: lista de la compra, qué tengo que comprar, copiar la lista, lista por pasillos, cuánto costará la compra
 
+### `shopping_remove`
+
+Remove a shopping line and keep its pantry stock. Quitar de la compra.
+
+*writes, idempotent*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `ingredient_id` | string | yes |  |
+
+Phrases: quitar de la lista, eliminar reposición
+
 ### `shopping_mark_bought`
 
 Mark shopping-list items as bought; they enter the pantry with an estimated expiry. Ya comprado.
@@ -707,6 +721,20 @@ Days run Monday=1 to Sunday=7. Returns known deficits, stock to check and a copy
 | `days` | integer[] | no |  |
 
 Phrases: compra del menú, comprar para unos días, cantidades que faltan
+
+### `menu_shopping_add`
+
+Add measured menu deficits for selected days to the shopping list. Comprar el déficit del menú.
+
+Days run Monday=1 to Sunday=7. Keeps pantry quantities and the higher of existing and requested shopping amounts. Incompatible shopping units are reported.
+
+*writes, idempotent*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `days` | integer[] | no |  |
+
+Phrases: añadir al carro, comprar lo que falta, reponer para el menú
 
 ### `ticket_import_text`
 

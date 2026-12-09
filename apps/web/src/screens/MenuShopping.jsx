@@ -7,14 +7,17 @@ import { Badge, Empty, ErrorNote, Icon, Spinner } from '../components/ui.jsx';
 import './menu-shopping.css';
 
 const labels = {
-  es: { days: 'Días para la compra', all: 'Todos', none: 'Elige al menos un día.', copy: 'Copiar compra del menú', list: 'Ir a la lista de la compra', empty: 'Estos días no tienen ingredientes obligatorios.', unknown: 'Sin cantidad' },
-  en: { days: 'Shopping days', all: 'All', none: 'Choose at least one day.', copy: 'Copy menu shopping', list: 'Go to the shopping list', empty: 'These days have no required ingredients.', unknown: 'No quantity' },
+  es: { days: 'Días para la compra', all: 'Todos', none: 'Elige al menos un día.', copy: 'Copiar compra del menú', add: 'Añadir cantidades a la compra', added: 'Cantidades añadidas: {n}', skipped: 'Revisa estas unidades: {names}', list: 'Ir a la lista de la compra', empty: 'Estos días no tienen ingredientes obligatorios.', unknown: 'Sin cantidad' },
+  en: { days: 'Shopping days', all: 'All', none: 'Choose at least one day.', copy: 'Copy menu shopping', add: 'Add quantities to shopping', added: 'Quantities added: {n}', skipped: 'Check the units for: {names}', list: 'Go to the shopping list', empty: 'These days have no required ingredients.', unknown: 'No quantity' },
 };
 
 export default function MenuShopping({ menu }) {
-  const { t, lang, go, toast } = useApp();
+  const { t, lang, go, toast, refreshCounts } = useApp();
   const copy = labels[lang] ?? labels.es;
   const [excluded, setExcluded] = useState([]);
+  const [adding, setAdding] = useState(false);
+  const [addError, setAddError] = useState(null);
+  const [skipped, setSkipped] = useState([]);
   const days = menu.days.map((_, index) => index + 1);
   const selected = days.filter((day) => !excluded.includes(day));
   const signature = JSON.stringify(menu.days.map(({ recipeId, servings }) => [recipeId, servings]));
@@ -25,6 +28,22 @@ export default function MenuShopping({ menu }) {
   const quantity = (amount, unit) => amount == null ? '—' : [number.format(amount), unit].filter(Boolean).join(' ');
   const status = { to_buy: 'to_buy', check_stock: 'check_stock', unknown_required_quantity: 'check_stock', covered: 'in_stock', assumed_staple: 'assumed_staple' };
   const toggle = (day) => setExcluded((current) => current.includes(day) ? current.filter((value) => value !== day) : [...current, day]);
+
+  async function addQuantities() {
+    setAdding(true);
+    setAddError(null);
+    setSkipped([]);
+    try {
+      const result = await call('menu_shopping_add', { days: selected });
+      setSkipped(result.skipped);
+      if (result.added.length) toast(copy.added.replace('{n}', result.added.length));
+      refreshCounts();
+    } catch (error) {
+      setAddError(error);
+    } finally {
+      setAdding(false);
+    }
+  }
 
   async function copyPreview() {
     try {
@@ -46,6 +65,8 @@ export default function MenuShopping({ menu }) {
       ))}
       {excluded.length > 0 && <button className="btn btn-small" onClick={() => setExcluded([])}>{copy.all}</button>}
     </fieldset>
+    <ErrorNote error={addError} onRetry={addQuantities} t={t} />
+    {skipped.length > 0 && <p className="muted small" role="status">{copy.skipped.replace('{names}', skipped.join(', '))}</p>}
     {selected.length === 0 ? <Empty>{copy.none}</Empty> : <>
       <ErrorNote error={preview.error} onRetry={preview.reload} t={t} />
       {preview.loading && <Spinner label={t('loading')} />}
@@ -65,7 +86,10 @@ export default function MenuShopping({ menu }) {
           </table>
         </div>
       ) : <Empty>{copy.empty}</Empty>)}
-      <div className="actions">
+      <div className="actions" aria-busy={adding}>
+        <button className="btn btn-primary" onClick={addQuantities} disabled={adding || preview.loading || !!preview.error || !data?.rows.some((row) => row.missing > 0)}>
+          <Icon name="shopping" size={16} />{copy.add}
+        </button>
         <button className="btn" onClick={copyPreview} disabled={!data?.text || preview.loading || !!preview.error}>
           <Icon name="copy" size={16} />{copy.copy}
         </button>

@@ -25,3 +25,36 @@ test('a menu shopping preview scales selected meals and subtracts partial stock 
   assert.equal((await callTool('shopping_list')).count, 0);
   assert.equal((await callTool('pantry_list')).items[0].qty, 0.1);
 });
+
+test('planned quantities can be added, removed and bought without clearing existing stock', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const { recipe } = await callTool('save_recipe', { title: 'Test rice restock', servings: 2, steps: ['Cook'],
+    ingredients: [{ name: 'arroz', quantity: 400, unit: 'g' }, { name: 'cebolla', quantity: 2, unit: 'ud' }] });
+  await callTool('pantry_set', { ingredient: 'arroz', qty: 0.1, unit: 'kg' });
+  await callTool('plan_week');
+  await callTool('set_menu_day', { day: 1, recipe_id: recipe.id });
+
+  const shoppingRows = async () => (await callTool('shopping_list')).sections.flatMap((section) => section.items);
+  const riceStock = async () => (await callTool('pantry_list')).items.find((item) => item.id === rice.ingredient_id);
+  const first = await callTool('menu_shopping_add', { days: [1] });
+  assert.equal(first.added.length, 2);
+  assert.deepEqual(await callTool('menu_shopping_add', { days: [1] }), first);
+  const rows = await shoppingRows();
+  const rice = rows.find((item) => item.restock);
+  assert.deepEqual([rice.qty, rice.unit], [300, 'g']);
+  assert.equal((await riceStock()).qty, 0.1);
+  await callTool('shopping_remove', { ingredient_id: rice.ingredient_id });
+  assert.equal((await shoppingRows()).length, 1);
+  assert.equal((await riceStock()).qty, 0.1);
+
+  await callTool('menu_shopping_add', { days: [1] });
+  await callTool('shopping_mark_bought', { items: [{ ingredient: rice.ingredient_id, qty: 100, unit: 'g' }] });
+  assert.equal((await shoppingRows()).find((item) => item.restock).qty, 200);
+  assert.equal((await riceStock()).qty, 0.2);
+  await callTool('shopping_mark_bought', { items: [{ ingredient: rice.ingredient_id }] });
+  assert.equal((await shoppingRows()).some((item) => item.restock), false);
+  assert.equal((await riceStock()).qty, 0.4);
+});

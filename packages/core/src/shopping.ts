@@ -16,7 +16,10 @@ export interface ShoppingItem {
   qty?: number;           // optional amount
   unit?: ShopUnit;        // optional unit for the amount
   checked?: boolean;      // true = you have it (in the fridge); false/undefined = to buy
+  toBuy?: { qty: number; unit: ShopUnit };  // measured shopping demand, independent of stock
 }
+
+export const isShoppingPending = (item: ShoppingItem): boolean => !item.checked || !!item.toBuy;
 
 /** Build a manual item (free-text or resolved dictionary id). */
 export function manualShoppingItem(
@@ -52,7 +55,10 @@ export function mergeShopping(existing: ShoppingItem[], incoming: ShoppingItem[]
   const byId = new Map(existing.map((i) => [i.ingredientId, { ...i }]));
   for (const inc of incoming) {
     const cur = byId.get(inc.ingredientId);
-    if (cur) cur.fromRecipes = [...new Set([...cur.fromRecipes, ...inc.fromRecipes])];
+    if (cur) {
+      cur.fromRecipes = [...new Set([...cur.fromRecipes, ...inc.fromRecipes])];
+      if (!cur.toBuy && inc.toBuy) cur.toBuy = { ...inc.toBuy };
+    }
     else byId.set(inc.ingredientId, { ...inc });
   }
   return [...byId.values()];

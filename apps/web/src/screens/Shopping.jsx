@@ -42,7 +42,17 @@ export default function Shopping() {
     } catch (err) { setError(err); }
     setBusy(false);
   };
-  const remove = async (id) => { await call('remove_kitchen_item', { ingredient_id: id }); list.reload(); refreshCounts(); };
+  const remove = async (id) => {
+    setError(null);
+    try {
+      await call('shopping_remove', { ingredient_id: id });
+      setPicked((current) => new Set([...current].filter((value) => value !== id)));
+      await list.reload();
+      refreshCounts();
+    } catch (err) {
+      setError(err);
+    }
+  };
 
   return (
     <>
