@@ -6,19 +6,25 @@ import { FamilySourceLink, familyReferenceHref, useFamilyArrival } from '../fami
 import { useCopilotRefresh } from '../copilot-hooks.js';
 import { fmtDate, fmtQty } from '../format.js';
 import { useAsync } from '../hooks.js';
-import { Empty, ErrorNote, Field, Icon, PageHeader, Spinner } from '../components/ui.jsx';
+import { Badge, Empty, ErrorNote, Field, Icon, PageHeader, Segmented, Spinner } from '../components/ui.jsx';
 import PurchaseFamilyActions from '../components/PurchaseFamilyActions.jsx';
 import PurchaseTicketLink from '../components/PurchaseTicketLink.jsx';
 import PurchaseRemainder from '../components/PurchaseRemainder.jsx';
 
-export default function MenuPurchases({ id, focusedLine }) {
+export default function MenuPurchases({ id, focusedLine, status = 'all' }) {
   const { go, lang, route, t, toast } = useApp();
   const [archiving, setArchiving] = useState(false);
   const [archiveError, setArchiveError] = useState(null);
-  const data = useAsync(() => id ? call('menu_purchase_get', { purchase_id: id }) : call('menu_purchase_list'), [id]);
+  const data = useAsync(async () => {
+    if (id) return call('menu_purchase_get', { purchase_id: id });
+    const result = await call('menu_purchase_list', status === 'all' ? {} : { status });
+    return { ...result, status };
+  }, [id, status]);
   useCopilotRefresh(data.reload);
   const order = data.data?.purchase;
-  const orders = data.data?.purchases ?? [];
+  const orders = data.data?.status === status ? data.data.purchases : null;
+  const orderPath = (filter) => filter === 'all' ? ['shopping', 'orders'] : ['shopping', 'orders', 'filter', filter];
+  const orderStatus = (entry) => t(`purchase.orderStatus.${entry.status}`);
   const weekLabel = (week) => t('menu.week', { date: fmtDate(week, lang) });
   const arrival = useFamilyArrival(route.fromFamily && Boolean(id) && !focusedLine, order && weekLabel(order.week), (title) => toast(t('family.arrived', { title })));
   const archiveIsCurrent = order?.archive && order.archive.revision === order.revision;
@@ -39,10 +45,10 @@ export default function MenuPurchases({ id, focusedLine }) {
   }
 
   return <>
-    <button className="link back" onClick={() => id ? go('shopping', 'orders') : go('shopping')}>
+    <button className="link back" onClick={() => id ? go(...orderPath(status)) : go('shopping')}>
       <Icon name="left" size={16} />{t(id ? 'purchase.orders' : 'shopping')}
     </button>
-    <PageHeader title={t(id ? 'purchase.title' : 'purchase.orders')} sub={order ? weekLabel(order.week) : ''} arrivalRef={arrival}>
+    <PageHeader title={t(id ? 'purchase.title' : 'purchase.orders')} sub={order ? `${weekLabel(order.week)} · ${orderStatus(order)}` : ''} arrivalRef={arrival}>
       {order && <button className="btn" onClick={() => go('menu', 'date', order.menu_date)}>{t('purchase.openMenu')}</button>}
       {id && <button className="btn" onClick={data.reload} disabled={data.loading}>{t('purchase.refresh')}</button>}
       {order && !archiveIsCurrent && <button className="btn" onClick={archive} disabled={archiving}>
@@ -55,16 +61,22 @@ export default function MenuPurchases({ id, focusedLine }) {
     </p>}
     <ErrorNote error={archiveError} onRetry={archive} t={t} />
     <ErrorNote error={data.error} onRetry={data.reload} t={t} />
-    {!data.data && data.loading && <Spinner label={t('loading')} />}
+    {!id && <Segmented label={t('purchase.orders')} value={status} onChange={(filter) => go(...orderPath(filter))}
+      options={['all', 'open', 'finished'].map((value) => ({ value, label: t(`purchase.filter.${value}`) }))} />}
+    {!(order || orders) && data.loading && <Spinner label={t('loading')} />}
     {order && <MenuPurchaseDetail key={order.id} order={order} focusedLine={focusedLine} onUpdate={(purchase) => data.setData({ purchase })} />}
-    {!id && data.data && (orders.length ? <ul className="rows card">
-      {orders.map((order) => <li key={order.id}>
-        <button className="link" onClick={() => go('shopping', 'orders', order.id)}>
-          {weekLabel(order.week)} · {order.days.map((day) => t(`day.${day}`)).join(', ')}
-        </button>
-        <span className="muted small">{order.lines.map((line) => line.name).join(', ')}</span>
+    {orders && (orders.length ? <ul className="rows card">
+      {orders.map((entry) => <li key={entry.id}>
+        <div>
+          <button className="link" onClick={() => go(...orderPath(status), entry.id)}>
+            {weekLabel(entry.week)} · {entry.days.map((day) => t(`day.${day}`)).join(', ')}
+            {entry.parent_id && ` · ${t('purchase.additional')}`}
+          </button>
+          <div className="muted small">{entry.lines.map((line) => line.name).join(', ')}</div>
+        </div>
+        <Badge tone={entry.status === 'received' ? 'ok' : entry.status === 'closed' ? 'neutral' : 'info'}>{orderStatus(entry)}</Badge>
       </li>)}
-    </ul> : <Empty icon="shopping">{t('purchase.empty')}</Empty>)}
+    </ul> : <Empty icon="shopping">{t(status === 'all' ? 'purchase.empty' : `purchase.empty.${status}`)}</Empty>)}
   </>;
 }
 

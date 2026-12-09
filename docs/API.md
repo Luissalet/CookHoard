@@ -948,11 +948,13 @@ Phrases: pedir la compra, pedido del menú, preparar pedido
 
 List orders prepared from the weekly menu. Pedidos del menú.
 
-Returns their original amounts, received quantities and current kitchen deficits.
+Filter open or finished orders by status and see ordered, received and missing quantities.
 
 *read-only*
 
-No arguments.
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `status` | "open" \| "finished" | no |  |
 
 Phrases: ver pedidos de cocina, compras pedidas, pedidos pendientes
 

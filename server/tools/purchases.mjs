@@ -340,11 +340,13 @@ export const PURCHASE_TOOLS = [
       });
       return { purchase: order ? purchaseView(state, order) : null };
     } }),
-  tool({ name: 'menu_purchase_list', readOnly: true, schema: z.object({}),
-    description: 'List orders prepared from the weekly menu. Pedidos del menú.\nReturns their original amounts, received quantities and current kitchen deficits.\nSinónimos: ver pedidos de cocina, compras pedidas, pedidos pendientes',
-    run: () => {
+  tool({ name: 'menu_purchase_list', readOnly: true, schema: z.object({ status: z.enum(['open', 'finished']).optional() }),
+    description: 'List orders prepared from the weekly menu. Pedidos del menú.\nFilter open or finished orders by status and see ordered, received and missing quantities.\nSinónimos: ver pedidos de cocina, compras pedidas, pedidos pendientes',
+    run: ({ status }) => {
       const state = readKitchen();
-      return { purchases: (state.menuPurchases ?? []).toReversed().map((order) => purchaseView(state, order)) };
+      const orders = (state.menuPurchases ?? []).toReversed();
+      const visible = status ? orders.filter((order) => menuPurchaseOpen(menuPurchaseStatus(order)) === (status === 'open')) : orders;
+      return { purchases: visible.map((order) => purchaseView(state, order)) };
     } }),
   tool({ name: 'menu_purchase_get', readOnly: true, schema: z.object({ purchase_id: z.string() }),
     description: 'Read a menu order with ordered, received and missing quantities. Ver pedido de cocina.\nThe cooking deficit uses current pantry stock, whereas received is the total registered on this order.\nSinónimos: cuánto pedí, cuánto llegó, qué falta para cocinar',

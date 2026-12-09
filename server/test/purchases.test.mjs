@@ -115,6 +115,26 @@ test('Today links to open orders from both weeks and removes them after receipt'
   assert.deepEqual((await summary()).orders.map(({ id }) => id), [order.id]);
 });
 
+test('listing menu orders separates pending and partial orders from received and closed ones', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const closed = await prepareOrder();
+  await callTool('menu_purchase_set_line_closed', { purchase_id: closed.id, line_id: closed.lines[0].line_id, closed: true });
+  const received = await prepareOrder();
+  await callTool('menu_purchase_receive', { purchase_id: received.id, line_id: received.lines[0].line_id, quantity: 3 });
+  const { menu } = await callTool('kitchen_state');
+  await callTool('set_menu_day', { day: 4, recipe_id: menu.days[3].recipeId, servings: 8 });
+  const { purchase: open } = await callTool('menu_purchase_prepare', { days: [4] });
+  await callTool('menu_purchase_receive', { purchase_id: open.id, line_id: open.lines[0].line_id, quantity: 1 });
+  await callTool('set_menu_day', { week: 'next', day: 4, recipe_id: menu.days[3].recipeId, servings: 8, plan_if_missing: true });
+  const upcoming = (await callTool('menu_purchase_prepare', { week: 'next', days: [4] })).purchase;
+  const list = async (status) => (await callTool('menu_purchase_list', { status })).purchases.map(({ id, status: state }) => [id, state]);
+  assert.deepEqual(await list('open'), [[upcoming.id, 'pending'], [open.id, 'partial']]);
+  assert.deepEqual(await list('finished'), [[received.id, 'received'], [closed.id, 'closed']]);
+});
+
 test('an imported receipt credits its order once, keeps pantry stock and prefills payment', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());
