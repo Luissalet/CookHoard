@@ -1250,7 +1250,7 @@ Phrases: seguir pedido, rastrear la compra, enviar líneas de compra
 
 Send paid and received order lines for reconciliation. Conciliar la compra pagada.
 
-Use the selected money movement and integer minor currency units. Returns and saves the movement reference confirmed by the destination.
+Use integer minor currency units. Set ticket_id to attach a linked receipt, or pass document directly. Saves the movement reference confirmed by the destination.
 
 *writes, idempotent, uses the network or other apps*
 
@@ -1262,6 +1262,7 @@ Use the selected money movement and integer minor currency units. Returns and sa
 | `currency` | string | yes |  |
 | `movement` | object | yes |  |
 | `document` | object | no |  |
+| `ticket_id` | string | no |  |
 | `lines` | object[] | yes |  |
 
 Phrases: conciliar pedido, encajar pago, asociar compra al movimiento

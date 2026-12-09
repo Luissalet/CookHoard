@@ -3,6 +3,7 @@ import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import { FamilySourceLink, familyReferenceHref } from '../family.js';
 import { ErrorNote, Field, Modal } from './ui.jsx';
+import { fmtDate, fmtMoney } from '../format.js';
 
 const blankRef = { uri: '', revision: '' };
 const currencyFormat = (currency, lang) => new Intl.NumberFormat(lang, { style: 'currency', currency });
@@ -31,10 +32,13 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
   const [reference, setReference] = useState('');
   const [movement, setMovement] = useState(blankRef);
   const [document, setDocument] = useState(blankRef);
+  const [ticketId, setTicketId] = useState('');
   const [payments, setPayments] = useState({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const payable = order.lines.filter((line) => line.outstanding_payment_qty > 0);
+  const linkedTickets = order.tickets.filter((ticket) => ticket.reference);
+  const selectedTicket = linkedTickets.find((ticket) => ticket.ticket_id === ticketId);
   const tracking = dialog === 'track';
   const heading = t(tracking ? 'purchase.track' : 'purchase.reconcile');
 
@@ -73,7 +77,7 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
         return;
       }
       send('menu_purchase_reconcile', { ...input, movement: enteredRef(movement), lines,
-        ...(document.uri.trim() ? { document: enteredRef(document) } : {}) });
+        ...(document.uri.trim() ? { document: enteredRef(document) } : selectedTicket ? { ticket_id: selectedTicket.ticket_id } : {}) });
     } catch {
       setError(new Error(t('purchase.checkReferences')));
     }
@@ -86,6 +90,7 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
       return hint && hint.currency === currency.trim().toUpperCase()
         ? [[line.line_id, { received: hint.quantity, amount: String(hint.paid_minor / powerOfCurrency(hint.currency)) }]] : [];
     })) : {});
+    if (mode === 'reconcile') setTicketId(linkedTickets.length === 1 && !document.uri.trim() ? linkedTickets[0].ticket_id : '');
     setDialog(mode);
   }
 
@@ -110,6 +115,9 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
         return <li key={action.request_id}>
           <div>
             <span>{t(payment ? 'purchase.reconcile' : 'purchase.track')} · {t(`purchase.action.${action.status}`)}</span>
+            {action.document && <p className="small">
+              <FamilySourceLink uri={familyReferenceHref(action.document)}>{t('purchase.sentReceipt')}</FamilySourceLink>
+            </p>}
             {payment && Number.isFinite(matched) && Number.isFinite(remaining) && <p className="small muted">
               {t('purchase.paymentTotals', { matched: money(matched), remaining: money(remaining) })}
             </p>}
@@ -141,9 +149,24 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
         </div>
         {tracking || <ReferenceFields title={t('purchase.movement')} value={movement} onChange={setMovement} t={t} />}
         <ReferenceFields title={t('purchase.project')} value={project} onChange={setProject} t={t} />
-        {!tracking && <details>
+        {!tracking && linkedTickets.length > 0 && <Field label={t('purchase.linkedReceipt')}>
+          <select value={ticketId} onChange={(event) => {
+            const id = event.target.value;
+            setTicketId(id);
+            if (id) setDocument(blankRef);
+          }}>
+            <option value="">{t('purchase.noLinkedReceipt')}</option>
+            {linkedTickets.map((ticket) => <option key={ticket.ticket_id} value={ticket.ticket_id}>
+              {[ticket.store, fmtDate(ticket.date, lang), fmtMoney(ticket.total, lang)].filter(Boolean).join(' · ') || t('purchase.openTicket')}
+            </option>)}
+          </select>
+        </Field>}
+        {!tracking && <details open={document.uri ? true : undefined}>
           <summary>{t('purchase.document')}</summary>
-          <ReferenceFields title={t('purchase.document')} value={document} onChange={setDocument} t={t} optional />
+          <ReferenceFields title={t('purchase.document')} value={document} onChange={(value) => {
+            setDocument(value);
+            if (value.uri.trim()) setTicketId('');
+          }} t={t} optional />
         </details>}
         <ErrorNote error={error} t={t} />
         <div className="actions end"><button className="btn btn-primary" disabled={busy}>{busy ? t('loading') : t('purchase.send')}</button></div>

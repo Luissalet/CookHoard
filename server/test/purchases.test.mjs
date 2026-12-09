@@ -233,6 +233,34 @@ test('tracking sends native order lines and recovers a confirmed shipment after 
   assert.equal(hub.log.calls.filter(({ tool }) => tool === 'track_purchase_lines').length, 1);
 });
 
+test('payment reconciliation attaches the versioned linked receipt and keeps its exact address', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  const movement = { uri: 'hoard://ledger/tx/sample', revision: 'r2' };
+  const hub = fakeHub({ calls: {
+    'ledger.reconcile_purchase': ({ request_id }) => ({ status: 'done', request_id, result: movement, outputs: [],
+      details: { matched_minor: 425, remaining_minor: 0 } }),
+  } });
+  const order = await prepareOrder();
+  const { ticket } = await callTool('ticket_import_text', { text: 'MERCADONA\n10/09/2026\n3 MANZANA 4,25\nTOTAL 4,25', use_model: false });
+  const { purchase } = await callTool('menu_purchase_link_ticket', { purchase_id: order.id, ticket_id: ticket.id });
+  const [linked] = purchase.tickets;
+  const input = {
+    purchase_id: order.id, ticket_id: ticket.id, movement, currency: 'EUR',
+    project: { uri: 'hoard://atlas/project/sample', revision: 'r1' },
+    lines: [{ line_id: order.lines[0].line_id, received: 3, paid_minor: 425 }],
+  };
+  const first = await callTool('menu_purchase_reconcile', input);
+  assert.deepEqual((await callTool('menu_purchase_reconcile', input)).delivery, first.delivery);
+  const calls = hub.log.calls.filter(({ tool }) => tool === 'reconcile_purchase');
+  assert.equal(calls.length, 1);
+  assert.equal(linked.reference.uri, `hoard://cookhoard/ticket/${ticket.id}`);
+  assert.ok(linked.reference.revision);
+  assert.deepEqual(calls[0].args.payload.document, linked.reference);
+  assert.deepEqual(first.purchase.handoffs[0].document, linked.reference);
+});
+
 test('payment reconciliation sends received quantities and preserves the movement and exact minor amounts', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

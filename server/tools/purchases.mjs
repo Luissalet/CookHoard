@@ -15,6 +15,7 @@ const pantryItemUri = (id) => `hoard://cookhoard/pantry-item/${encodeURIComponen
 const pantryPlaceUri = (place) => `hoard://cookhoard/pantry-place/${place}`;
 const ticketUri = (id) => `hoard://cookhoard/ticket/${encodeURIComponent(id)}`;
 const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+const ticketRef = (ticket) => ({ uri: ticketUri(ticket.id), revision: digest([ticket.hash, ticket.lines]) });
 const familyRef = z.object({ uri: z.string(), locator: z.string().optional(), revision: z.string() });
 const familyScope = z.object({ sphere: z.string(), project: z.string().optional(), world: z.string().optional() });
 const envelope = { v: z.literal(1), request_id: z.string(), flow_id: z.string(), origin: familyRef, scope: familyScope, project: familyRef };
@@ -52,6 +53,7 @@ function purchaseView(state, order) {
   }));
   const handoffs = (order.handoffs ?? []).map(({ operation, request, response }) => ({
     operation, request_id: request.request_id, status: response?.status ?? 'pending', currency: request.payload.currency,
+    ...(request.payload.document ? { document: request.payload.document } : {}),
     ...(response?.status === 'done' ? { result: response.result, details: response.details } : {}),
     ...(response?.status === 'failed' ? { code: response.code, retryable: response.retryable } : {}),
   }));
@@ -59,7 +61,7 @@ function purchaseView(state, order) {
   const tickets = (order.tickets ?? []).map(({ ticket_id, lines }) => {
     const ticket = state.tickets.find((entry) => entry.id === ticket_id);
     return { ticket_id, uri: ticketUri(ticket_id), store: ticket?.store ?? null, date: ticket?.date ?? null,
-      lines: lines.length, total: ticket?.total ?? null };
+      lines: lines.length, total: ticket?.total ?? null, ...(ticket ? { reference: ticketRef(ticket) } : {}) };
   });
   const menu_date = addDays(order.week, order.days[0] - 1);
   const rootId = order.parent_id ?? order.id;
@@ -311,7 +313,7 @@ function startHandoff(operation, { purchase_id, project, scope }, key, buildPayl
       retry = true;
       return null;
     }
-    handoff = { operation, request: { v: 1, request_id: requestId, flow_id: purchase_id, origin: purchaseRef(order), scope, project, payload: buildPayload(order) } };
+    handoff = { operation, request: { v: 1, request_id: requestId, flow_id: purchase_id, origin: purchaseRef(order), scope, project, payload: buildPayload(order, current) } };
     (order.handoffs ??= []).push(handoff);
     return current;
   });
@@ -470,19 +472,29 @@ export const PURCHASE_TOOLS = [
       lines: order.lines.map((line) => ({ line_id: line.line_id, item: purchaseItemRef(order, line), quantity: line.quantity, unit: line.unit })),
     })) }),
   tool({ name: 'menu_purchase_reconcile', idempotent: true, openWorld: true,
-    schema: z.object({ ...outbound, movement: familyRef, document: familyRef.optional(), lines: z.array(paymentLine).min(1) }),
-    description: 'Send paid and received order lines for reconciliation. Conciliar la compra pagada.\nUse the selected money movement and integer minor currency units. Returns and saves the movement reference confirmed by the destination.\nSinónimos: conciliar pedido, encajar pago, asociar compra al movimiento',
-    run: (input) => startHandoff('reconcile_purchase', input, [input.currency, input.movement, input.document, input.lines], (order) => {
-      const available = new Map(order.lines.map((line) => [line.line_id, unpaidQuantity(order, line)]));
-      const lines = input.lines.map(({ line_id, received, paid_minor }) => {
-        const line = order.lines.find((entry) => entry.line_id === line_id);
-        const remaining = cleanAmount((available.get(line_id) ?? 0) - received);
-        if (!line || remaining < 0) fail('La cantidad pagada supera la recepción pendiente de conciliar.', { code: 'purchase_paid_quantity' });
-        available.set(line_id, remaining);
-        return { line_id, item: purchaseItemRef(order, line), received, unit: line.unit, paid_minor };
+    schema: z.object({ ...outbound, movement: familyRef, document: familyRef.optional(), ticket_id: z.string().optional(), lines: z.array(paymentLine).min(1) }),
+    description: 'Send paid and received order lines for reconciliation. Conciliar la compra pagada.\nUse integer minor currency units. Set ticket_id to attach a linked receipt, or pass document directly. Saves the movement reference confirmed by the destination.\nSinónimos: conciliar pedido, encajar pago, asociar compra al movimiento',
+    run: (input) => {
+      const evidence = input.document ?? (input.ticket_id ? { ticket_id: input.ticket_id } : undefined);
+      return startHandoff('reconcile_purchase', input, [input.currency, input.movement, evidence, input.lines], (order, state) => {
+        let document = input.document;
+        if (!document && input.ticket_id) {
+          const linked = order.tickets?.some((ticket) => ticket.ticket_id === input.ticket_id);
+          const ticket = linked && state.tickets.find((entry) => entry.id === input.ticket_id);
+          if (!ticket) fail('No se encuentra el ticket vinculado al pedido.', { status: 404 });
+          document = ticketRef(ticket);
+        }
+        const available = new Map(order.lines.map((line) => [line.line_id, unpaidQuantity(order, line)]));
+        const lines = input.lines.map(({ line_id, received, paid_minor }) => {
+          const line = order.lines.find((entry) => entry.line_id === line_id);
+          const remaining = cleanAmount((available.get(line_id) ?? 0) - received);
+          if (!line || remaining < 0) fail('La cantidad pagada supera la recepción pendiente de conciliar.', { code: 'purchase_paid_quantity' });
+          available.set(line_id, remaining);
+          return { line_id, item: purchaseItemRef(order, line), received, unit: line.unit, paid_minor };
+        });
+        return { lines, movement: input.movement, currency: input.currency, ...(document ? { document } : {}) };
       });
-      return { lines, movement: input.movement, currency: input.currency, ...(input.document ? { document: input.document } : {}) };
-    }) }),
+    } }),
   tool({ name: 'menu_purchase_retry', idempotent: true, openWorld: true,
     schema: z.object({ purchase_id: z.string(), request_id: z.string() }),
     description: 'Recover a sent menu order action using its original request. Recuperar un envío de compra.\nQueries the destination for a saved result before resending the same request.\nSinónimos: reintentar envío, recuperar seguimiento, estado del pedido enviado',
