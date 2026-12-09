@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 63 tools (27 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 64 tools (27 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -75,6 +75,7 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`ingredient_alias_add`](#ingredient_alias_add)
 - [`menu_shopping_preview`](#menu_shopping_preview)
 - [`menu_shopping_add`](#menu_shopping_add)
+- [`recipe_shopping_add`](#recipe_shopping_add)
 - [`ticket_import_text`](#ticket_import_text)
 - [`ticket_import_file`](#ticket_import_file)
 - [`ticket_import_mail`](#ticket_import_mail)
@@ -767,6 +768,21 @@ Days run Monday=1 to Sunday=7. Keeps pantry quantities and the higher of existin
 | `days` | integer[] | no |  |
 
 Phrases: añadir al carro, comprar lo que falta, reponer para el menú
+
+### `recipe_shopping_add`
+
+Add a recipe’s shortages to shopping at the chosen servings. Compra de una receta.
+
+Adds measured deficits and lists any absent ingredients that need a quantity check. Preserves pantry stock.
+
+*writes, idempotent*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `recipe_id` | string | yes |  |
+| `servings` | integer | no |  |
+
+Phrases: compra de una receta, añadir lo que falta, reponer ingredientes
 
 ### `ticket_import_text`
 

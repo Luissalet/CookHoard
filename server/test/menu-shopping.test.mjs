@@ -58,3 +58,26 @@ test('planned quantities can be added, removed and bought without clearing exist
   assert.equal((await shoppingRows()).some((item) => item.restock), false);
   assert.equal((await riceStock()).qty, 0.4);
 });
+
+test('shopping from one recipe scales the deficit and keeps unknown quantities visible', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const { recipe } = await callTool('save_recipe', { title: 'Test family dinner', servings: 2, steps: ['Cook'],
+    ingredients: [{ name: 'arroz', quantity: 200, unit: 'g' }, { name: 'cebolla' },
+      { name: 'manzana', quantity: 1, unit: 'ud', optional: true }] });
+  await callTool('pantry_set', { ingredient: 'arroz', qty: 0.1, unit: 'kg' });
+
+  const args = { recipe_id: recipe.id, servings: 4 };
+  const result = await callTool('recipe_shopping_add', args);
+  assert.equal(result.added.length, 2);
+  assert.deepEqual(result.needs_check, ['Cebolla']);
+  await callTool('recipe_shopping_add', args);
+  const items = (await callTool('shopping_list')).sections.flatMap((section) => section.items);
+  assert.equal(items.length, 2);
+  const rice = items.find((item) => item.restock);
+  assert.deepEqual([rice.qty, rice.unit, rice.from_recipes], [300, 'g', 1]);
+  assert.equal(items.find(({ name }) => name === 'Cebolla').qty, null);
+  assert.equal((await callTool('pantry_list')).items[0].qty, 0.1);
+});

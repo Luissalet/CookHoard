@@ -147,7 +147,7 @@ function CookingHistory() {
 // ───────────────────────────── detail ─────────────────────────────
 
 function RecipeDetail({ id }) {
-  const { t, lang, go, toast, route } = useApp();
+  const { t, lang, go, toast, route, refreshCounts } = useApp();
   const recipe = useAsync(() => call('get_recipe', { recipe_id: id }), [id]);
   const pantry = useAsync(() => call('pantry_list', {}), []);
   const r = recipe.data;
@@ -156,6 +156,9 @@ function RecipeDetail({ id }) {
   const [servings, setServings] = useState(null);
   const [cooked, setCooked] = useState(false);
   const [relatedCount, setRelatedCount] = useState(0);
+  const [shoppingBusy, setShoppingBusy] = useState(false);
+  const [shoppingError, setShoppingError] = useState(null);
+  const [shoppingUpdated, setShoppingUpdated] = useState(false);
   useEffect(() => { if (r) setServings(r.servings ?? null); }, [r?.id]); // eslint-disable-line
   const factor = base && servings ? servings / base : 1;
   const cost = useAsync(() => (r && servings && base && servings !== base ? call('recipe_cost', { recipe_id: id, servings }) : Promise.resolve(null)), [id, servings, r?.id]);
@@ -168,13 +171,26 @@ function RecipeDetail({ id }) {
   if (recipe.error) return <ErrorNote error={recipe.error} onRetry={recipe.reload} t={t} />;
   if (!r) return <Spinner label={t('loading')} />;
   const shownCost = cost.data ?? r.cost;
-  const missing = r.ingredients.filter((i) => !i.optional && !haveIds.has(i.ingredientId));
   const own = r.own;
 
   const addMissing = async () => {
-    let n = 0;
-    for (const i of missing) { await call('add_kitchen_item', { name: i.name, checked: false }); n++; }
-    toast(t('recipe.added', { n }));
+    setShoppingBusy(true);
+    setShoppingError(null);
+    try {
+      const result = await call('recipe_shopping_add', { recipe_id: id, ...(base && servings ? { servings } : {}) });
+      if (result.added.length) {
+        setShoppingUpdated(true);
+        refreshCounts();
+        toast(t('recipe.added', { n: result.added.length }));
+      } else if (!result.needs_check.length) {
+        toast(t('stock.shoppingNothing'));
+      }
+      if (result.needs_check.length) toast(t('cooked.pantryCheck', { names: result.needs_check.join(', ') }), 'warn');
+    } catch (error) {
+      setShoppingError(error);
+    } finally {
+      setShoppingBusy(false);
+    }
   };
   const toggleSaved = async () => { await call('set_recipe_saved', { recipe_id: id, saved: !r.saved }); recipe.reload(); };
   const remove = async () => { if (window.confirm(t('recipe.delete.confirm'))) { await call('delete_recipe', { recipe_id: id }); go('recipes'); } };
@@ -239,8 +255,10 @@ function RecipeDetail({ id }) {
             })}
           </ul>
           <div className="actions">
-            {missing.length ? <button className="btn" onClick={addMissing}><Icon name="shopping" size={18} />{t('recipe.addMissing')} ({missing.length})</button> : <Badge tone="neutral">{t('stock.present')}</Badge>}
+            <button type="button" className="btn" onClick={addMissing} disabled={shoppingBusy}><Icon name="shopping" size={18} />{t('recipe.addMissing')}</button>
+            {shoppingUpdated && <button type="button" className="link" onClick={() => go('shopping')}>{t('stock.shoppingOpen')}</button>}
           </div>
+          <ErrorNote error={shoppingError} onRetry={addMissing} t={t} />
           <RecipeStockCheck key={id} recipeId={id} servings={servings} base={base} />
           <div className="costbox">
             <h3>{t('recipe.cost')}</h3>

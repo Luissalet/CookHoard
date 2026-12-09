@@ -1,6 +1,7 @@
 import { DEFAULT_STAPLES, SHOP_UNITS, addQuantities, getSettings, manualShoppingItem, menuWeekKey, unitInfo } from '@cookhoard/core';
 import { now } from '../clock.mjs';
 import { addStockCoverage, menuIngredients } from '../menu-ingredients.mjs';
+import { recipeCheck } from '../recipe-check.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { fail, freshWeek, nameOf, pantryIds, recipesOf, tool, z } from './common.mjs';
 
@@ -27,7 +28,7 @@ function menuPreview(state, days) {
   return { days: coverage.days.map((row) => row.day), rows, text: lines.join('\n').trim() };
 }
 
-function selectedPurchases(current, rows) {
+function addMeasuredShortages(current, rows) {
   const demands = new Map();
   const skipped = new Map();
   for (const { ingredient_id: id, name, missing, unit } of rows) {
@@ -66,7 +67,7 @@ function selectedPurchases(current, rows) {
   return { added, skipped: [...skipped.values()] };
 }
 
-export const MENU_SHOPPING_TOOLS = [
+export const PLANNED_SHOPPING_TOOLS = [
   tool({
     name: 'menu_shopping_preview',
     readOnly: true,
@@ -82,7 +83,38 @@ export const MENU_SHOPPING_TOOLS = [
     run: ({ days }) => {
       let result;
       updateKitchen((current) => {
-        result = selectedPurchases(current, menuPreview(current, days).rows);
+        result = addMeasuredShortages(current, menuPreview(current, days).rows);
+        return current;
+      });
+      return result;
+    },
+  }),
+  tool({
+    name: 'recipe_shopping_add',
+    idempotent: true,
+    schema: z.object({ recipe_id: z.string().min(1), servings: z.number().int().positive().optional() }),
+    description: 'Add a recipe’s shortages to shopping at the chosen servings. Compra de una receta.\nAdds measured deficits and lists any absent ingredients that need a quantity check. Preserves pantry stock.\nSinónimos: compra de una receta, añadir lo que falta, reponer ingredientes',
+    run: ({ recipe_id, servings }) => {
+      let result;
+      updateKitchen((current) => {
+        const recipe = recipesOf(current).find(({ id }) => id === recipe_id) || fail('Receta no encontrada.', { status: 404 });
+        const coverage = recipeCheck(current, recipe, servings);
+        const rows = coverage.required.map((group) => ({ ...group, missing: group.to_buy_quantity }));
+        const { added, skipped } = addMeasuredShortages(current, rows);
+        const existing = new Map(current.shopping.map((item) => [item.ingredientId, item]));
+        const needsCheck = new Set([...skipped, ...coverage.needs_check.map(({ name }) => name)]);
+        for (const { ingredient_id: id } of coverage.required) {
+          if (existing.has(id)) continue;
+          const item = manualShoppingItem(id);
+          current.shopping.push(item);
+          existing.set(id, item);
+          added.push(id);
+        }
+        for (const id of added) {
+          const item = existing.get(id);
+          if (!item.fromRecipes.includes(recipe_id)) item.fromRecipes.push(recipe_id);
+        }
+        result = { added, needs_check: [...needsCheck] };
         return current;
       });
       return result;
