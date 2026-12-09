@@ -26,6 +26,27 @@ test('a menu shopping preview scales selected meals and subtracts partial stock 
   assert.equal((await callTool('pantry_list')).items[0].qty, 0.1);
 });
 
+test('a pasted shopping checklist preserves stock and can be added twice without duplicates', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  await callTool('pantry_set', { ingredient: 'arroz', qty: 0.1, unit: 'kg' });
+  await callTool('pantry_set', { ingredient: 'leche', qty: 2, unit: 'L' });
+  const text = '### Despensa\n- [ ] Arroz · 300 g\n- [ ] leche\n- [x] cebolla\n- [ ] 2 kg de patata';
+  const first = await callTool('shopping_import_text', { text });
+  assert.equal(first.added.length, 3);
+  assert.deepEqual(await callTool('shopping_import_text', { text }), first);
+  const rows = (await callTool('shopping_list')).sections.flatMap((section) => section.items);
+  assert.deepEqual(rows.find(({ name }) => name === 'Arroz').qty, 300);
+  assert.equal(rows.find(({ name }) => name === 'Leche').qty, null);
+  assert.equal(rows.find(({ name }) => name === 'Patata').qty, 2);
+  assert.equal((await callTool('pantry_list')).items.find(({ name }) => name === 'Arroz').qty, 0.1);
+  await callTool('shopping_mark_bought', { items: [{ ingredient: 'leche' }] });
+  assert.equal((await callTool('pantry_list')).items.find(({ name }) => name === 'Leche').qty, 3);
+  assert.equal((await callTool('shopping_list')).count, 2);
+});
+
 test('planned quantities can be added, removed and bought without clearing existing stock', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

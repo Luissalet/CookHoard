@@ -16,7 +16,7 @@ export interface ShoppingItem {
   qty?: number;           // optional amount
   unit?: ShopUnit;        // optional unit for the amount
   checked?: boolean;      // true = you have it (in the fridge); false/undefined = to buy
-  toBuy?: { qty: number; unit: ShopUnit };  // measured shopping demand, independent of stock
+  toBuy?: { qty: number; unit: ShopUnit } | { qty?: never; unit?: never };  // shopping demand independent of stock
 }
 
 export const isShoppingPending = (item: ShoppingItem): boolean => !item.checked || !!item.toBuy;

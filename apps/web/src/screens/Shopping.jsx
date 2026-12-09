@@ -5,25 +5,18 @@ import ShoppingComparison from '../components/ShoppingComparison.jsx';
 import PriceWatch from '../components/PriceWatch.jsx';
 import { FamilySourceLink, useFamilyArrival } from '../family.js';
 import { useAsync } from '../hooks.js';
-import { Empty, ErrorNote, Icon, Modal, PageHeader, Spinner } from '../components/ui.jsx';
+import { Empty, ErrorNote, Field, Icon, Modal, PageHeader, Spinner } from '../components/ui.jsx';
 import { fmtMoney, fmtQty } from '../format.js';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
-
-/** "leche, 2 L" / "2 kg tomate" / "pan" → { name, qty, unit } */
-function parseEntry(text) {
-  const clean = text.trim();
-  const m = clean.match(/^(.*?)[,;]\s*(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l|ud|uds|unidades?|raciones?)?$/i) || clean.match(/^(\d+(?:[.,]\d+)?)\s*(kg|g|ml|l|ud|uds|unidades?|raciones?)?\s+(?:de\s+)?(.+)$/i);
-  const norm = (u) => (!u ? undefined : /^l$/i.test(u) ? 'L' : /^(ud|uds|unidad|unidades)$/i.test(u) ? 'ud' : /^raci/i.test(u) ? 'ración' : u.toLowerCase());
-  if (!m) return { name: clean };
-  if (/^\d/.test(clean)) return { name: m[3].trim(), qty: Number(m[1].replace(',', '.')), unit: norm(m[2]) };
-  return { name: m[1].trim(), qty: Number(m[2].replace(',', '.')), unit: norm(m[3]) };
-}
 
 export default function Shopping() {
   const { t, lang, toast, refreshCounts, route } = useApp();
   const list = useAsync(() => call('shopping_list', {}), []);
   const [picked, setPicked] = useState(new Set());
   const [entry, setEntry] = useState('');
+  const [paste, setPaste] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [importError, setImportError] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -32,7 +25,7 @@ export default function Shopping() {
   const data = list.data;
   const arrival = useFamilyArrival(route.fromFamily, data ? t('shopping.title') : null, (title) => toast(t('family.arrived', { title })));
   useCopilotRefresh(() => { list.reload(); });
-  useCopilotContext(() => ({ view: { picked: [...picked] }, editors: entry.trim() ? [{ kind: 'shopping-entry', object_id: null, dirty: true, fields: { text: entry } }] : [] }));
+  useCopilotContext(() => ({ view: { picked: [...picked] }, editors: (paste ?? entry).trim() ? [{ kind: 'shopping-entry', object_id: null, dirty: true, fields: { text: paste ?? entry } }] : [] }));
 
   const copy = async (text) => { try { await navigator.clipboard.writeText(text); toast(t('copied')); } catch { toast(text, 'warn'); } };
   async function archiveList() {
@@ -51,11 +44,29 @@ export default function Shopping() {
   }
 
   const toggle = (id) => setPicked((set) => { const next = new Set(set); if (next.has(id)) next.delete(id); else next.add(id); return next; });
-  const add = async (e) => {
-    e.preventDefault(); if (!entry.trim()) return;
-    setError(null);
-    try { const p = parseEntry(entry); await call('add_kitchen_item', { name: p.name, checked: false, ...(p.qty ? { qty: p.qty } : {}), ...(p.unit ? { unit: p.unit } : {}) }); setEntry(''); await list.reload(); refreshCounts(); } catch (err) { setError(err); }
-  };
+  async function add(event, fromPaste = false) {
+    event.preventDefault();
+    const text = fromPaste ? paste : entry;
+    if (!text.trim()) return;
+    setAdding(true);
+    setImportError(null);
+    try {
+      const { added, skipped } = await call('shopping_import_text', { text });
+      if (added.length) {
+        await list.reload();
+        refreshCounts();
+        if (fromPaste) toast(t('shopping.pasteAdded', { n: added.length }));
+      }
+      if (skipped.length) setImportError(new Error(t('shopping.pasteUnits', { items: skipped.join(', ') })));
+      else if (!added.length) setImportError(new Error(t('shopping.pasteEmpty')));
+      else if (fromPaste) setPaste(null);
+      else setEntry('');
+    } catch (problem) {
+      setImportError(problem);
+    } finally {
+      setAdding(false);
+    }
+  }
   const markBought = async () => {
     setBusy(true); setError(null);
     try {
@@ -89,10 +100,14 @@ export default function Shopping() {
       {archive?.uri && <p className="small no-print" role="status">
         <FamilySourceLink key={archive.uri} uri={archive.uri}>{t('shopping.archiveOpen')}</FamilySourceLink>
       </p>}
-      <form className="add-row" onSubmit={add}>
+      <form className="add-row" onSubmit={(event) => add(event)}>
         <input value={entry} onChange={(e) => setEntry(e.target.value)} placeholder={t('shopping.placeholder')} aria-label={t('shopping.add')} />
-        <button className="btn btn-primary" disabled={!entry.trim()}><Icon name="plus" size={16} />{t('add')}</button>
+        <button className="btn btn-primary" disabled={adding || !entry.trim()}><Icon name="plus" size={16} />{t('add')}</button>
       </form>
+      <button type="button" className="btn no-print" onClick={() => { setImportError(null); setPaste(''); }}>
+        <Icon name="text" size={16} />{t('shopping.paste')}
+      </button>
+      {paste === null && <ErrorNote error={importError} t={t} />}
       <ErrorNote error={error || list.error} onRetry={list.reload} t={t} />
       {!data && list.loading ? <Spinner label={t('loading')} /> : null}
       {data && data.count === 0 ? <Empty icon="shopping">{t('shopping.empty')}</Empty> : null}
@@ -124,6 +139,17 @@ export default function Shopping() {
       ) : null}
       {watchItem && <Modal title={t('prices.watch.item', { name: watchItem.name })} onClose={() => setWatchItem(null)} closeLabel={t('close')}>
         <PriceWatch item={watchItem} />
+      </Modal>}
+      {paste !== null && <Modal title={t('shopping.paste')} onClose={() => { setImportError(null); setPaste(null); }} closeLabel={t('close')}>
+        <form className="form" onSubmit={(event) => add(event, true)}>
+          <Field label={t('shopping.pasteText')} hint={t('shopping.pasteHint')}>
+            <textarea rows="7" value={paste} onChange={(event) => setPaste(event.target.value)} />
+          </Field>
+          <ErrorNote error={importError} t={t} />
+          <div className="actions end"><button className="btn btn-primary" disabled={adding || !paste.trim()}>
+            {adding ? t('loading') : t('shopping.pasteAdd')}
+          </button></div>
+        </form>
       </Modal>}
     </>
   );

@@ -1,7 +1,7 @@
 // Pantry places and expiry, the shopping list by supermarket section, and the user's ingredient dictionary.
 import {
   PLACES, getSettings, pantryView, setPantryItem, sectionLabel, categoryOf, CATEGORIES, allIngredients, makeUserIngredient, resolveName, aliasKey,
-  priceFor, lineCost, ingredientInfo, applyPurchase, reconcilePantry, round2, fold, isShoppingPending,
+  priceFor, lineCost, ingredientInfo, applyPurchase, reconcilePantry, round2, fold, isShoppingPending, unitInfo, manualShoppingItem,
   consumeLeftovers,
 } from '@cookhoard/core';
 import { readKitchen, updateKitchen } from '../store.mjs';
@@ -11,6 +11,62 @@ import { z, fail, tool, lexOf, nameOf, ingredientRef } from './common.mjs';
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa AAAA-MM-DD.');
 const placeEnum = z.enum(PLACES);
 const unitEnum = z.enum(['ud', 'L', 'kg', 'g', 'ml', 'ración']);
+
+const checkbox = /^(?:[-*+]\s+)?\[([ x])\]\s+/i;
+const amount = '(\\d+(?:[.,]\\d+)?)';
+const unit = '(kg|g|ml|l|ud|uds|unidades?|raci[oó]n(?:es)?|servings?)';
+const amountLast = new RegExp(`^(.+?)[,;·]\\s*${amount}\\s*${unit}?$`, 'i');
+const amountFirst = new RegExp(`^${amount}\\s*${unit}?\\s+(?:de\\s+)?(.+)$`, 'i');
+
+function shoppingEntries(text) {
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const checklist = lines.some((line) => checkbox.test(line));
+  return lines.flatMap((line) => {
+    const box = checkbox.exec(line);
+    if (box?.[1].toLowerCase() === 'x' || (checklist && !box) || /^#{1,6}\s|^hoard:\/\//.test(line)) return [];
+    const item = line.slice(box?.[0].length ?? 0).replace(/^(?:[-*+•]|\d+[.)])\s+/, '').trim();
+    if (!item) return [];
+    const last = amountLast.exec(item);
+    const first = last ? null : amountFirst.exec(item);
+    if (!last && !first) return [{ name: item }];
+    const [name, raw, symbol] = last ? last.slice(1) : [first[3], first[1], first[2]];
+    const qty = Number(raw.replace(',', '.'));
+    if (!(qty > 0) || !Number.isFinite(qty)) return [{ name: item }];
+    const typed = symbol?.toLowerCase();
+    return [{ name: name.trim(), qty, unit: typed === 'l' ? 'L' : /^(g|kg|ml)$/.test(typed ?? '') ? typed
+      : /^(raci|serv)/.test(typed ?? '') ? 'ración' : 'ud' }];
+  });
+}
+
+function queueShoppingEntries(state, entries) {
+  const items = new Map(state.shopping.map((item) => [item.ingredientId, item]));
+  const added = new Set();
+  const skipped = new Set();
+  for (const { name, qty, unit } of entries) {
+    const id = ingredientRef(state, name, { create: true });
+    let item = items.get(id);
+    if (!item) {
+      item = manualShoppingItem(id);
+      state.shopping.push(item);
+      items.set(id, item);
+    }
+    if (qty === undefined) {
+      if (item.checked) item.toBuy ??= {};
+    } else {
+      const previous = item.toBuy ?? (item.checked ? null : item);
+      const previousUnit = previous?.qty && unitInfo(previous.unit ?? 'ud');
+      const requestedUnit = unitInfo(unit);
+      if (previousUnit && previousUnit.key !== requestedUnit.key) {
+        skipped.add(nameOf(state, id));
+        continue;
+      }
+      const existing = previousUnit ? previous.qty * previousUnit.factor / requestedUnit.factor : 0;
+      item.toBuy = { qty: Math.max(qty, existing), unit };
+    }
+    added.add(id);
+  }
+  return { added: [...added], skipped: [...skipped] };
+}
 
 export function pantryList(state, { place, expiring_within_days } = {}) {
   const items = pantryView(state, today()).filter((p) => (!place || p.location === place) && (expiring_within_days === undefined || (p.days_left !== null && p.days_left <= expiring_within_days)));
@@ -114,6 +170,19 @@ export const PANTRY_TOOLS = [
     description: 'The shopping list by supermarket section, with a price estimate and ready-to-copy text. Lista de la compra.\nSections follow the order set in Ajustes. Estimates use the learned price book and say when they are approximate or missing.\nSinónimos: lista de la compra, qué tengo que comprar, copiar la lista, lista por pasillos, cuánto costará la compra',
     run: () => shoppingView(readKitchen()) }),
 
+  tool({ name: 'shopping_import_text', idempotent: true, schema: z.object({ text: z.string().trim() }),
+    description: 'Add a pasted list to shopping in one step. Pegar lista de la compra.\nUse one item per line, optionally with a quantity and unit. In a checklist, only unchecked items are added. Keeps pantry stock and the higher of existing and requested amounts. Returns incompatible units for review.\nSinónimos: pegar compra, añadir varios artículos, importar lista, apuntar ingredientes en bloque',
+    run: ({ text }) => {
+      const entries = shoppingEntries(text);
+      if (!entries.length) return { added: [], skipped: [] };
+      let result;
+      updateKitchen((state) => {
+        result = queueShoppingEntries(state, entries);
+        return state;
+      });
+      return result;
+    } }),
+
   tool({ name: 'shopping_compare_stores', readOnly: true, schema: z.object({}),
     description: 'Compare the current shopping list using recorded store prices. Comparar tiendas.\nShows the known subtotal, coverage and unpriced items at each store. Uses the latest compatible price recorded at that store.\nSinónimos: comparar supermercados, cuánto cuesta la compra por tienda, importes por tienda',
     run: () => shoppingStoreComparison(readKitchen()) }),
@@ -139,8 +208,9 @@ export const PANTRY_TOOLS = [
         for (const entry of items) {
           const id = ingredientRef(current, entry.ingredient, { create: true });
           const listed = current.shopping.find((item) => item.ingredientId === id);
-          let qty = entry.qty ?? listed?.toBuy?.qty ?? listed?.qty ?? 1;
-          let unit = entry.unit ?? listed?.toBuy?.unit ?? listed?.unit ?? 'ud';
+          const demand = listed?.toBuy ?? listed;
+          let qty = entry.qty ?? demand?.qty ?? 1;
+          let unit = entry.unit ?? demand?.unit ?? listed?.unit ?? 'ud';
           if (unit === 'g') { qty /= 1000; unit = 'kg'; } else if (unit === 'ml') { qty /= 1000; unit = 'L'; } else if (unit === 'ración') unit = 'ud';
           const pack = unit === 'L' ? { qty, unit: 'L', count: 1 } : null;
           if (pack) { qty = 1; unit = 'ud'; }

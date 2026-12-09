@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 68 tools (28 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 69 tools (28 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -71,6 +71,7 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`pantry_consume_leftovers`](#pantry_consume_leftovers)
 - [`pantry_set`](#pantry_set)
 - [`shopping_list`](#shopping_list)
+- [`shopping_import_text`](#shopping_import_text)
 - [`shopping_compare_stores`](#shopping_compare_stores)
 - [`shopping_remove`](#shopping_remove)
 - [`shopping_mark_bought`](#shopping_mark_bought)
@@ -721,6 +722,20 @@ Sections follow the order set in Ajustes. Estimates use the learned price book a
 No arguments.
 
 Phrases: lista de la compra, qué tengo que comprar, copiar la lista, lista por pasillos, cuánto costará la compra
+
+### `shopping_import_text`
+
+Add a pasted list to shopping in one step. Pegar lista de la compra.
+
+Use one item per line, optionally with a quantity and unit. In a checklist, only unchecked items are added. Keeps pantry stock and the higher of existing and requested amounts. Returns incompatible units for review.
+
+*writes, idempotent*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `text` | string | yes |  |
+
+Phrases: pegar compra, añadir varios artículos, importar lista, apuntar ingredientes en bloque
 
 ### `shopping_compare_stores`
 
