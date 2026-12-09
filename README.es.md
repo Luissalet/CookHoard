@@ -26,6 +26,7 @@ CookHoard es una aplicación web local (Express y React, en `http://127.0.0.1:52
 - Desde **Hoy** puedes apuntar que has comido una ración de sobras o que has terminado el plato. Las raciones restantes conservan su caducidad. `pantry_consume_leftovers` ofrece la misma operación por MCP.
 - Desde **Hoy** puedes empezar a cocinar el plato previsto con las raciones del menú, o abrir su día en **Menú** para cambiarlo.
 - Pulsa el número de raciones de un día para cambiarlo sin volver a elegir la receta. El coste y la compra del menú se recalculan con las nuevas cantidades.
+- **Mover plato** lo intercambia con el previsto para el día elegido. Cada plato conserva sus raciones y su estado de fijado. El menú se abre en el día de destino.
 - En **Menú**, marca **Fijar plato** en un día para conservar su receta y raciones al volver a planificar. Puedes editar ese día directamente.
 - **Copiar a la próxima semana** reutiliza los platos y las raciones del menú abierto, incluida una copia de una semana pasada. Conserva los platos ya fijados en la próxima semana y enlaza a la de origen.
 - **Traer menú del archivo** busca en el archivo de la familia y recupera los platos y las raciones para la semana seleccionada. Conserva los días fijados y enlaza al documento de origen.

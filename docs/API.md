@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 93 tools (35 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 94 tools (35 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -40,6 +40,7 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`plan_week`](#plan_week)
 - [`change_menu_day`](#change_menu_day)
 - [`set_menu_day`](#set_menu_day)
+- [`swap_menu_days`](#swap_menu_days)
 - [`set_menu_day_servings`](#set_menu_day_servings)
 - [`menu_ingredients`](#menu_ingredients)
 - [`add_menu_missing`](#add_menu_missing)
@@ -309,6 +310,22 @@ Omit servings for the original yield. A target requires known base servings. Wit
 | `week` | "current" \| "next" | no |  |
 
 Phrases: elegir plato, raciones, personas, corregir menú, pon la tortilla el lunes
+
+### `swap_menu_days`
+
+Swap the meals on two days of the same menu week. Mover un plato a otro día.
+
+Moves each recipe, its servings and its pinned state together. Day numbers start at Monday.
+
+*writes*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `from_day` | integer | yes |  |
+| `to_day` | integer | yes |  |
+| `week` | "current" \| "next" | no |  |
+
+Phrases: intercambiar días, mover plato, cambiar orden del menú
 
 ### `set_menu_day_servings`
 

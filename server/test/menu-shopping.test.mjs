@@ -160,6 +160,27 @@ test('replanning keeps pinned recipes and their servings only in the selected we
   assert.equal((await callTool('plan_week', { week: 'next' })).menu.days[3].servings, undefined);
 });
 
+test('swapping menu days moves both servings and pins and changes the selected day shopping', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const rice = await callTool('save_recipe', { title: 'Rice', servings: 2, steps: ['Cook'],
+    ingredients: [{ name: 'arroz', quantity: 150, unit: 'g' }] });
+  const soup = await callTool('save_recipe', { title: 'Soup', servings: 2, steps: ['Cook'],
+    ingredients: [{ name: 'patata', quantity: 200, unit: 'g' }] });
+  await callTool('set_menu_day', { day: 4, recipe_id: rice.recipe.id, servings: 4, plan_if_missing: true });
+  await callTool('set_menu_day', { day: 5, recipe_id: soup.recipe.id, servings: 6 });
+  const before = await callTool('set_menu_day_pinned', { day: 4, pinned: true });
+
+  const moved = await callTool('swap_menu_days', { from_day: 4, to_day: 5 });
+  assert.equal(moved.day_date, '2026-09-11');
+  assert.deepEqual(moved.menu.days.slice(3, 5), [
+    { ...before.menu.days[4], label: 'D4' }, { ...before.menu.days[3], label: 'D5' },
+  ]);
+  assert.equal((await callTool('menu_shopping_preview', { days: [5] })).rows[0].required, 300);
+});
+
 test('editing menu servings keeps the same meal and updates its shopping and cost', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

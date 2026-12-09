@@ -25,6 +25,7 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
   const day = date ? state.data?.menu_day : requestedDay;
   const cost = useAsync(() => week ? call('menu_cost', { week }).catch(() => null) : null, [week, state.data?.menu?.days?.map((d) => `${d.recipeId}${d.servings ?? ''}`).join(',')]);
   const [picking, setPicking] = useState(null);
+  const [moving, setMoving] = useState(null);
   const [archivePicker, setArchivePicker] = useState(false);
   const [servingEdit, setServingEdit] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -58,6 +59,20 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
       const result = await call('copy_menu_week', { source_date: state.data.week });
       toast(t(result.copied_days.length ? 'menu.copiedDays' : 'menu.copyUnchanged', { count: result.copied_days.length }));
       go('menu', 'next');
+    } catch (problem) {
+      setError(problem);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function moveMeal(toDay) {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await call('swap_menu_days', { from_day: moving, to_day: toDay, week });
+      go('menu', 'date', result.day_date);
+      setMoving(null);
     } catch (problem) {
       setError(problem);
     } finally {
@@ -108,7 +123,7 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
         <label className="check"><input type="checkbox" checked={agendaPending ?? state.data.agenda_menu} disabled={busy}
           onChange={(event) => toggleAgenda(event.target.checked)} />{t('menu.agenda')}</label>
       </div>}
-      <ErrorNote error={error || state.error} onRetry={state.reload} t={t} />
+      <ErrorNote error={(!moving && error) || state.error} onRetry={state.reload} t={t} />
       {!state.data && state.loading ? <Spinner label={t('loading')} /> : null}
       {state.data && !menu ? <Empty icon="menu">{t(date ? 'menu.dateUnavailable' : week === 'next' ? 'menu.nextNone' : 'menu.none')}</Empty> : null}
       {menu ? (
@@ -137,6 +152,8 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
                     {week && <>
                       <button className="btn btn-small" onClick={() => change(i + 1)} disabled={busy}>{t('menu.change')}</button>
                       <button className="btn btn-small" onClick={() => setPicking({ day: i + 1, current: d })}>{t('menu.choose')}</button>
+                      <button className="btn btn-small" disabled={busy}
+                        onClick={() => { setError(null); setMoving(i + 1); }}>{t('menu.moveMeal')}</button>
                       <label className="check small"><input type="checkbox" checked={pinned} disabled={busy}
                         onChange={(event) => togglePin(i + 1, event.target.checked)} />
                         {t('menu.pin')}
@@ -157,6 +174,17 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
           {week && <MenuShopping key={state.data.week} menu={menu} week={week} weekDate={state.data.week} />}
         </>
       ) : null}
+      {moving && menu && <Modal title={t('menu.moveMeal')} closeLabel={t('close')} onClose={() => { setMoving(null); setError(null); }}>
+        <p className="small muted">{t('menu.swapMealHint')}</p>
+        <ErrorNote error={error} t={t} />
+        <ul className="pick">
+          {menu.days.map((meal, index) => index + 1 === moving ? null : <li key={index}>
+            <button type="button" disabled={busy} onClick={() => moveMeal(index + 1)}>
+              <b>{t(`day.${index + 1}`)}</b><small className="muted">{meal.title}</small>
+            </button>
+          </li>)}
+        </ul>
+      </Modal>}
       {archivePicker && <MenuArchivePicker week={week} onClose={() => setArchivePicker(false)}
         onImported={() => { setArchivePicker(false); state.reload(); }} />}
       {servingEdit && <ServingsModal meal={servingEdit} week={week} onClose={() => setServingEdit(null)}

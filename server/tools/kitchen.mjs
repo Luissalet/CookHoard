@@ -2,7 +2,7 @@
 // now on top of the version 2 kitchen: places, estimated expiry, user ingredients, leftovers.
 import crypto from 'node:crypto';
 import {
-  DEFAULT_STAPLES, recommend, planWeek, replaceMenuDay, buildShoppingList, mergeShopping, manualShoppingItem, estimateRecipeNutrition,
+  DEFAULT_STAPLES, addDays, recommend, planWeek, replaceMenuDay, buildShoppingList, mergeShopping, manualShoppingItem, estimateRecipeNutrition,
   expiringSoon, useItUp, computeBadges, parseJsonLdRecipe, findJsonLdRecipe, setPantryItem, addLeftovers, pantryView, recipeTraits, normaliseDiet, normaliseAllergen,
   dishSeasonFit, seasonForMonth, round2, normalizeKitchen, reconcilePantry, getSettings, menuWeekKey, daysBetween,
 } from '@cookhoard/core';
@@ -248,6 +248,30 @@ export const KITCHEN_TOOLS = [
       });
       if (created) emit('cookhoard.menu.planned', { week });
       return { week, menu: freshWeek(state, week) };
+    } }),
+
+  tool({ name: 'swap_menu_days',
+    schema: z.object({ from_day: z.number().int().min(1).max(7), to_day: z.number().int().min(1).max(7), week: menuWeekArg }),
+    description: 'Swap the meals on two days of the same menu week. Mover un plato a otro día.\nMoves each recipe, its servings and its pinned state together. Day numbers start at Monday.\nSinónimos: intercambiar días, mover plato, cambiar orden del menú',
+    run: ({ from_day, to_day, week: selection }) => {
+      const date = now();
+      const week = menuWeek(date, selection);
+      const day_date = addDays(week, to_day - 1);
+      let changed = false;
+      const state = updateKitchen((current) => {
+        const plan = freshWeek(current, week);
+        const first = plan?.days[from_day - 1];
+        const second = plan?.days[to_day - 1];
+        if (!first || !second) fail('No se encuentra uno de los días del menú.');
+        if (from_day === to_day) return null;
+        plan.days[from_day - 1] = { ...second, label: first.label };
+        plan.days[to_day - 1] = { ...first, label: second.label };
+        saveMenuWeek(current, date, week, plan);
+        changed = true;
+        return current;
+      });
+      if (changed) emit('cookhoard.menu.planned', { week });
+      return { week, menu: freshWeek(state, week), day_date };
     } }),
 
   tool({ name: 'set_menu_day_servings', idempotent: true,
