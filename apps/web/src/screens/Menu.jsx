@@ -24,6 +24,7 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
   const day = date ? state.data?.menu_day : requestedDay;
   const cost = useAsync(() => week ? call('menu_cost', { week }).catch(() => null) : null, [week, state.data?.menu?.days?.map((d) => `${d.recipeId}${d.servings ?? ''}`).join(',')]);
   const [picking, setPicking] = useState(null);
+  const [servingEdit, setServingEdit] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [agendaPending, setAgendaPending] = useState(null);
@@ -80,12 +81,22 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
         <>
           <div className="week">
             {menu.days.map((d, i) => {
-              const dayCost = cost.data?.days?.[i]?.cost;
+              const estimate = cost.data?.days?.[i];
+              const dayCost = estimate?.cost;
+              const portions = d.servings ?? (estimate?.recipe_id === d.recipeId ? estimate.servings : null);
               return (
                 <article key={i} className="day card" ref={day === i + 1 ? arrival : null} tabIndex={day === i + 1 ? -1 : undefined}>
                   <h3>{t(`day.${i + 1}`)}</h3>
                   <button className="link day-title" onClick={() => go('recipes', d.recipeId)}>{d.title}</button>
-                  <div className="meta">{d.servings ? <span>{d.servings} p.</span> : null}{dayCost && (dayCost.total > 0 || dayCost.complete) ? <span>{fmtMoney(dayCost.total, lang)}{dayCost.complete ? '' : ' *'}</span> : dayCost ? <span className="muted">{t('menu.noPrices')}</span> : null}</div>
+                  <div className="meta">
+                    {portions && (week ? <button className="link" aria-label={t('menu.editServings', { servings: portions })}
+                      disabled={busy} onClick={() => setServingEdit({ day: i + 1, title: d.title, portions })}>
+                      {portions} p. <Icon name="edit" size={13} />
+                    </button> : <span>{portions} p.</span>)}
+                    {dayCost && (dayCost.total > 0 || dayCost.complete)
+                      ? <span>{fmtMoney(dayCost.total, lang)}{dayCost.complete ? '' : ' *'}</span>
+                      : dayCost ? <span className="muted">{t('menu.noPrices')}</span> : null}
+                  </div>
                   <div className="actions">
                     <button className="btn btn-small" onClick={() => go('recipes', d.recipeId, 'cook', ...(d.servings ? [d.servings] : []))}>{t('recipe.cook')}</button>
                     {week && <>
@@ -111,9 +122,45 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
           {week && <MenuShopping key={state.data.week} menu={menu} week={week} weekDate={state.data.week} />}
         </>
       ) : null}
+      {servingEdit && <ServingsModal meal={servingEdit} week={week} onClose={() => setServingEdit(null)}
+        onSaved={() => { setServingEdit(null); state.reload(); refreshCounts(); }} />}
       {picking ? <PickModal picking={picking} onClose={() => setPicking(null)} onPick={(recipe, servings) => { setPicking(null); act(() => call('set_menu_day', { day: picking.day, week, recipe_id: recipe.id, ...(servings ? { servings: Number(servings) } : {}) })); }} /> : null}
     </>
   );
+}
+
+function ServingsModal({ meal, week, onClose, onSaved }) {
+  const { t } = useApp();
+  const [servings, setServings] = useState(meal.portions);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function save(event) {
+    event.preventDefault();
+    setSaving(true);
+    setError(null);
+    try {
+      await call('set_menu_day_servings', { day: meal.day, week, servings: Number(servings) });
+      onSaved();
+    } catch (problem) {
+      setError(problem);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return <Modal title={meal.title} onClose={onClose} closeLabel={t('close')}>
+    <form className="form" onSubmit={save}>
+      <ErrorNote error={error} t={t} />
+      <Field label={t('menu.servings')}>
+        <input type="number" min="1" step="1" required data-initial-focus value={servings} disabled={saving}
+          onChange={(event) => setServings(event.target.value)} />
+      </Field>
+      <div className="actions end">
+        <button type="submit" className="btn btn-primary" disabled={saving}>{t(saving ? 'loading' : 'save')}</button>
+      </div>
+    </form>
+  </Modal>;
 }
 
 function PickModal({ picking, onClose, onPick }) {

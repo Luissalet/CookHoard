@@ -73,7 +73,10 @@ export function Modal({ title, onClose, children, wide, arrivalRef, closeLabel =
     const previous = document.activeElement;
     const controls = () => [...node.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')]
       .filter((element) => element.tabIndex >= 0 && !element.matches(':disabled') && element.getClientRects().length);
-    if (!arrivalRef) controls()[0]?.focus();
+    if (!arrivalRef) {
+      const items = controls();
+      (items.find((item) => item.hasAttribute('data-initial-focus')) ?? items[0])?.focus();
+    }
     function onKey(event) {
       if (event.key === 'Escape') {
         event.preventDefault();

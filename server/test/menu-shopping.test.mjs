@@ -140,6 +140,27 @@ test('replanning keeps pinned recipes and their servings only in the selected we
   assert.equal((await callTool('plan_week', { week: 'next' })).menu.days[3].servings, undefined);
 });
 
+test('editing menu servings keeps the same meal and updates its shopping and cost', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const { recipe } = await callTool('save_recipe', { title: 'Portion test', servings: 2, steps: ['Cook'],
+    ingredients: [{ name: 'arroz', quantity: 200, unit: 'g' }] });
+  await callTool('price_add', { ingredient: 'arroz', unit_price: 2, price_unit: 'kg', store: 'Fixture shop' });
+  const entry = { week: 'next', day: 4 };
+  await callTool('set_menu_day', { ...entry, recipe_id: recipe.id, plan_if_missing: true });
+  const pinned = await callTool('set_menu_day_pinned', { ...entry, pinned: true });
+
+  const updated = await callTool('set_menu_day_servings', { ...entry, servings: 6 });
+  const plans = pinned.menu.days.map((meal, index) => index === 3 ? { ...meal, servings: 6 } : meal);
+  assert.deepEqual(updated.menu.days, plans);
+  const { rows } = await callTool('menu_shopping_preview', { week: 'next', days: [4] });
+  assert.equal(rows[0].required, 600);
+  const { days } = await callTool('menu_cost', { week: 'next' });
+  assert.equal(days[3].cost.total, 1.2);
+});
+
 test('the next weekly menu has its own quantities and becomes current on Monday', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

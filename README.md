@@ -36,6 +36,7 @@ CookHoard is a local web app (Express and React, on `http://127.0.0.1:5210` by d
 - What to cook ranks dinner ideas by what you have, what is about to expire, the season and how recently you cooked each dish. Leftovers appear as options. With a `servings` target, `what_to_cook` checks quantities and deficits. Today filters dinner ideas by time, portions and pantry stock. It also shows upcoming expiries, today's menu, weekly spending and pending items.
 - In **Today**, mark one leftover serving as eaten or finish the dish. Any remaining portions keep their expiry. `pantry_consume_leftovers` performs the same operation through MCP.
 - Start cooking today's planned dish with its planned servings from **Today**, or open its day in **Menu** to change it.
+- Select the serving count on a menu day to adjust the portions without choosing the recipe again. The cost and shopping preview update with the new quantities.
 - Tick **Pin meal** on a menu day to keep its recipe and servings when planning the week again. You can still edit the day directly.
 - **Archive menu** saves the meals and servings with links to each day and recipe. The menu keeps the link to the document. For past weeks, a day link opens the last saved copy of that week.
 - In **Menu**, enable **Show both weeks in the family calendar** to share upcoming meals as all-day entries while CookHoard is running. Each entry opens the planned day, even after the next week's plan becomes current.

@@ -44,6 +44,16 @@ const recipeData = (state, input) => ({ title: input.title, description: input.d
   allergens: input.allergens, image: input.image });
 const unitEnum = z.enum(['ud', 'L', 'kg', 'g', 'ml', 'ración']);
 
+function menuDayWithServings(day, recipe, servings) {
+  if (servings !== undefined && !(Number.isFinite(recipe.servings) && recipe.servings > 0)) {
+    fail('La receta no tiene raciones base conocidas. Añade sus raciones con update_recipe antes de escalar.');
+  }
+  const meal = { ...day, recipeId: recipe.id, title: recipe.title };
+  if (servings === undefined) delete meal.servings;
+  else meal.servings = servings;
+  return meal;
+}
+
 const withSource = (recipe, kind, url) => ({ ...recipe, ...(url ? { sourceUrl: url } : {}), source: { kind, ...(url ? { url } : {}), importedAt: nowIso() } });
 
 export const KITCHEN_TOOLS = [
@@ -210,16 +220,30 @@ export const KITCHEN_TOOLS = [
         if (!plan) fail('No hay un menú guardado para esta semana. Usa plan_week primero.');
         const recipe = recipes.find((item) => item.id === recipe_id) || fail('Receta no encontrada.');
         if (!plan.days[day - 1]) fail('Ese día no existe en el menú guardado.');
-        if (servings !== undefined && !(Number.isFinite(recipe.servings) && recipe.servings > 0)) {
-          fail('La receta no tiene raciones base conocidas. Añade sus raciones con update_recipe antes de escalar.');
-        }
-        plan.days[day - 1] = { ...plan.days[day - 1], recipeId: recipe.id, title: recipe.title };
-        delete plan.days[day - 1].servings;
-        if (servings !== undefined) plan.days[day - 1].servings = servings;
+        plan.days[day - 1] = menuDayWithServings(plan.days[day - 1], recipe, servings);
         saveMenuWeek(current, date, week, plan);
         return current;
       });
       if (created) emit('cookhoard.menu.planned', { week });
+      return { week, menu: freshWeek(state, week) };
+    } }),
+
+  tool({ name: 'set_menu_day_servings', idempotent: true,
+    schema: z.object({ day: z.number().int().min(1).max(7), week: menuWeekArg, servings: z.number().int().positive() }),
+    description: 'Change the servings for the meal already on a menu day. Cambiar solo las raciones del menú.\nKeeps the selected recipe and pin. Shopping quantities and menu costs use the new servings.\nSinónimos: ajustar raciones sin cambiar plato, cambiar comensales, modificar cantidad del menú',
+    run: ({ day, week: selection, servings }) => {
+      const date = now();
+      const week = menuWeek(date, selection);
+      const state = updateKitchen((current) => {
+        const plan = freshWeek(current, week);
+        const meal = plan?.days[day - 1];
+        if (!meal) fail('No se encuentra el día en el menú.');
+        if (meal.servings === servings) return null;
+        const recipe = recipesOf(current).find(({ id }) => id === meal.recipeId) || fail('Receta no encontrada.');
+        plan.days[day - 1] = menuDayWithServings(meal, recipe, servings);
+        saveMenuWeek(current, date, week, plan);
+        return current;
+      });
       return { week, menu: freshWeek(state, week) };
     } }),
 

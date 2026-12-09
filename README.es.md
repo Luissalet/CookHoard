@@ -25,6 +25,7 @@ CookHoard es una aplicación web local (Express y React, en `http://127.0.0.1:52
 - Filtra los artículos por nevera, despensa o congelador. Edita cantidades, marca un artículo como abierto o consumido y fija, estima o borra su caducidad. La despensa trata como exactas las fechas que introduces. Señala las fechas estimadas con `≈` y muestra cómo se han estimado. Las raciones que sobran al registrar un cocinado se guardan en la nevera con una caducidad estimada.
 - Desde **Hoy** puedes apuntar que has comido una ración de sobras o que has terminado el plato. Las raciones restantes conservan su caducidad. `pantry_consume_leftovers` ofrece la misma operación por MCP.
 - Desde **Hoy** puedes empezar a cocinar el plato previsto con las raciones del menú, o abrir su día en **Menú** para cambiarlo.
+- Pulsa el número de raciones de un día para cambiarlo sin volver a elegir la receta. El coste y la compra del menú se recalculan con las nuevas cantidades.
 - En **Menú**, marca **Fijar plato** en un día para conservar su receta y raciones al volver a planificar. Puedes editar ese día directamente.
 - **Archivar menú** guarda los platos y las raciones con enlaces a cada día y receta. El menú conserva el enlace al documento. Para semanas pasadas, el enlace al día abre la última copia guardada de esa semana.
 - En **Menú**, activa **Mostrar las dos semanas en la agenda familiar** para mostrar los próximos platos como entradas de día completo mientras CookHoard esté en marcha. Cada entrada abre el día previsto aunque la próxima semana ya haya pasado a ser la actual.

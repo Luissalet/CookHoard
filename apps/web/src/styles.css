@@ -184,6 +184,7 @@ details > summary { cursor: pointer; color: var(--hoard-text-muted); margin-bott
 
 /* menu */
 .week { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-bottom: 14px; } .day { margin: 0; display: flex; flex-direction: column; gap: 6px; } .day h3 { margin: 0; color: var(--hoard-accent-strong); }
+.day .meta .link { display: inline-flex; align-items: center; gap: 4px; }
 .day-title { font-weight: 600; font-size: 15px; color: var(--hoard-text); text-decoration: none; }
 .pick { list-style: none; max-height: 300px; overflow: auto; } .pick button { display: flex; flex-direction: column; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-bottom: 1px solid var(--hoard-border); background: transparent; cursor: pointer; } .pick button:hover { background: var(--hoard-elevated); }
 
