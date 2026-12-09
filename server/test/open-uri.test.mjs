@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { parseRoute } from '../../apps/web/src/family.js';
 import { recipeUri, recipeIdOf } from '../related.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -14,9 +15,12 @@ const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'faustus-plugin.json
 
 // [uri, path expected under the app's address]
 const CASES = [
-  ['hoard://cookhoard/recipe/r_1a2b', '/#/recipes/r_1a2b'],
-  ['hoard://cookhoard/recipe/seed-tortilla', '/#/recipes/seed-tortilla'],
-  ['hoard://cookhoard/recipe/a%20b', '/#/recipes/a%20b'],
+  ['hoard://cookhoard/recipe/r_1a2b', '/?family=1#/recipes/r_1a2b'],
+  ['hoard://cookhoard/recipe/seed-tortilla', '/?family=1#/recipes/seed-tortilla'],
+  ['hoard://cookhoard/recipe/a%20b', '/?family=1#/recipes/a%20b'],
+  ['hoard://cookhoard/recipe-draft/sample', '/?family=1#/import/drafts/sample'],
+  ['hoard://cookhoard/pantry-item/sample', '/?family=1#/pantry/sample'],
+  ['hoard://cookhoard/price-history/sample', '/?family=1#/prices/sample'],
 ];
 
 const RESOLVER = `
@@ -46,15 +50,15 @@ function hubResolve(t, cases) {
   return JSON.parse(out.stdout);
 }
 
-test('the declared pattern is valid for the Hub', (t) => {
-  assert.deepEqual(manifest['x-family'].open, [{ uri: 'hoard://cookhoard/recipe/{id}', path: '/#/recipes/{id}' }]);
+test('the declared patterns are valid for the Hub', (t) => {
+  assert.equal(manifest['x-family'].open.length, 4);
   const answer = hubResolve(t, []);
   if (!answer) return;
   assert.deepEqual(answer.errors, []);
-  assert.equal(answer.patterns, 1);
+  assert.equal(answer.patterns, 4);
 });
 
-test('a recipe URI opens the recipe page; other URIs open the home page', (t) => {
+test('known family item addresses open the detail page and unlisted types open the home page', (t) => {
   const answer = hubResolve(t, [...CASES.map(([uri]) => [uri, null]), ['hoard://cookhoard/menu/2026-W37', null]]);
   if (!answer) return;
   CASES.forEach(([uri, expected], i) => {
@@ -64,12 +68,10 @@ test('a recipe URI opens the recipe page; other URIs open the home page', (t) =>
   assert.equal(answer.results[CASES.length].exact, false);
 });
 
-test('the interface has the route the pattern uses', () => {
-  const app = fs.readFileSync(path.join(ROOT, 'apps', 'web', 'src', 'App.jsx'), 'utf8');
-  assert.ok(app.includes("location.hash.replace(/^#\\/?/, '').split('/').filter(Boolean).map(decodeURIComponent)"));
-  const recipes = fs.readFileSync(path.join(ROOT, 'apps', 'web', 'src', 'screens', 'Recipes.jsx'), 'utf8');
-  assert.ok(recipes.includes('const [id, mode] = route.params;'));
-  assert.ok(recipes.includes('if (id) return <RecipeDetail id={id} />;'));
+test('the interface parses family arrivals and can recover from invalid encoding', () => {
+  const part = parseRoute({ search: '?family=1', hash: '#/import/drafts/a%20b' }, ['import']);
+  assert.deepEqual(part, { screen: 'import', params: ['drafts', 'a b'], fromFamily: true });
+  assert.equal(parseRoute({ search: '', hash: '#/import/drafts/%ZZ' }, ['import']).invalid, true);
 });
 
 test('the URI of a recipe round-trips through its id', () => {

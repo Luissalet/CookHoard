@@ -36,7 +36,7 @@ CookHoard es una aplicación web local (Express y React, en `http://127.0.0.1:52
 - Qué cocinar ordena las ideas para cenar según lo que tienes, lo que está a punto de caducar, la temporada y cuándo cocinaste cada plato por última vez. Las sobras aparecen como opción. Con un objetivo de `servings`, `what_to_cook` comprueba cantidades y déficits. En Hoy puedes filtrar las ideas para cenar por tiempo, raciones y existencias. También muestra próximas caducidades, el menú del día, el gasto semanal y lo que queda pendiente.
 - La rutina diaria se ejecuta a partir de las 09:00, hora local, y se recupera al arrancar si aún no se ha ejecutado ese día. Emite `cookhoard.pantry.expiring` en el bus de la familia cuando hay artículos caducados o que caducan en los próximos dos días.
 
-**Interfaz.** Castellano y tema oscuro por defecto, con opción de inglés y tema claro en Ajustes. La aplicación web se puede instalar y tiene un diseño adaptado al móvil. Las pantallas incluyen Hoy, Recetas, Importar, Despensa, Menú, Compra, Precios y Ajustes.
+**Interfaz.** Las direcciones de familia llevan directamente a la receta, al borrador, al artículo de la despensa o al historial de precios. Castellano y tema oscuro por defecto, con opción de inglés y tema claro en Ajustes. La aplicación web se puede instalar y tiene un diseño adaptado al móvil. Las pantallas incluyen Hoy, Recetas, Importar, Despensa, Menú, Compra, Precios y Ajustes.
 
 ## Cómo arrancarlo
 

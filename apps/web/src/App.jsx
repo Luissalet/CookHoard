@@ -10,6 +10,7 @@ import Menu from './screens/Menu.jsx';
 import Shopping from './screens/Shopping.jsx';
 import Prices from './screens/Prices.jsx';
 import Settings from './screens/Settings.jsx';
+import { parseRoute } from './family.js';
 import { useCopilotRefresh } from './copilot-hooks.js';
 
 const Ctx = createContext(null);
@@ -21,11 +22,7 @@ export const NAV = [
 ];
 const MOBILE_MAIN = ['today', 'recipes', 'import', 'pantry', 'shopping'];
 
-function parseHash() {
-  const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
-  const screen = NAV.some((n) => n.id === parts[0]) ? parts[0] : 'today';
-  return { screen, params: parts.slice(1) };
-}
+const parseHash = () => parseRoute(location, NAV.map(({ id }) => id));
 
 export default function App() {
   const [route, setRoute] = useState(parseHash);
@@ -37,6 +34,12 @@ export default function App() {
 
   useEffect(() => { const onHash = () => { setRoute(parseHash()); setMoreOpen(false); window.scrollTo(0, 0); }; window.addEventListener('hashchange', onHash); return () => window.removeEventListener('hashchange', onHash); }, []);
   useEffect(() => { document.documentElement.lang = lang; }, [lang]);
+  useEffect(() => {
+    if (!route.fromFamily) return;
+    const url = new URL(location.href);
+    url.searchParams.delete('family');
+    history.replaceState(history.state, '', url);
+  }, [route]);
   useEffect(() => { call('settings_get').then((s) => { if (s.lang && s.lang !== lang) { setLangState(s.lang); try { localStorage.setItem('cookhoard.lang', s.lang); } catch { /* ignore */ } } }).catch(() => {}); /* eslint-disable-next-line */ }, []);
 
   const go = useCallback((screen, ...params) => { location.hash = `#/${[screen, ...params].map(encodeURIComponent).join('/')}`; }, []);
@@ -69,7 +72,9 @@ export default function App() {
             ))}
           </nav>
         </aside>
-        <main id="main"><Screen key={route.screen} /></main>
+        <main id="main">{route.invalid ? (
+          <div className="empty" role="status">{t('family.missing')} <button className="link" onClick={() => go(route.screen)}>{t('family.back')}</button></div>
+        ) : <Screen key={route.screen} />}</main>
         <nav className="tabbar" aria-label="CookHoard">
           {MOBILE_MAIN.map((id) => (
             <a key={id} href={`#/${id}`} className={route.screen === id ? 'on' : ''}><Icon name={NAV.find((n) => n.id === id).icon} /><span>{t(`nav.${id}`)}</span>{counts[id] ? <i className="dot" /> : null}</a>

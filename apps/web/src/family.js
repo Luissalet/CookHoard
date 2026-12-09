@@ -44,8 +44,39 @@ export function FamilyLinks({ as = 'div', children, ...rest }) {
   const ref = useRef(null);
   useEffect(() => {
     let alive = true;
-    loadFamilyLinks().then((module) => { if (alive && module?.enhance && ref.current) module.enhance(ref.current); });
-    return () => { alive = false; };
+    let handle;
+    loadFamilyLinks().then((module) => { if (alive && module?.enhance && ref.current) handle = module.enhance(ref.current); });
+    return () => { alive = false; handle?.disconnect(); };
   }, []);
   return createElement(as, { ...rest, ref, 'data-family-links': '' }, children);
+}
+
+export function parseRoute({ hash, search }, screens) {
+  const [name, ...raw] = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+  const screen = screens.includes(name) ? name : 'today';
+  const fromFamily = new URLSearchParams(search).get('family') === '1';
+  try {
+    return { screen, params: raw.map(decodeURIComponent), fromFamily };
+  } catch {
+    return { screen, params: [], fromFamily, invalid: true };
+  }
+}
+
+/** Focus and announce the exact element once it has loaded. */
+export function useFamilyArrival(enabled, title, announce) {
+  const ref = useRef(null);
+  const latest = useRef(announce);
+  latest.current = announce;
+  useEffect(() => {
+    const node = ref.current;
+    if (!enabled || !title || !node) return;
+    node.dataset.hoardArrived = '';
+    node.focus({ preventScroll: true });
+    node.scrollIntoView({ block: 'center', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    latest.current(title);
+    const clear = () => { delete node.dataset.hoardArrived; };
+    const timer = setTimeout(clear, 4000);
+    return () => { clearTimeout(timer); clear(); };
+  }, [enabled, title]);
+  return ref;
 }

@@ -96,7 +96,7 @@ export const KITCHEN_TOOLS = [
     description: 'Read a recipe with ingredients, steps, source, history and cost per serving. Receta completa.\nIncludes nutrition per serving (approximate), the cooking history of this recipe and a cost estimate from the learned price book (says which prices are missing).\nSinónimos: receta completa, pasos, cómo cocinar, cuánto cuesta',
     run: ({ recipe_id }) => {
       const state = readKitchen();
-      const recipe = recipesOf(state).find((r) => r.id === recipe_id) || fail('Receta no encontrada.');
+      const recipe = recipesOf(state).find((r) => r.id === recipe_id) || fail('Receta no encontrada.', { status: 404 });
       return { ...recipeSummary(recipe, state), steps: recipe.steps, saved: state.savedIds.includes(recipe.id),
         nutrition_per_serving: estimateRecipeNutrition(recipe),
         cooking_history: state.makes.filter((make) => make.recipeId === recipe.id), cost: costSummary(state, recipe) };

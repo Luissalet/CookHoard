@@ -106,7 +106,7 @@ export const IMPORT_TOOLS = [
 
   tool({ name: 'recipe_draft_get', readOnly: true, schema: z.object({ draft_id: z.string().min(1) }),
     description: 'One recipe draft with the evidence of every line and what is missing. Revisar un borrador.\nSpeech (subtitles, transcript) is read as prose and never as a list; drafts built from it carry a note to check quantities and a lower confidence. Description text only gives steps or ingredients when it has list form; otherwise what was said wins.\nEach ingredient and step says which text it was read from (caption, subtitles, transcript, screen, text) and whether the evidence was verified.\nSinónimos: ver borrador, evidencia, de dónde sale, revisar importación',
-    run: ({ draft_id }) => ({ draft: findDraft(readKitchen(), draft_id) || fail('Borrador no encontrado.') }) }),
+    run: ({ draft_id }) => ({ draft: findDraft(readKitchen(), draft_id) || fail('Borrador no encontrado.', { status: 404 }) }) }),
 
   tool({ name: 'recipe_draft_accept', schema: z.object({ draft_id: z.string().min(1), edits: editsSchema.optional() }),
     description: 'Save a reviewed recipe draft as a recipe, with optional corrections. Guardar el borrador como receta.\nNew ingredient names join your dictionary. Returns the saved recipe; the draft is removed.\nSinónimos: guardar receta importada, aceptar borrador, confirmar receta, está bien así',

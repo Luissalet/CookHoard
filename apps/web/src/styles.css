@@ -255,3 +255,9 @@ details > summary { cursor: pointer; color: var(--hoard-text-muted); margin-bott
 .recipe-stock dt { font-size: 12px; color: var(--hoard-text-muted); }
 .recipe-stock dd { margin: 3px 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .recipe-stock summary { cursor: pointer; margin: 14px 0; color: var(--hoard-text-muted); }
+
+/* Leave room for the family launcher and keep long imported text within its column. */
+.family-related { margin-block: 0 72px; min-inline-size: 0; }
+.recipe-head > div { min-inline-size: 0; }
+[data-family-links], .recipe-head h1 { overflow-wrap: anywhere; }
+[data-hoard-arrived] { outline: 2px solid var(--hoard-accent); outline-offset: 3px; }

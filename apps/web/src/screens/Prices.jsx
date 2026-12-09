@@ -4,27 +4,29 @@ import { useApp } from '../App.jsx';
 import { useAsync } from '../hooks.js';
 import { Badge, Empty, ErrorNote, Field, Icon, Modal, Note, PageHeader, Spinner } from '../components/ui.jsx';
 import { fmtDate, fmtMoney, fmtPrice } from '../format.js';
+import { useFamilyArrival } from '../family.js';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 
-function Spark({ history }) {
+function Spark({ history, label }) {
   const points = history.slice().reverse();
   if (points.length < 2) return null;
   const values = points.map((p) => p.unit_price);
   const lo = Math.min(...values); const hi = Math.max(...values);
   const w = 220; const h = 48;
   const path = points.map((p, i) => `${i ? 'L' : 'M'}${(i / (points.length - 1)) * w},${h - 4 - ((p.unit_price - lo) / (hi - lo || 1)) * (h - 8)}`).join(' ');
-  return <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} className="spark" role="img" aria-label="price history"><path d={path} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>;
+  return <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} className="spark" role="img" aria-label={label}><path d={path} fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" /></svg>;
 }
 
 export default function Prices() {
-  const { t, lang, toast } = useApp();
+  const { t, lang, toast, route, go } = useApp();
+  const [priceId] = route.params;
   const [query, setQuery] = useState('');
-  const [open, setOpen] = useState(null);
   const [adding, setAdding] = useState(false);
-  const book = useAsync(() => call('price_book', { query }), [query]);
+  const book = useAsync(() => call('price_book', { query: priceId ? '' : query }), [query, priceId]);
   const spending = useAsync(() => call('food_spending', {}), []);
   const tickets = useAsync(() => call('tickets_list', { limit: 20 }), []);
   const rows = book.data?.items ?? [];
+  const open = rows.find((row) => row.ingredientId === priceId);
   const s = spending.data;
   useCopilotRefresh(() => { book.reload(); spending.reload(); tickets.reload(); });
   useCopilotContext(() => ({ view: { ...(query ? { query } : {}), ...(open ? { price_open: open.ingredientId } : {}) } }));
@@ -61,7 +63,7 @@ export default function Prices() {
               <thead><tr><th>{t('recipe.ingredients')}</th><th>{t('prices.last')}</th><th>{t('prices.median')}</th><th>{t('prices.cheapest')}</th><th>{t('prices.count')}</th></tr></thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.ingredientId} onClick={() => setOpen(r)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setOpen(r); }}>
+                  <tr key={r.ingredientId} onClick={() => go('prices', r.ingredientId)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') go('prices', r.ingredientId); }}>
                     <td><b>{r.name}</b></td>
                     <td>{fmtPrice(r.last.unit_price, r.price_unit, lang)}<small className="muted"> {r.last.store} · {fmtDate(r.last.date, lang)}</small></td>
                     <td>{r.median90 !== null ? fmtPrice(r.median90, r.price_unit, lang) : '—'}</td>
@@ -84,17 +86,24 @@ export default function Prices() {
       </section>
 
       <WatchCard />
-      {open ? (
-        <Modal title={open.name} onClose={() => setOpen(null)}>
-          <Spark history={open.history} />
+      {priceId && book.data && !book.loading && !open && !book.error ? <Empty>{t('family.missing')} <button className="link" onClick={() => go('prices')}>{t('family.back')}</button></Empty> : null}
+      {open ? <PriceHistory key={priceId} entry={open} onClose={() => go('prices')} /> : null}
+      {adding ? <AddPrice onClose={() => setAdding(false)} onSaved={() => { setAdding(false); book.reload(); toast(t('settings.saved')); }} /> : null}
+    </>
+  );
+}
+
+function PriceHistory({ entry: open, onClose }) {
+  const { t, lang, route, toast } = useApp();
+  const arrival = useFamilyArrival(route.fromFamily, open.name, (title) => toast(t('family.arrived', { title })));
+  return (
+        <Modal title={open.name} onClose={onClose} closeLabel={t('close')} arrivalRef={route.fromFamily ? arrival : undefined}>
+          <Spark history={open.history} label={t('prices.history')} />
           <h3>{t('prices.history')}</h3>
           <ul className="rows">{open.history.slice(0, 12).map((h, i) => <li key={i}><span>{fmtDate(h.date, lang)} · {h.store}</span><b>{fmtPrice(h.unit_price, open.price_unit, lang)}</b></li>)}</ul>
           <h3>{t('prices.store')}</h3>
           <ul className="rows">{open.stores.map((st) => <li key={st.store}><span>{st.store}</span><b>{fmtPrice(st.unit_price, open.price_unit, lang)}</b></li>)}</ul>
         </Modal>
-      ) : null}
-      {adding ? <AddPrice onClose={() => setAdding(false)} onSaved={() => { setAdding(false); book.reload(); toast(t('settings.saved')); }} /> : null}
-    </>
   );
 }
 

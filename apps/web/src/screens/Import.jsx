@@ -5,6 +5,7 @@ import { useAsync } from '../hooks.js';
 import { Badge, Empty, ErrorNote, Field, Icon, Note, PageHeader, Segmented, Spinner } from '../components/ui.jsx';
 import { ExpiryBadge, RecipeThumb } from '../components/shared.jsx';
 import { daysUntil, fmtDate, fmtMoney, fmtQty } from '../format.js';
+import { useFamilyArrival } from '../family.js';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 import { changedFields, clip, clipFields, rebaseForm } from '../copilot-context.js';
 
@@ -132,20 +133,21 @@ function TextImport() {
 // ───────────────────────────── drafts ─────────────────────────────
 
 function DraftsTab({ drafts }) {
-  const { t } = useApp();
-  const { go } = useApp();
-  const [openId, setOpenId] = useState(null);
+  const { t, go, route } = useApp();
+  const openId = route.params[1];
   const one = useAsync(() => (openId ? call('recipe_draft_get', { draft_id: openId }) : Promise.resolve(null)), [openId]);
   useCopilotContext(() => ({ view: { draft_id: openId } }));
   useCopilotRefresh(() => { if (openId) one.reload(); });
-  if (openId && one.data) return <><button className="link back" onClick={() => { setOpenId(null); drafts.reload(); }}><Icon name="left" size={16} />{t('import.drafts')}</button><DraftReview draft={one.data.draft} onDone={(id) => go('recipes', id)} onDiscard={() => { setOpenId(null); drafts.reload(); }} /></>;
+  const draft = one.data?.draft?.id === openId ? one.data.draft : null;
+  const back = () => { drafts.reload(); go('import', 'drafts'); };
+  if (openId) return <OpenDraft key={openId} draft={draft} error={one.error} reload={one.reload} onBack={back} />;
   const rows = drafts.data?.drafts ?? [];
   return (
     <div className="stack">
       <ErrorNote error={drafts.error} onRetry={drafts.reload} t={t} />
       {drafts.data && rows.length === 0 ? <Empty icon="check">{t('draft.none')}</Empty> : null}
       {rows.map((d) => (
-        <article key={d.id} className="card draft-row" onClick={() => setOpenId(d.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') setOpenId(d.id); }}>
+        <article key={d.id} className="card draft-row" onClick={() => go('import', 'drafts', d.id)} tabIndex={0} role="link" onKeyDown={(e) => { if (e.key === 'Enter') go('import', 'drafts', d.id); }}>
           <RecipeThumb recipe={{ source: { thumbnail: d.thumbnail } }} />
           <div>
             <h3>{d.title}</h3>
@@ -156,6 +158,20 @@ function DraftsTab({ drafts }) {
       ))}
     </div>
   );
+}
+
+function OpenDraft({ draft, error, reload, onBack }) {
+  const { t, route, toast, go } = useApp();
+  const arrival = useFamilyArrival(route.fromFamily, draft?.title, (title) => toast(t('family.arrived', { title })));
+  if (error?.status === 404) return <Empty>{t('family.missing')} <button className="link" onClick={onBack}>{t('family.back')}</button></Empty>;
+  if (error) return <ErrorNote error={error} onRetry={reload} t={t} />;
+  if (!draft) return <Spinner label={t('loading')} />;
+  return <>
+    <button className="link back" onClick={onBack}><Icon name="left" size={16} />{t('import.drafts')}</button>
+    <div ref={arrival} tabIndex={-1} data-private="">
+      <DraftReview draft={draft} onDone={(id) => go('recipes', id)} onDiscard={onBack} />
+    </div>
+  </>;
 }
 
 /** status_notes values that are codes get a sentence; the rest is already text. */

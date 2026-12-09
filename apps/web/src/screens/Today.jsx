@@ -99,7 +99,7 @@ export default function Today() {
             {v.expiring.length === 0 ? <Empty icon="check">{t('today.expiring.empty')}</Empty> : (
               <ul className="rows">
                 {v.expiring.slice(0, 8).map((e) => (
-                  <li key={e.id}><span>{e.name}{e.leftover && !/^Sobras/i.test(e.name) ? <small className="muted"> · {t('pantry.leftover')}</small> : null}</span><ExpiryBadge days={e.days_left} kind={e.expiry_kind} /></li>
+                  <li key={e.id}><span><button className="link" onClick={() => go('pantry', e.id)}>{e.name}</button>{e.leftover && !/^Sobras/i.test(e.name) ? <small className="muted"> · {t('pantry.leftover')}</small> : null}</span><ExpiryBadge days={e.days_left} kind={e.expiry_kind} /></li>
                 ))}
               </ul>
             )}

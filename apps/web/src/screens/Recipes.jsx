@@ -10,14 +10,14 @@ import RecipeStockCheck from '../components/RecipeStockCheck.jsx';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 import { fmtDate, fmtMinutes, fmtMoney, fmtQty } from '../format.js';
 import { clipFields } from '../copilot-context.js';
-import { FamilyLinks, FamilyRelated } from '../family.js';
+import { FamilyLinks, FamilyRelated, useFamilyArrival } from '../family.js';
 
 export default function Recipes() {
   const { route } = useApp();
   const [id, mode] = route.params;
   if (id === 'history' && !mode) return <CookingHistory />;
   if (id && mode === 'cook') return <CookingScreen id={id} />;
-  if (id) return <RecipeDetail id={id} />;
+  if (id) return <RecipeDetail key={id} id={id} />;
   return <RecipeList />;
 }
 
@@ -147,10 +147,11 @@ function CookingHistory() {
 // ───────────────────────────── detail ─────────────────────────────
 
 function RecipeDetail({ id }) {
-  const { t, lang, go, toast } = useApp();
+  const { t, lang, go, toast, route } = useApp();
   const recipe = useAsync(() => call('get_recipe', { recipe_id: id }), [id]);
   const pantry = useAsync(() => call('pantry_list', {}), []);
   const r = recipe.data;
+  const arrival = useFamilyArrival(route.fromFamily, r?.title, (title) => toast(t('family.arrived', { title })));
   const base = r?.servings ?? null;
   const [servings, setServings] = useState(null);
   const [cooked, setCooked] = useState(false);
@@ -162,6 +163,7 @@ function RecipeDetail({ id }) {
   useCopilotRefresh(() => { recipe.reload(); pantry.reload(); });
   useCopilotContext(() => ({ view: { ...(base && servings && servings !== base ? { servings: { shown: servings, base } } : {}) } }));
 
+  if (recipe.error?.status === 404) return <Empty>{t('family.missing')} <button className="link" onClick={() => go('recipes')}>{t('family.back')}</button></Empty>;
   if (recipe.error) return <ErrorNote error={recipe.error} onRetry={recipe.reload} t={t} />;
   if (!r) return <Spinner label={t('loading')} />;
   const shownCost = cost.data ?? r.cost;
@@ -179,7 +181,7 @@ function RecipeDetail({ id }) {
   return (
     <article className="recipe-detail">
       <button className="link back" onClick={() => go('recipes')}><Icon name="left" size={16} />{t('recipes')}</button>
-      <header className="recipe-head">
+      <header className="recipe-head" ref={arrival} tabIndex={-1}>
         <RecipeThumb recipe={r} className="thumb-large" />
         <div>
           <h1>{r.title}</h1>
@@ -256,7 +258,7 @@ function RecipeDetail({ id }) {
           <ol className="steps">
             {r.steps.map((s, index) => (
               <li key={index}>
-                <p>{s.text}</p>
+                <FamilyLinks as="p" key={s.text}>{s.text}</FamilyLinks>
                 <div className="chips">
                   {s.timerSec ? <Badge tone="info"><Icon name="timer" size={12} /> {fmtMinutes(Math.round(s.timerSec / 60)) || `${s.timerSec} s`}</Badge> : null}
                   {s.temperatureC ? <Badge tone="warn">{t('recipe.temp', { n: s.temperatureC })}</Badge> : null}

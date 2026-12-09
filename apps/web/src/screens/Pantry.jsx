@@ -6,18 +6,22 @@ import { Badge, Empty, ErrorNote, Field, Icon, Modal, Note, PageHeader, Segmente
 import { ExpiryBadge } from '../components/shared.jsx';
 import { fmtDate, fmtQty } from '../format.js';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
+import { useFamilyArrival } from '../family.js';
 import { changedFields, rebaseForm, clipFields } from '../copilot-context.js';
 
 const PLACES = ['nevera', 'despensa', 'congelador'];
 const UNITS = ['', 'ud', 'kg', 'g', 'L', 'ml', 'ración'];
 
 export default function Pantry() {
-  const { t, lang, toast, refreshCounts } = useApp();
+  const { t, lang, toast, refreshCounts, route, go } = useApp();
+  const [itemId] = route.params;
   const [place, setPlace] = useState('all');
   const [editing, setEditing] = useState(null);
   const [adding, setAdding] = useState(false);
   const list = useAsync(() => call('pantry_list', {}), []);
-  const items = (list.data?.items ?? []).filter((i) => place === 'all' || i.location === place);
+  const items = (list.data?.items ?? []).filter((i) => itemId || place === 'all' || i.location === place);
+  const target = list.data?.items.find((item) => item.id === itemId);
+  const arrival = useFamilyArrival(Boolean(itemId), target?.name, (title) => { if (route.fromFamily) toast(t('family.arrived', { title })); });
   const counts = list.data?.counts ?? {};
   useCopilotRefresh(() => { list.reload(); });
   useCopilotContext(() => ({ view: { place } }));
@@ -32,16 +36,17 @@ export default function Pantry() {
       <PageHeader title={t('pantry')} sub={list.data ? t('pantry.items', { n: list.data.total }) : ''}>
         <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" size={16} />{t('pantry.add')}</button>
       </PageHeader>
-      <Segmented value={place} onChange={setPlace} label={t('pantry')} options={[{ value: 'all', label: t('pantry.all'), count: list.data?.total }, ...PLACES.map((p) => ({ value: p, label: t(`pantry.${p}`), count: counts[p] }))]} />
+      <Segmented value={place} onChange={(next) => { if (itemId) go('pantry'); setPlace(next); }} label={t('pantry')} options={[{ value: 'all', label: t('pantry.all'), count: list.data?.total }, ...PLACES.map((p) => ({ value: p, label: t(`pantry.${p}`), count: counts[p] }))]} />
       <ErrorNote error={list.error} onRetry={list.reload} t={t} />
       {!list.data && list.loading ? <Spinner label={t('loading')} /> : null}
-      {list.data && items.length === 0 ? <Empty>{t('pantry.empty')}</Empty> : null}
+      {itemId && list.data && !target && !list.error ? <Empty>{t('family.missing')} <button className="link" onClick={() => go('pantry')}>{t('family.back')}</button></Empty> : null}
+      {list.data && !itemId && items.length === 0 ? <Empty>{t('pantry.empty')}</Empty> : null}
       {grouped.map((g) => (
         <section key={g.place} className="card pantry-group">
           {place === 'all' ? <h2>{t(`pantry.${g.place}`)} <small className="muted">{g.items.length}</small></h2> : null}
           <ul className="pantry-list">
             {g.items.map((item) => (
-              <li key={item.id}>
+              <li key={item.id} ref={item.id === itemId ? arrival : null} tabIndex={item.id === itemId ? -1 : undefined}>
                 <div className="pantry-main">
                   <b>{item.name}</b>
                   <span className="muted small">{item.qty ? `${fmtQty(item.qty, lang)} ${item.unit ?? ''}` : ''}{item.leftover ? ` · ${t('pantry.leftover')}` : ''}{item.opened_at ? ` · ${t('pantry.opened')} ${fmtDate(item.opened_at, lang)}` : ''}</span>

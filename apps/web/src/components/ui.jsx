@@ -63,18 +63,41 @@ export function Segmented({ value, onChange, options, label }) {
   );
 }
 
-export function Modal({ title, onClose, children, wide }) {
-  const ref = useRef(null);
+export function Modal({ title, onClose, children, wide, arrivalRef, closeLabel = '×' }) {
+  const ownRef = useRef(null);
+  const ref = arrivalRef ?? ownRef;
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
-    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
-    window.addEventListener('keydown', onKey);
-    ref.current?.querySelector('input,select,textarea,button')?.focus();
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    const node = ref.current;
+    const previous = document.activeElement;
+    const controls = () => [...node.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')]
+      .filter((element) => element.tabIndex >= 0 && !element.matches(':disabled') && element.getClientRects().length);
+    if (!arrivalRef) controls()[0]?.focus();
+    function onKey(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        close.current();
+      } else if (event.key === 'Tab') {
+        const items = controls();
+        const first = items[0], last = items.at(-1);
+        const current = document.activeElement;
+        if (!items.includes(current) || (event.shiftKey ? current === first : current === last)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first)?.focus();
+        }
+      }
+    }
+    node.addEventListener('keydown', onKey);
+    return () => {
+      node.removeEventListener('keydown', onKey);
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
+    };
+  }, [ref, arrivalRef]);
   return (
     <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className={`modal ${wide ? 'modal-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
-        <header><h2>{title}</h2><button className="icon-btn" onClick={onClose} aria-label="×"><Icon name="x" /></button></header>
+      <div className={wide ? 'modal modal-wide' : 'modal'} role="dialog" aria-modal="true" aria-label={title} ref={ref} tabIndex={-1}>
+        <header><h2>{title}</h2><button className="icon-btn" onClick={onClose} aria-label={closeLabel}><Icon name="x" /></button></header>
         <div className="modal-body">{children}</div>
       </div>
     </div>

@@ -110,7 +110,19 @@
     "open": [
       {
         "uri": "hoard://cookhoard/recipe/{id}",
-        "path": "/#/recipes/{id}"
+        "path": "/?family=1#/recipes/{id}"
+      },
+      {
+        "uri": "hoard://cookhoard/recipe-draft/{id}",
+        "path": "/?family=1#/import/drafts/{id}"
+      },
+      {
+        "uri": "hoard://cookhoard/pantry-item/{id}",
+        "path": "/?family=1#/pantry/{id}"
+      },
+      {
+        "uri": "hoard://cookhoard/price-history/{id}",
+        "path": "/?family=1#/prices/{id}"
       }
     ],
     "isolated_instance": {
@@ -144,7 +156,8 @@
   ],
   "x-links": {
     "funes": "audio transcription for video recipes (scribe_import_file)",
-    "kafka": "ticket OCR (doc_add_file) and mail receipts (docs_list)",
+    "links": "extract from saved links (read_link)",
+    "kafka": "ticket OCR (doc_add_file), mail receipts (docs_list) and recipe documents (doc_add_text)",
     "tantalus": "price watching (target_add)",
     "ledger": "food spending (silent when absent)",
     "hub": "local chat and vision models through Hoard Link chat()"
