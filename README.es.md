@@ -28,6 +28,7 @@ CookHoard es una aplicación web local (Express y React, en `http://127.0.0.1:52
 - Pulsa el número de raciones de un día para cambiarlo sin volver a elegir la receta. El coste y la compra del menú se recalculan con las nuevas cantidades.
 - En **Menú**, marca **Fijar plato** en un día para conservar su receta y raciones al volver a planificar. Puedes editar ese día directamente.
 - **Copiar a la próxima semana** reutiliza los platos y las raciones del menú abierto, incluida una copia de una semana pasada. Conserva los platos ya fijados en la próxima semana y enlaza a la de origen.
+- **Traer menú del archivo** busca en el archivo de la familia y recupera los platos y las raciones para la semana seleccionada. Conserva los días fijados y enlaza al documento de origen.
 - **Archivar menú** guarda los platos y las raciones con enlaces a cada día y receta. El menú conserva el enlace al documento. Para semanas pasadas, el enlace al día abre la última copia guardada de esa semana.
 - En **Menú**, activa **Mostrar las dos semanas en la agenda familiar** para mostrar los próximos platos como entradas de día completo mientras CookHoard esté en marcha. Cada entrada abre el día previsto aunque la próxima semana ya haya pasado a ser la actual.
 - En **Compra**, pulsa la etiqueta de precio de un artículo para vigilarlo. El formulario incluye el nombre del artículo. Añade la página del producto y usa el enlace para abrir la ficha del producto vigilado.

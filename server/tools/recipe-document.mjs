@@ -1,10 +1,10 @@
 import { addDays, getSettings } from '@cookhoard/core';
 import { now, today } from '../clock.mjs';
-import { callApp } from '../hub.mjs';
+import { callApp, emit } from '../hub.mjs';
 import { parse as parseFamilyUri } from '../hoard-commons/fam-open.js';
 import { recipeUri } from '../related.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
-import { amountLeft, archiveMenuRevision, archiveMenuSnapshot, fail, freshWeek, menuWeek, menuWeekArg, nameOf, recipesOf, tool, z } from './common.mjs';
+import { amountLeft, archiveMenuRevision, archiveMenuSnapshot, copyMenuDays, fail, freshWeek, menuWeek, menuWeekArg, nameOf, recipesOf, tool, z } from './common.mjs';
 import { importShoppingText, shoppingView } from './pantry.mjs';
 import { findPurchase, purchaseUri } from './purchases.mjs';
 
@@ -16,6 +16,52 @@ async function fileText(title, text) {
   return answer.ok && typeof id === 'string' && id
     ? { status: 'filed', uri: `hoard://kafka/document/${encodeURIComponent(id)}` }
     : { status: 'unavailable' };
+}
+
+async function findArchivedDocuments(terms) {
+  const replies = await Promise.all(terms.map((text) => callApp('kafka', 'docs_list', { text, limit: 20 }, { timeoutMs: 8000 })));
+  const docs = new Map();
+  for (const reply of replies) {
+    if (!reply.ok) continue;
+    for (const doc of reply.result?.documents ?? []) {
+      if (!doc.id) continue;
+      docs.set(doc.id, { uri: `hoard://kafka/document/${encodeURIComponent(doc.id)}`, title: doc.title ?? '',
+        date: doc.issue_date ?? doc.created_at ?? null });
+    }
+  }
+  const documents = [...docs.values()].sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')));
+  return { status: replies.some((reply) => reply.ok) ? 'ok' : 'unavailable', documents };
+}
+
+async function readArchivedDocument(uri) {
+  const target = parseFamilyUri(uri);
+  if (target?.app !== 'kafka' || target.kind !== 'document' || !target.id) {
+    fail('Indica la dirección de un documento de familia.', { code: 'invalid_family_document' });
+  }
+  const page = /^page:(\d+)$/i.exec(target.locator ?? '');
+  const reply = await callApp('kafka', 'doc_get', { doc: target.id, include_text: true,
+    ...(page ? { pages: [Number(page[1])] } : {}) }, { timeoutMs: 12000 });
+  if (!reply.ok) return null;
+  const title = reply.result?.document?.title?.trim();
+  const text = (reply.result?.pages ?? []).flatMap((entry) => (entry.text ?? '').split(/\r?\n/))
+    .filter((line) => !title || line.trim() !== title).join('\n');
+  const source_uri = target.locator ? `${target.uri}#${encodeURIComponent(target.locator)}` : target.uri;
+  return { text, source_uri };
+}
+
+function readArchivedMeals(text) {
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const days = [];
+  for (let index = 0; index + 1 < lines.length; index += 1) {
+    const day = parseFamilyUri(lines[index]);
+    if (day?.app !== 'cookhoard' || day.kind !== 'menu-day' || !z.iso.date().safeParse(day.id).success) continue;
+    const recipe = parseFamilyUri(lines[index + 1]);
+    if (recipe?.app !== 'cookhoard' || recipe.kind !== 'recipe') continue;
+    const weekday = (new Date(`${day.id}T12:00:00`).getDay() + 6) % 7;
+    const portions = /·\s*(\d+)\s+(?:raci[oó]n(?:es)?|servings?)$/i.exec(lines[index - 1] ?? '');
+    days[weekday] ??= { recipeId: recipe.id, servings: portions ? Number(portions[1]) : undefined };
+  }
+  return days;
 }
 
 export const DOCUMENT_TOOLS = [
@@ -93,6 +139,36 @@ export const DOCUMENT_TOOLS = [
     },
   }),
   tool({
+    name: 'menu_archive_search',
+    readOnly: true,
+    openWorld: true,
+    schema: z.object({ query: z.string().trim().default('') }),
+    description: 'Find weekly menus in the family document archive. Buscar menús semanales archivados.\nSearches the menu titles in Spanish and English by default. Returns the original document addresses.\nSinónimos: buscar menú archivado, ver menús guardados, recuperar menú',
+    run: ({ query }) => findArchivedDocuments(query ? [query] : ['Menú semanal', 'Weekly menu']),
+  }),
+  tool({
+    name: 'menu_archive_import_document',
+    idempotent: true,
+    openWorld: true,
+    schema: z.object({ uri: z.string().trim(), week: menuWeekArg }),
+    description: 'Bring the meals of an archived menu into an active week. Traer un menú del archivo.\nUses CookHoard recipe links and servings from the document, preserves pinned meals and keeps the source address.\nSinónimos: importar menú semanal, repetir menú archivado, restaurar platos de un documento',
+    async run({ uri, week: selection }) {
+      const document = await readArchivedDocument(uri);
+      if (!document) return { status: 'unavailable' };
+      const date = now();
+      const week = menuWeek(date, selection);
+      const sourceDays = readArchivedMeals(document.text);
+      let result;
+      const state = updateKitchen((current) => {
+        result = copyMenuDays(current, date, week, sourceDays, document.source_uri);
+        return result.changed ? current : null;
+      });
+      const { changed, ...copy } = result;
+      if (changed) emit('cookhoard.menu.planned', { week });
+      return { ...copy, week, source_uri: document.source_uri, menu: freshWeek(state, week) };
+    },
+  }),
+  tool({
     name: 'menu_purchase_archive_document',
     idempotent: true,
     openWorld: true,
@@ -137,21 +213,7 @@ export const DOCUMENT_TOOLS = [
     openWorld: true,
     schema: z.object({ query: z.string().trim().default('') }),
     description: 'Find archived shopping lists by title or search terms. Buscar listas en el archivo.\nWith no query, searches for shopping list titles in Spanish and English. Returns each original family address.\nSinónimos: buscar lista guardada, traer compra archivada, listas del archivo',
-    async run({ query }) {
-      const terms = query ? [query] : ['Lista de la compra', 'Shopping list'];
-      const replies = await Promise.all(terms.map((text) => callApp('kafka', 'docs_list', { text, limit: 20 }, { timeoutMs: 8000 })));
-      const docs = new Map();
-      for (const reply of replies) {
-        if (!reply.ok) continue;
-        for (const doc of reply.result?.documents ?? []) {
-          if (!doc.id) continue;
-          docs.set(doc.id, { uri: `hoard://kafka/document/${encodeURIComponent(doc.id)}`, title: doc.title ?? '',
-            date: doc.issue_date ?? doc.created_at ?? null });
-        }
-      }
-      const documents = [...docs.values()].sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')));
-      return { status: replies.some((reply) => reply.ok) ? 'ok' : 'unavailable', documents };
-    },
+    run: ({ query }) => findArchivedDocuments(query ? [query] : ['Lista de la compra', 'Shopping list']),
   }),
   tool({
     name: 'shopping_import_document',
@@ -160,20 +222,10 @@ export const DOCUMENT_TOOLS = [
     schema: z.object({ uri: z.string().trim() }),
     description: 'Bring an archived checklist into the shopping list. Traer una lista de la compra del archivo.\nReads a family document or page with extracted text and adds its pending quantities without changing pantry stock.\nSinónimos: importar lista archivada, traer lista al carrito, añadir lista de documento',
     async run({ uri }) {
-      const target = parseFamilyUri(uri);
-      if (target?.app !== 'kafka' || target.kind !== 'document' || !target.id) {
-        fail('Indica la dirección de un documento de familia.', { code: 'invalid_family_document' });
-      }
-      const page = /^page:(\d+)$/i.exec(target.locator ?? '');
-      const reply = await callApp('kafka', 'doc_get', { doc: target.id, include_text: true,
-        ...(page ? { pages: [Number(page[1])] } : {}) }, { timeoutMs: 12000 });
-      if (!reply.ok) return { status: 'unavailable', added: [], skipped: [] };
-      const title = reply.result?.document?.title?.trim();
-      const text = (reply.result?.pages ?? []).flatMap((entry) => (entry.text ?? '').split(/\r?\n/))
-        .filter((line) => !title || line.trim() !== title).join('\n');
-      const imported = importShoppingText(text);
-      const source_uri = target.locator ? `${target.uri}#${encodeURIComponent(target.locator)}` : target.uri;
-      return { status: imported.added.length || imported.skipped.length ? 'imported' : 'empty', source_uri, ...imported };
+      const document = await readArchivedDocument(uri);
+      if (!document) return { status: 'unavailable', added: [], skipped: [] };
+      const imported = importShoppingText(document.text);
+      return { status: imported.added.length || imported.skipped.length ? 'imported' : 'empty', source_uri: document.source_uri, ...imported };
     },
   }),
 ];

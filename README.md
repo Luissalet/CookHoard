@@ -39,6 +39,7 @@ CookHoard is a local web app (Express and React, on `http://127.0.0.1:5210` by d
 - Select the serving count on a menu day to adjust the portions without choosing the recipe again. The cost and shopping preview update with the new quantities.
 - Tick **Pin meal** on a menu day to keep its recipe and servings when planning the week again. You can still edit the day directly.
 - **Copy to next week** reuses the meals and servings from the open menu, including a past copy. It preserves any meals already pinned in next week and keeps a link to the source week.
+- **Bring menu from archive** searches the family archive and reuses the meals and servings of a saved menu in the selected week. Pinned days stay in place and the imported menu links to its source document.
 - **Archive menu** saves the meals and servings with links to each day and recipe. The menu keeps the link to the document. For past weeks, a day link opens the last saved copy of that week.
 - In **Menu**, enable **Show both weeks in the family calendar** to share upcoming meals as all-day entries while CookHoard is running. Each entry opens the planned day, even after the next week's plan becomes current.
 - In **Shopping**, use the price tag on a line to watch that product. The form fills the item's name. Add the product page and follow the link to the watched product.

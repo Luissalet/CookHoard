@@ -231,6 +231,33 @@ test('a weekly menu archive keeps exact day links and restores the copied servin
   assert.equal(archived, 1);
 });
 
+test('importing a family menu restores the portions from a document and keeps its source address', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  let archived;
+  const hub = fakeHub({ calls: {
+    'kafka.doc_add_text': (args) => { archived = args; return { created: 1, documents: [{ id: 'menu-snapshot' }] }; },
+    'kafka.docs_list': () => ({ documents: [{ id: 'menu-snapshot', title: archived.title }] }),
+    'kafka.doc_get': () => ({ document: { title: archived.title }, pages: [{ page: 2, text: archived.text }] }),
+  } });
+  const { recipe } = await callTool('save_recipe', { title: 'Family archive stew', servings: 2, ingredients: ['arroz'], steps: ['Cook.'] });
+  const chosen = { day: 4, recipe_id: recipe.id, plan_if_missing: true };
+  await callTool('set_menu_day', { ...chosen, servings: 4 });
+  const document = await callTool('menu_archive_document');
+  await callTool('set_menu_day', { ...chosen, servings: 6 });
+
+  const search = await callTool('menu_archive_search');
+  assert.deepEqual(search.documents.map(({ uri }) => uri), [document.uri]);
+  const input = { week: 'next', uri: `${document.uri}#page:2` };
+  const imported = await callTool('menu_archive_import_document', input);
+  assert.equal(imported.menu.days[3].recipeId, recipe.id);
+  assert.equal(imported.menu.days[3].servings, 4);
+  assert.equal(imported.menu.source_uri, `${document.uri}#page%3A2`);
+  assert.deepEqual(await callTool('menu_archive_import_document', input), imported);
+  assert.deepEqual(hub.log.calls.filter(({ tool }) => tool === 'doc_get').at(-1).args.pages, [2]);
+});
+
 test('upcoming meals appear in the family calendar and resolve by date when the week changes', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

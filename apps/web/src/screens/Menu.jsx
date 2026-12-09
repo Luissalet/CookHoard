@@ -8,6 +8,7 @@ import { fmtDate, fmtMoney } from '../format.js';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 
 import MenuShopping from './MenuShopping.jsx';
+import MenuArchivePicker from '../components/MenuArchivePicker.jsx';
 
 export default function Menu() {
   const { route } = useApp();
@@ -24,6 +25,7 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
   const day = date ? state.data?.menu_day : requestedDay;
   const cost = useAsync(() => week ? call('menu_cost', { week }).catch(() => null) : null, [week, state.data?.menu?.days?.map((d) => `${d.recipeId}${d.servings ?? ''}`).join(',')]);
   const [picking, setPicking] = useState(null);
+  const [archivePicker, setArchivePicker] = useState(false);
   const [servingEdit, setServingEdit] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
@@ -90,14 +92,19 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
       <Segmented label={t('menu.selectWeek')} value={week}
         options={['current', 'next'].map((value) => ({ value, label: t(`menu.week.${value}`) }))}
         onChange={(value) => value === 'next' ? go('menu', 'next') : go('menu')} />
-      {menu?.source_uri?.startsWith('hoard://cookhoard/menu-day/') && <p className="small">
-        <button className="link" onClick={() => go('menu', 'date', menu.source_uri.split('/').at(-1))}>{t('menu.copySource')}</button>
+      {menu?.source_uri && <p className="small">
+        {menu.source_uri.startsWith('hoard://cookhoard/menu-day/')
+          ? <button className="link" onClick={() => go('menu', 'date', menu.source_uri.split('/').at(-1))}>{t('menu.copySource')}</button>
+          : <FamilySourceLink key={menu.source_uri} uri={menu.source_uri}>{t('menu.importSource')}</FamilySourceLink>}
       </p>}
       {archive && <p className="small">
         <FamilySourceLink key={archive.uri} uri={archive.uri}>{t('menu.archiveOpen')}</FamilySourceLink>
         {week && !archive.current && <span className="muted"> · {t('purchase.archiveEarlier')}</span>}
       </p>}
       {state.data && week && <div className="actions">
+        <button className="btn" onClick={() => setArchivePicker(true)} disabled={busy}>
+          <Icon name="import" size={16} />{t('menu.archiveImport')}
+        </button>
         <label className="check"><input type="checkbox" checked={agendaPending ?? state.data.agenda_menu} disabled={busy}
           onChange={(event) => toggleAgenda(event.target.checked)} />{t('menu.agenda')}</label>
       </div>}
@@ -150,6 +157,8 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
           {week && <MenuShopping key={state.data.week} menu={menu} week={week} weekDate={state.data.week} />}
         </>
       ) : null}
+      {archivePicker && <MenuArchivePicker week={week} onClose={() => setArchivePicker(false)}
+        onImported={() => { setArchivePicker(false); state.reload(); }} />}
       {servingEdit && <ServingsModal meal={servingEdit} week={week} onClose={() => setServingEdit(null)}
         onSaved={() => { setServingEdit(null); state.reload(); refreshCounts(); }} />}
       {picking ? <PickModal picking={picking} onClose={() => setPicking(null)} onPick={(recipe, servings) => { setPicking(null); act(() => call('set_menu_day', { day: picking.day, week, recipe_id: recipe.id, ...(servings ? { servings: Number(servings) } : {}) })); }} /> : null}

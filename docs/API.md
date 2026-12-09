@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 91 tools (34 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 93 tools (35 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -63,6 +63,8 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`recipe_export_document`](#recipe_export_document)
 - [`shopping_archive_document`](#shopping_archive_document)
 - [`menu_archive_document`](#menu_archive_document)
+- [`menu_archive_search`](#menu_archive_search)
+- [`menu_archive_import_document`](#menu_archive_import_document)
 - [`menu_purchase_archive_document`](#menu_purchase_archive_document)
 - [`shopping_archive_search`](#shopping_archive_search)
 - [`shopping_import_document`](#shopping_import_document)
@@ -628,6 +630,35 @@ Keeps the latest archived menu available by date. Reuses the document if the mea
 | `week` | "current" \| "next" | no |  |
 
 Phrases: guardar menú semanal, archivar planificación, consultar menú pasado
+
+### `menu_archive_search`
+
+Find weekly menus in the family document archive. Buscar menús semanales archivados.
+
+Searches the menu titles in Spanish and English by default. Returns the original document addresses.
+
+*read-only, uses the network or other apps*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `query` | string | no | `""` |
+
+Phrases: buscar menú archivado, ver menús guardados, recuperar menú
+
+### `menu_archive_import_document`
+
+Bring the meals of an archived menu into an active week. Traer un menú del archivo.
+
+Uses CookHoard recipe links and servings from the document, preserves pinned meals and keeps the source address.
+
+*writes, idempotent, uses the network or other apps*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `uri` | string | yes |  |
+| `week` | "current" \| "next" | no |  |
+
+Phrases: importar menú semanal, repetir menú archivado, restaurar platos de un documento
 
 ### `menu_purchase_archive_document`
 
