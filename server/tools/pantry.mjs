@@ -45,6 +45,39 @@ export function shoppingView(state) {
     estimate: { total: round2(priced.reduce((sum, row) => sum + row.estimate.amount, 0)), priced: priced.length, unpriced: rows.length - priced.length, approx: priced.some((row) => row.estimate.approx) } };
 }
 
+export function shoppingStoreComparison(state) {
+  const lex = lexOf(state);
+  const items = shoppingView(state).sections.flatMap((section) => section.items);
+  const wanted = new Map(items.map((item) => [item.ingredient_id, item]));
+  const stores = new Map();
+  for (const point of state.priceBook) {
+    const item = wanted.get(point.ingredientId);
+    const storeName = point.store?.trim();
+    if (!item || !storeName || !(point.unit_price > 0)) continue;
+    const key = storeName.toLowerCase();
+    const store = stores.get(key) ?? { name: storeName, estimates: new Map() };
+    stores.set(key, store);
+    if (!item.qty || !item.unit) continue;
+    const previous = store.estimates.get(point.ingredientId);
+    if (previous?.date > point.date) continue;
+    const cost = lineCost(item.qty, item.unit, point, ingredientInfo(point.ingredientId, lex).unitWeightG);
+    if (cost) store.estimates.set(point.ingredientId, { amount: round2(cost.cost), approx: cost.approx, date: point.date });
+  }
+
+  const results = [...stores.values()].map(({ name, estimates }) => {
+    const prices = [...estimates.values()];
+    return {
+      store: name,
+      total: prices.length ? round2(prices.reduce((sum, { amount }) => sum + amount, 0)) : null,
+      priced: prices.length,
+      unpriced: items.filter((item) => !estimates.has(item.ingredient_id)).map((item) => item.name),
+      approx: prices.some(({ approx }) => approx),
+    };
+  });
+  return { count: items.length, stores: results.sort((a, b) => b.priced - a.priced
+    || (a.priced === items.length ? a.total - b.total : 0) || a.store.localeCompare(b.store)) };
+}
+
 export const PANTRY_TOOLS = [
   tool({ name: 'pantry_list', readOnly: true, schema: z.object({ place: placeEnum.optional(), expiring_within_days: z.number().int().min(0).max(365).optional() }),
     description: 'List the pantry by place with quantity and expiry (exact or estimated). Qué hay en la nevera.\nEach item says whether its expiry date was typed (exact) or estimated from the shelf-life table and why. Optional place (nevera, despensa, congelador) and expiring_within_days.\nSinónimos: qué tengo, despensa, nevera, congelador, caducidades, qué caduca',
@@ -68,6 +101,10 @@ export const PANTRY_TOOLS = [
   tool({ name: 'shopping_list', readOnly: true, schema: z.object({}),
     description: 'The shopping list by supermarket section, with a price estimate and ready-to-copy text. Lista de la compra.\nSections follow the order set in Ajustes. Estimates use the learned price book and say when they are approximate or missing.\nSinónimos: lista de la compra, qué tengo que comprar, copiar la lista, lista por pasillos, cuánto costará la compra',
     run: () => shoppingView(readKitchen()) }),
+
+  tool({ name: 'shopping_compare_stores', readOnly: true, schema: z.object({}),
+    description: 'Compare the current shopping list using recorded store prices. Comparar tiendas.\nShows the known subtotal, coverage and unpriced items at each store. Uses the latest compatible price recorded at that store.\nSinónimos: comparar supermercados, cuánto cuesta la compra por tienda, importes por tienda',
+    run: () => shoppingStoreComparison(readKitchen()) }),
 
   tool({ name: 'shopping_remove', idempotent: true, schema: z.object({ ingredient_id: z.string().min(1) }),
     description: 'Remove a shopping line and keep its pantry stock. Quitar de la compra.\nSinónimos: quitar de la lista, eliminar reposición',

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { call } from '../api.js';
 import { useApp } from '../App.jsx';
+import ShoppingComparison from '../components/ShoppingComparison.jsx';
 import { useAsync } from '../hooks.js';
 import { Badge, Empty, ErrorNote, Icon, PageHeader, Spinner } from '../components/ui.jsx';
 import { fmtMoney, fmtQty } from '../format.js';
@@ -68,6 +69,7 @@ export default function Shopping() {
       <ErrorNote error={error || list.error} onRetry={list.reload} t={t} />
       {!data && list.loading ? <Spinner label={t('loading')} /> : null}
       {data && data.count === 0 ? <Empty icon="shopping">{t('shopping.empty')}</Empty> : null}
+      {data?.count ? <ShoppingComparison list={data} /> : null}
       <div className="print-title">{t('shopping.title')}</div>
       {data?.sections.map((section) => (
         <section key={section.id} className="card shop-section">

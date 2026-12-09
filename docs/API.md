@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 65 tools (27 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 66 tools (28 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -69,6 +69,7 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`pantry_list`](#pantry_list)
 - [`pantry_set`](#pantry_set)
 - [`shopping_list`](#shopping_list)
+- [`shopping_compare_stores`](#shopping_compare_stores)
 - [`shopping_remove`](#shopping_remove)
 - [`shopping_mark_bought`](#shopping_mark_bought)
 - [`ingredients_search`](#ingredients_search)
@@ -683,6 +684,18 @@ Sections follow the order set in Ajustes. Estimates use the learned price book a
 No arguments.
 
 Phrases: lista de la compra, qué tengo que comprar, copiar la lista, lista por pasillos, cuánto costará la compra
+
+### `shopping_compare_stores`
+
+Compare the current shopping list using recorded store prices. Comparar tiendas.
+
+Shows the known subtotal, coverage and unpriced items at each store. Uses the latest compatible price recorded at that store.
+
+*read-only*
+
+No arguments.
+
+Phrases: comparar supermercados, cuánto cuesta la compra por tienda, importes por tienda
 
 ### `shopping_remove`
 
