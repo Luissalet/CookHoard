@@ -3,14 +3,14 @@ import { now } from '../clock.mjs';
 import { addStockCoverage, menuIngredients } from '../menu-ingredients.mjs';
 import { recipeCheck } from '../recipe-check.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
-import { fail, freshWeek, menuPurchaseStatus, menuWeek, menuWeekArg, nameOf, pantryIds, recipesOf, tool, z } from './common.mjs';
+import { fail, freshWeek, menuPurchaseOpen, menuPurchaseStatus, menuWeek, menuWeekArg, nameOf, pantryIds, recipesOf, tool, z } from './common.mjs';
 
 const schema = z.object({ week: menuWeekArg, days: z.array(z.number().int().min(1).max(7)).optional() });
 
 function purchaseSummary(state, week, days) {
   const key = days.join(',');
   const orders = (state.menuPurchases ?? []).filter((order) => order.week === week && order.days.join(',') === key);
-  const order = orders.findLast((entry) => menuPurchaseStatus(entry) !== 'received') ?? orders.at(-1);
+  const order = orders.findLast((entry) => menuPurchaseOpen(menuPurchaseStatus(entry))) ?? orders.at(-1);
   if (!order) return null;
   return { id: order.id, status: menuPurchaseStatus(order) };
 }

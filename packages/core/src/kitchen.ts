@@ -127,6 +127,7 @@ export interface MenuPurchaseLine {
   required: number;
   quantity: number;
   received: number;
+  closed_pending?: boolean;
 }
 
 export interface MenuPurchase {

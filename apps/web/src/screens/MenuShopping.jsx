@@ -112,7 +112,7 @@ export default function MenuShopping({ menu, week, weekDate }) {
           {t('purchase.openOrder')}
           <Badge tone={data.purchase.status === 'received' ? 'ok' : 'info'}>{t(`purchase.orderStatus.${data.purchase.status}`)}</Badge>
         </button>}
-        {(!data?.purchase || data.purchase.status === 'received') && <button className="btn" onClick={preparePurchase}
+        {(!data?.purchase || ['received', 'closed'].includes(data.purchase.status)) && <button className="btn" onClick={preparePurchase}
           disabled={adding || preview.loading || !!preview.error || !data?.rows.some((row) => row.missing > 0)}>
           {t('purchase.prepare')}
         </button>}

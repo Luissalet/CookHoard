@@ -33,6 +33,27 @@ test('a scaled menu order distinguishes the requested, received and missing unit
   assert.equal((await callTool('pantry_list')).items[0].qty, 3);
 });
 
+test('closing a delivery remainder sends it back to the menu shortage until it is reopened', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const order = await prepareOrder();
+  const purchase_id = order.id;
+  const entry = { purchase_id, line_id: order.lines[0].line_id };
+  await callTool('menu_purchase_receive', { ...entry, quantity: 2 });
+  const close = (closed) => callTool('menu_purchase_set_line_closed', { ...entry, closed });
+  const { purchase } = await close(true);
+  assert.equal(purchase.status, 'closed');
+  assert.deepEqual(purchase.lines.map(({ quantity, received, pending, closed }) => [quantity, received, pending, closed]), [[3, 2, 0, 1]]);
+  assert.equal((await close(true)).purchase.revision, purchase.revision);
+  const remaining = () => callTool('menu_purchase_remainder', { purchase_id });
+  assert.equal((await remaining()).rows[0].to_order, 1);
+  assert.equal((await callTool('today_overview')).orders_pending.count, 0);
+  assert.equal((await close(false)).purchase.status, 'partial');
+  assert.equal((await remaining()).rows[0].to_order, 0);
+});
+
 test('a larger menu creates an additional order only for what the pantry and existing purchases cannot cover', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

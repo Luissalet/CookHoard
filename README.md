@@ -49,6 +49,7 @@ CookHoard is a local web app (Express and React, on `http://127.0.0.1:5210` by d
 - The menu shopping preview shows the order for the selected days and whether it is pending, partly received or received. Open that order or return from it to its original menu day.
 - If dishes or servings change, the order shows the current menu needs and outstanding deliveries for those dates. **Prepare additional order** creates a linked order for any quantity still uncovered.
 - **Archive order** saves the ordered and received quantities in a family document with a link back to the order. The order keeps the document link and can archive a new version after a delivery.
+- Use **Stop expecting** on an order line when its remaining quantity will not arrive. It remains on the original order and is available to order again. Use **Expect again** if the delivery resumes.
 - **Today** shows outstanding menu orders for this week and next week, with direct links and their delivery status.
 - The daily routine runs from 09:00 local time, with a catch-up at startup if today's run was missed. It emits `cookhoard.pantry.expiring` on the family bus for items that are overdue or due within two days.
 

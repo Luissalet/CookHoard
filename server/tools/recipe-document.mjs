@@ -4,7 +4,7 @@ import { callApp } from '../hub.mjs';
 import { parse as parseFamilyUri } from '../hoard-commons/fam-open.js';
 import { recipeUri } from '../related.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
-import { fail, nameOf, recipesOf, tool, z } from './common.mjs';
+import { amountLeft, fail, nameOf, recipesOf, tool, z } from './common.mjs';
 import { importShoppingText, shoppingView } from './pantry.mjs';
 import { findPurchase, purchaseUri } from './purchases.mjs';
 
@@ -76,7 +76,12 @@ export const DOCUMENT_TOOLS = [
       const title = `${es ? 'Pedido del menú' : 'Menu order'} · ${order.week}`;
       const dates = order.days.map((day) => addDays(order.week, day - 1)).join(', ');
       const labels = es ? ['Días', 'Pedido original', 'Pedido', 'Recibido'] : ['Days', 'Original order', 'Ordered', 'Received'];
-      const rows = order.lines.map((line) => `- ${line.name} · ${labels[2]}: ${fmt.format(line.quantity)} ${line.unit} · ${labels[3]}: ${fmt.format(line.received)} ${line.unit}`);
+      const rows = order.lines.map((line) => {
+        const amount = (quantity) => `${fmt.format(quantity)} ${line.unit}`;
+        const closed = line.closed_pending ? amountLeft(line.quantity, line.received) : 0;
+        return `- ${line.name} · ${labels[2]}: ${amount(line.quantity)} · ${labels[3]}: ${amount(line.received)}` +
+          (closed ? ` · ${es ? 'No llegará' : 'Not coming'}: ${amount(closed)}` : '');
+      });
       const text = [title, `${labels[0]}: ${dates}`, rows.join('\n'), `${labels[1]}\n${source_uri}`].join('\n\n');
       const result = await fileText(title, text);
       if (result.status !== 'filed') return result;

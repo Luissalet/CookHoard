@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 85 tools (34 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 86 tools (34 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -91,6 +91,7 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`menu_purchase_supplement`](#menu_purchase_supplement)
 - [`menu_purchase_ticket_candidates`](#menu_purchase_ticket_candidates)
 - [`menu_purchase_link_ticket`](#menu_purchase_link_ticket)
+- [`menu_purchase_set_line_closed`](#menu_purchase_set_line_closed)
 - [`menu_purchase_receive`](#menu_purchase_receive)
 - [`receive_delivery_lines`](#receive_delivery_lines)
 - [`family_delivery_get`](#family_delivery_get)
@@ -1025,6 +1026,22 @@ Uses matching applied lines once. Set already_received for a previously recorded
 | `already_received` | boolean | no | `false` |
 
 Phrases: asociar compra, aplicar ticket al pedido, importar entrega de un ticket
+
+### `menu_purchase_set_line_closed`
+
+Close or reopen the outstanding part of an order line. Cerrar el resto de una línea.
+
+Keeps the ordered and received quantities. A closed remainder is no longer counted as incoming.
+
+*writes, idempotent*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `purchase_id` | string | yes |  |
+| `line_id` | string | yes |  |
+| `closed` | boolean | yes |  |
+
+Phrases: dejar de esperar, reabrir línea del pedido, entrega cancelada
 
 ### `menu_purchase_receive`
 

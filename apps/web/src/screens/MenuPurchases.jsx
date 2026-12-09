@@ -74,7 +74,7 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const shown = (amount, unit) => amount === null ? t('menu.status.check_stock') : `${fmtQty(amount, lang)} ${unit}`;
-  const line = order.lines.find((entry) => entry.line_id === lineId) ?? order.lines.find((entry) => entry.received < entry.quantity) ?? order.lines[0];
+  const line = order.lines.find((entry) => entry.line_id === lineId) ?? order.lines.find((entry) => entry.pending > 0) ?? order.lines[0];
   const arrivalLine = order.lines.find((entry) => entry.line_id === focusedLine);
   const arrival = useFamilyArrival(Boolean(arrivalLine), arrivalLine?.name, (title) => toast(t('family.arrived', { title })));
 
@@ -95,14 +95,39 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
     }
   }
 
+  async function setLineClosed(entry) {
+    setBusy(true);
+    setError(null);
+    try {
+      const { purchase } = await call('menu_purchase_set_line_closed', {
+        purchase_id: order.id, line_id: entry.line_id, closed: entry.closed === 0,
+      });
+      onUpdate(purchase);
+      refreshCounts();
+    } catch (problem) {
+      setError(problem);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return <div className="stack">
     <section className="card">
+    <ErrorNote error={error} t={t} />
     <div className="table-wrap">
       <table className="table purchase-lines">
         <thead><tr><th>{t('pantry.name')}</th><th>{t('purchase.ordered')}</th><th>{t('purchase.received')}</th><th>{t('purchase.originalMissing')}</th></tr></thead>
         <tbody>{order.lines.map((entry) => <tr key={entry.line_id}
           ref={entry === arrivalLine ? arrival : null} tabIndex={entry === arrivalLine ? -1 : undefined}>
-          <th scope="row">{entry.name}</th>
+          <th scope="row">
+            {entry.name}
+            {entry.closed > 0 && <div className="muted">{t('purchase.lineClosed', { amount: shown(entry.closed, entry.unit) })}</div>}
+            {(entry.pending > 0 || entry.closed > 0) && <div>
+              <button type="button" className="link" disabled={busy} onClick={() => setLineClosed(entry)}>
+                {t(entry.closed > 0 ? 'purchase.reopenLine' : 'purchase.closeLine')}
+              </button>
+            </div>}
+          </th>
           <td>{shown(entry.quantity, entry.unit)}</td>
           <td>{shown(entry.received, entry.unit)}</td>
           <td>{shown(entry.missing, entry.unit)}</td>
@@ -122,7 +147,6 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
       </ul>
     </div>}
     <form className="form" onSubmit={receive}>
-      <ErrorNote error={error} t={t} />
       <div className="two">
         <Field label={t('pantry.name')}>
           <select value={line?.line_id ?? ''} onChange={(event) => { setLineId(event.target.value); setQuantity(''); }}>

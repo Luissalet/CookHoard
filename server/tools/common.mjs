@@ -20,8 +20,14 @@ export const recipesOf = (state) => [...state.recipes, ...SEED_RECIPES];
 export const pantryIds = (state) => state.shopping.filter((item) => item.checked).map((item) => item.ingredientId);
 export const menuWeekArg = z.enum(['current', 'next']).optional();
 
+export const cleanAmount = (value) => Number(value.toPrecision(12));
+export const amountLeft = (total, covered) => Math.max(0, cleanAmount(cleanAmount(total) - cleanAmount(covered)));
+export const menuPurchaseLinePending = (line) => line.closed_pending ? 0 : amountLeft(line.quantity, line.received);
+export const menuPurchaseOpen = (status) => status === 'pending' || status === 'partial';
+
 export function menuPurchaseStatus(order) {
-  if (order.lines.every((line) => line.received >= line.quantity)) return 'received';
+  if (order.lines.every((line) => !amountLeft(line.quantity, line.received))) return 'received';
+  if (!order.lines.some(menuPurchaseLinePending)) return 'closed';
   return order.lines.some((line) => line.received > 0) ? 'partial' : 'pending';
 }
 

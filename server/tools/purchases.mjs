@@ -4,12 +4,10 @@ import { now, today } from '../clock.mjs';
 import { callApp } from '../hub.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { parse as parseFamilyUri } from '../hoard-commons/fam-open.js';
-import { fail, freshWeek, lexOf, menuPurchaseStatus, menuWeek, menuWeekArg, tool, z } from './common.mjs';
+import { amountLeft, cleanAmount, fail, freshWeek, lexOf, menuPurchaseLinePending, menuPurchaseOpen, menuPurchaseStatus, menuWeek, menuWeekArg, tool, z } from './common.mjs';
 import { menuPreview } from './menu-shopping.mjs';
 
 const compatibleAmount = (quantity, from, to) => addQuantities({ quantity: 0, unit: to }, { quantity, unit: from })?.quantity ?? null;
-const cleanAmount = (value) => Number(value.toPrecision(12));
-const amountLeft = (total, covered) => Math.max(0, cleanAmount(cleanAmount(total) - cleanAmount(covered)));
 const findStock = (state, id) => state.shopping.find(({ ingredientId }) => ingredientId === id);
 export const findPurchase = (state, id) => state.menuPurchases?.find((order) => order.id === id);
 export const purchaseUri = (id) => `hoard://cookhoard/menu-purchase/${encodeURIComponent(id)}`;
@@ -53,11 +51,12 @@ function purchaseView(state, order) {
   const rootId = order.parent_id ?? order.id;
   const related_orders = (state.menuPurchases ?? []).filter((entry) => entry.id !== order.id && (entry.id === rootId || entry.parent_id === rootId))
     .map((entry) => ({ id: entry.id, original: entry.id === rootId, status: menuPurchaseStatus(entry) }));
-  return { ...order, uri: purchaseUri(order.id), menu_date, deliveries, handoffs, project, tickets, related_orders, lines: order.lines.map((line) => {
+  return { ...order, uri: purchaseUri(order.id), status: menuPurchaseStatus(order), menu_date, deliveries, handoffs, project, tickets, related_orders, lines: order.lines.map((line) => {
     const stock = findStock(state, line.ingredient_id);
     const available = !stock?.checked ? 0 : stock.qty == null ? null : compatibleAmount(stock.qty, stock.unit, line.unit);
     const outstanding = unpaidQuantity(order, line);
-    return { ...line, outstanding_payment_qty: outstanding, ticket_payment: ticketPayment(order, line, outstanding),
+    return { ...line, pending: menuPurchaseLinePending(line), closed: line.closed_pending ? amountLeft(line.quantity, line.received) : 0,
+      outstanding_payment_qty: outstanding, ticket_payment: ticketPayment(order, line, outstanding),
       missing: available === null ? null : amountLeft(line.required, available) };
   }) };
 }
@@ -141,7 +140,7 @@ function purchaseRemainder(state, order) {
   for (const purchase of state.menuPurchases ?? []) {
     if (purchase.week !== order.week || purchase.days.join(',') !== order.days.join(',')) continue;
     for (const line of purchase.lines) {
-      const quantity = amountLeft(line.quantity, line.received);
+      const quantity = menuPurchaseLinePending(line);
       if (!quantity) continue;
       if (!pending.has(line.ingredient_id)) pending.set(line.ingredient_id, []);
       pending.get(line.ingredient_id).push({ quantity, unit: line.unit });
@@ -296,7 +295,7 @@ export const PURCHASE_TOOLS = [
       const state = updateKitchen((current) => {
         const preview = menuPreview(current, days, week);
         const lines = plannedLines(preview.rows, id);
-        const active = preview.purchase && preview.purchase.status !== 'received' ? findPurchase(current, preview.purchase.id) : null;
+        const active = preview.purchase && menuPurchaseOpen(preview.purchase.status) ? findPurchase(current, preview.purchase.id) : null;
         if (active) {
           order = active;
           return null;
@@ -348,7 +347,7 @@ export const PURCHASE_TOOLS = [
             line_id: `${id}:${ingredient_id}`, ingredient_id, name, unit, required, quantity: to_order, received: 0,
           }));
         if (!lines.length) {
-          prepared = current.menuPurchases.findLast((entry) => entry.parent_id === parent_id && menuPurchaseStatus(entry) !== 'received');
+          prepared = current.menuPurchases.findLast((entry) => entry.parent_id === parent_id && menuPurchaseOpen(menuPurchaseStatus(entry)));
           return null;
         }
         prepared = { id, parent_id, revision: 1, week: order.week, days: order.days, lines };
@@ -396,6 +395,21 @@ export const PURCHASE_TOOLS = [
         return current;
       });
       return { purchase: purchaseView(state, findPurchase(state, purchase_id)), linked_lines: linked.length };
+    } }),
+  tool({ name: 'menu_purchase_set_line_closed', idempotent: true,
+    schema: z.object({ purchase_id: z.string(), line_id: z.string(), closed: z.boolean() }),
+    description: 'Close or reopen the outstanding part of an order line. Cerrar el resto de una línea.\nKeeps the ordered and received quantities. A closed remainder is no longer counted as incoming.\nSinónimos: dejar de esperar, reabrir línea del pedido, entrega cancelada',
+    run: ({ purchase_id, line_id, closed }) => {
+      const state = updateKitchen((current) => {
+        const order = findPurchase(current, purchase_id);
+        const line = order?.lines.find((entry) => entry.line_id === line_id);
+        if (!line) fail('No se encuentra la línea del pedido.', { status: 404 });
+        if (Boolean(line.closed_pending) === closed || !amountLeft(line.quantity, line.received)) return null;
+        line.closed_pending = closed;
+        order.revision += 1;
+        return current;
+      });
+      return { purchase: purchaseView(state, findPurchase(state, purchase_id)) };
     } }),
   tool({ name: 'menu_purchase_receive', schema: z.object({ purchase_id: z.string(), line_id: z.string(), quantity: z.number().positive() }),
     description: 'Record a full or partial delivery for one order line. Registrar una entrega del pedido.\nAdds only the received quantity to the pantry in the original unit and updates the order.\nSinónimos: recibir parte del pedido, apuntar entrega, llegaron unidades',

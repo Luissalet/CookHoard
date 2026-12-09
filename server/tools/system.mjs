@@ -8,7 +8,7 @@ import { detectTools } from '../media.mjs';
 import { serviceAvailable } from '../hoard-commons/fam-services.js';
 import { schedulerStatus } from '../scheduler.mjs';
 import { version } from '../version.mjs';
-import { z, tool, recipesOf, freshWeek, menuPurchaseStatus } from './common.mjs';
+import { z, tool, recipesOf, freshWeek, menuPurchaseOpen, menuPurchaseStatus } from './common.mjs';
 import { reviewQueue } from '../tickets.mjs';
 import { menuCost } from './costs.mjs';
 
@@ -73,7 +73,7 @@ export function todayView(state, { dinners = 3 } = {}) {
   const pendingOrders = (state.menuPurchases ?? []).flatMap((order) => {
     if (order.week !== week && order.week !== next) return [];
     const status = menuPurchaseStatus(order);
-    if (status === 'received') return [];
+    if (!menuPurchaseOpen(status)) return [];
     return [{ id: order.id, date: addDays(order.week, order.days[0] - 1), status, additional: Boolean(order.parent_id) }];
   }).sort((a, b) => a.date.localeCompare(b.date) || a.status.localeCompare(b.status));
   return { date: day, expiring, dinner: { options: dinner.options, leftovers: dinner.leftovers }, menu_today: planned ? { day: dow + 1, recipe_id: planned.recipeId, title: planned.title, servings: planned.servings ?? null } : null,
