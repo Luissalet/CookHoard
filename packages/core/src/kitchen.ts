@@ -188,6 +188,7 @@ export interface KitchenV2 {
   shopping: ShoppingItem[];
   menu: { week: string; plan: MenuPlan } | null;
   nextMenu?: KitchenV2['menu'];
+  menuArchives?: Record<string, { uri: string; revision: string; plan: MenuPlan }>;
   menuPurchases?: MenuPurchase[];
   familyDeliveries?: KitchenDelivery[];
   recipes: Recipe[];
@@ -254,6 +255,7 @@ export function normalizeKitchen(parsed: any): KitchenV2 {
     menu: (parsed.menu as KitchenV2['menu']) ?? null,
     ...(isObject(parsed.nextMenu) && typeof parsed.nextMenu.week === 'string' && Array.isArray((parsed.nextMenu.plan as MenuPlan)?.days)
       ? { nextMenu: parsed.nextMenu as KitchenV2['nextMenu'] } : {}),
+    ...(isObject(parsed.menuArchives) ? { menuArchives: parsed.menuArchives as KitchenV2['menuArchives'] } : {}),
     ...(Array.isArray(parsed.menuPurchases) ? { menuPurchases: parsed.menuPurchases as MenuPurchase[] } : {}),
     ...(Array.isArray(parsed.familyDeliveries) ? { familyDeliveries: parsed.familyDeliveries as KitchenDelivery[] } : {}),
     recipes: (parsed.recipes as Recipe[]) ?? [],

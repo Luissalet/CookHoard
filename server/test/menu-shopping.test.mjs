@@ -159,6 +159,37 @@ test('the next weekly menu has its own quantities and becomes current on Monday'
   assert.deepEqual((await callTool('kitchen_state')).menu, upcoming.menu);
 });
 
+test('a weekly menu archive keeps exact day links and restores the copied servings after the week passes', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  let archived = 0;
+  const hub = fakeHub({ calls: {
+    'kafka.doc_add_text': () => ({ created: 1, documents: [{ id: `menu-snapshot-${++archived}` }] }),
+  } });
+  const { recipe } = await callTool('save_recipe', { title: 'Archived stew', servings: 2, ingredients: ['arroz'], steps: ['Cook.'] });
+  const entry = { day: 4, recipe_id: recipe.id, plan_if_missing: true };
+  await callTool('set_menu_day', { ...entry, servings: 4 });
+  const first = await callTool('menu_archive_document');
+  assert.deepEqual(await callTool('menu_archive_document'), first);
+  const { args } = hub.log.calls.find(({ tool }) => tool === 'doc_add_text');
+  assert.ok(args.text.includes('2026-09-10 · Archived stew · 4 raciones'));
+  assert.ok(args.text.includes('hoard://cookhoard/menu-day/2026-09-10'));
+  assert.ok(args.text.includes(`hoard://cookhoard/recipe/${recipe.id}`));
+
+  await callTool('set_menu_day', { ...entry, servings: 6 });
+  const live = await callTool('kitchen_state', { day_date: '2026-09-10' });
+  assert.equal(live.menu_archive.current, false);
+  assert.equal(live.menu.days[3].servings, 6);
+  fixedClock('2026-09-21T10:00:00');
+  const past = await callTool('kitchen_state', { day_date: '2026-09-10' });
+  assert.equal(past.menu_selection, null);
+  assert.equal(past.menu_day, 4);
+  assert.deepEqual(past.menu_archive, { uri: first.uri, current: true });
+  assert.equal(past.menu.days[3].servings, 4);
+  assert.equal(archived, 1);
+});
+
 test('upcoming meals appear in the family calendar and resolve by date when the week changes', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

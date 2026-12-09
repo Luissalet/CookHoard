@@ -37,6 +37,7 @@ CookHoard is a local web app (Express and React, on `http://127.0.0.1:5210` by d
 - In **Today**, mark one leftover serving as eaten or finish the dish. Any remaining portions keep their expiry. `pantry_consume_leftovers` performs the same operation through MCP.
 - Start cooking today's planned dish with its planned servings from **Today**, or open its day in **Menu** to change it.
 - Tick **Pin meal** on a menu day to keep its recipe and servings when planning the week again. You can still edit the day directly.
+- **Archive menu** saves the meals and servings with links to each day and recipe. The menu keeps the link to the document. For past weeks, a day link opens the last saved copy of that week.
 - In **Menu**, enable **Show both weeks in the family calendar** to share upcoming meals as all-day entries while CookHoard is running. Each entry opens the planned day, even after the next week's plan becomes current.
 - In **Shopping**, use the price tag on a line to watch that product. The form fills the item's name. Add the product page and follow the link to the watched product.
 - Use **Paste list** in **Shopping** to add several items at once. Put one item per line, with optional quantities. In a checklist, unchecked items are added. Pasting the same list again keeps the existing quantities, and the pantry stays as it was. MCP offers `shopping_import_text`.

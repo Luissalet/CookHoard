@@ -3,7 +3,7 @@ import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import { useAsync } from '../hooks.js';
 import { Badge, Empty, ErrorNote, Field, Icon, Modal, PageHeader, Segmented, Spinner } from '../components/ui.jsx';
-import { useFamilyArrival } from '../family.js';
+import { FamilySourceLink, useFamilyArrival } from '../family.js';
 import { fmtDate, fmtMoney } from '../format.js';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 
@@ -28,6 +28,7 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
   const [error, setError] = useState(null);
   const [agendaPending, setAgendaPending] = useState(null);
   const menu = state.data?.menu;
+  const archive = state.data?.menu_archive;
   const arrival = useFamilyArrival(Boolean(day), menu?.days[day - 1]?.title, (title) => {
     if (route.fromFamily) toast(t('family.arrived', { title }));
   });
@@ -42,6 +43,10 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
   const plan = () => act(() => call('plan_week', { week }));
   const change = (day) => act(() => call('change_menu_day', { day, week }));
   const addMissing = () => act(() => call('add_menu_missing', { week }), t('menu.added'));
+  const archiveMenu = () => act(async () => {
+    const result = await call('menu_archive_document', { week });
+    if (result.status !== 'filed') throw new Error(t('menu.archiveUnavailable'));
+  }, t('menu.archiveSaved'));
   async function toggleAgenda(agendaMenu) {
     setAgendaPending(agendaMenu);
     await act(() => call('settings_set', { settings: { agendaMenu } }), t(agendaMenu ? 'menu.agendaOn' : 'menu.agendaOff'));
@@ -52,11 +57,18 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
     <>
       <PageHeader title={t('menu')} sub={state.data ? t('menu.week', { date: fmtDate(state.data.week, lang, { day: 'numeric', month: 'long' }) }) : ''}>
         {week && <button className="btn btn-primary" onClick={plan} disabled={busy}><Icon name="menu" size={16} />{menu ? t('menu.replan') : t('menu.plan')}</button>}
-        {menu ? <button className="btn" onClick={addMissing} disabled={busy}><Icon name="shopping" size={16} />{t('menu.addMissing')}</button> : null}
+        {week && menu && <button className="btn" onClick={addMissing} disabled={busy}><Icon name="shopping" size={16} />{t('menu.addMissing')}</button>}
+        {week && menu && !archive?.current && <button className="btn" onClick={archiveMenu} disabled={busy}>
+          <Icon name="receipt" size={16} />{t(archive ? 'menu.archiveUpdate' : 'menu.archive')}
+        </button>}
       </PageHeader>
       <Segmented label={t('menu.selectWeek')} value={week}
         options={['current', 'next'].map((value) => ({ value, label: t(`menu.week.${value}`) }))}
         onChange={(value) => value === 'next' ? go('menu', 'next') : go('menu')} />
+      {archive && <p className="small">
+        <FamilySourceLink key={archive.uri} uri={archive.uri}>{t('menu.archiveOpen')}</FamilySourceLink>
+        {week && !archive.current && <span className="muted"> · {t('purchase.archiveEarlier')}</span>}
+      </p>}
       {state.data && week && <div className="actions">
         <label className="check"><input type="checkbox" checked={agendaPending ?? state.data.agenda_menu} disabled={busy}
           onChange={(event) => toggleAgenda(event.target.checked)} />{t('menu.agenda')}</label>
@@ -76,12 +88,14 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
                   <div className="meta">{d.servings ? <span>{d.servings} p.</span> : null}{dayCost && (dayCost.total > 0 || dayCost.complete) ? <span>{fmtMoney(dayCost.total, lang)}{dayCost.complete ? '' : ' *'}</span> : dayCost ? <span className="muted">{t('menu.noPrices')}</span> : null}</div>
                   <div className="actions">
                     <button className="btn btn-small" onClick={() => go('recipes', d.recipeId, 'cook', ...(d.servings ? [d.servings] : []))}>{t('recipe.cook')}</button>
-                    <button className="btn btn-small" onClick={() => change(i + 1)} disabled={busy}>{t('menu.change')}</button>
-                    <button className="btn btn-small" onClick={() => setPicking({ day: i + 1, current: d })}>{t('menu.choose')}</button>
-                    <label className="check small"><input type="checkbox" checked={Boolean(d.pinned)} disabled={busy}
-                      onChange={(event) => act(() => call('set_menu_day_pinned', { day: i + 1, week, pinned: event.target.checked }))} />
-                      {t('menu.pin')}
-                    </label>
+                    {week && <>
+                      <button className="btn btn-small" onClick={() => change(i + 1)} disabled={busy}>{t('menu.change')}</button>
+                      <button className="btn btn-small" onClick={() => setPicking({ day: i + 1, current: d })}>{t('menu.choose')}</button>
+                      <label className="check small"><input type="checkbox" checked={Boolean(d.pinned)} disabled={busy}
+                        onChange={(event) => act(() => call('set_menu_day_pinned', { day: i + 1, week, pinned: event.target.checked }))} />
+                        {t('menu.pin')}
+                      </label>
+                    </>}
                   </div>
                 </article>
               );
@@ -94,7 +108,7 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
               {cost.data.budget ? <p><Badge tone={cost.data.vs_budget?.over ? 'danger' : 'ok'}>{cost.data.vs_budget?.over ? t('menu.over') : t('menu.within')}</Badge> <span className="muted">{t('menu.budget')}: {fmtMoney(cost.data.budget, lang)}</span></p> : null}
             </section>
           ) : null}
-          <MenuShopping key={state.data.week} menu={menu} week={week} weekDate={state.data.week} />
+          {week && <MenuShopping key={state.data.week} menu={menu} week={week} weekDate={state.data.week} />}
         </>
       ) : null}
       {picking ? <PickModal picking={picking} onClose={() => setPicking(null)} onPick={(recipe, servings) => { setPicking(null); act(() => call('set_menu_day', { day: picking.day, week, recipe_id: recipe.id, ...(servings ? { servings: Number(servings) } : {}) })); }} /> : null}

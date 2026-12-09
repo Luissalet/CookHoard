@@ -1,4 +1,5 @@
 // Shared pieces of the tool modules: the tool() constructor, state helpers and the checks every tool description must pass.
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import {
   SEED_RECIPES, addDays, menuWeekKey, ingredientInfo, ingredientName, resolveName, resolveOrCreate, knownId, recipeTraits, recipeCost, reconcilePantry,
@@ -50,6 +51,16 @@ export function saveMenuWeek(state, date, week, plan) {
     state.nextMenu = { week, plan };
   }
 }
+
+export function archiveMenuSnapshot(state, plan) {
+  const baseServings = new Map(recipesOf(state).map(({ id, servings }) => [id, servings]));
+  return { season: plan.season, days: plan.days.map(({ label, recipeId, title, servings }) => {
+    const portions = servings ?? baseServings.get(recipeId);
+    return { label, recipeId, title, ...(portions ? { servings: portions } : {}) };
+  }) };
+}
+
+export const archiveMenuRevision = (plan) => createHash('sha256').update(JSON.stringify(plan.days)).digest('hex');
 
 /** Id for a name or id typed by a person or an assistant. Creates a user ingredient (added to `state`) when asked and nothing matches. */
 export function ingredientRef(state, value, { create = false } = {}) {

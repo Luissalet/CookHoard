@@ -1,10 +1,10 @@
 import { addDays, getSettings } from '@cookhoard/core';
-import { today } from '../clock.mjs';
+import { now, today } from '../clock.mjs';
 import { callApp } from '../hub.mjs';
 import { parse as parseFamilyUri } from '../hoard-commons/fam-open.js';
 import { recipeUri } from '../related.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
-import { amountLeft, fail, nameOf, recipesOf, tool, z } from './common.mjs';
+import { amountLeft, archiveMenuRevision, archiveMenuSnapshot, fail, freshWeek, menuWeek, menuWeekArg, nameOf, recipesOf, tool, z } from './common.mjs';
 import { importShoppingText, shoppingView } from './pantry.mjs';
 import { findPurchase, purchaseUri } from './purchases.mjs';
 
@@ -54,6 +54,42 @@ export const DOCUMENT_TOOLS = [
       const title = `${es ? 'Lista de la compra' : 'Shopping list'} · ${today()}`;
       const text = [title, list.text, `${es ? 'Lista actual' : 'Current list'}\n${SHOPPING_URI}`].join('\n\n');
       return { ...(await fileText(title, text)), source_uri: SHOPPING_URI };
+    },
+  }),
+  tool({
+    name: 'menu_archive_document',
+    idempotent: true,
+    openWorld: true,
+    schema: z.object({ week: menuWeekArg }),
+    description: 'Archive a weekly menu with day and recipe links. Archivar el menú semanal.\nKeeps the latest archived menu available by date. Reuses the document if the meals and servings match.\nSinónimos: guardar menú semanal, archivar planificación, consultar menú pasado',
+    async run({ week: selection }) {
+      const week = menuWeek(now(), selection);
+      const state = readKitchen();
+      const menu = freshWeek(state, week);
+      if (!menu) fail('No se encuentra el menú de esa semana.', { status: 404 });
+      const plan = archiveMenuSnapshot(state, menu);
+      const revision = archiveMenuRevision(plan);
+      const saved = state.menuArchives?.[week];
+      if (saved?.revision === revision) return { status: 'filed', week, revision, uri: saved.uri };
+
+      const es = getSettings(state).lang === 'es';
+      const title = `${es ? 'Menú semanal' : 'Weekly menu'} · ${week}`;
+      const rows = plan.days.map((day, index) => {
+        const date = addDays(week, index);
+        const portions = day.servings ? ` · ${day.servings} ${es ? 'raciones' : 'servings'}` : '';
+        return `### ${date} · ${day.title}${portions}\nhoard://cookhoard/menu-day/${date}\n${recipeUri(day.recipeId)}`;
+      });
+      const result = await fileText(title, [title, ...rows].join('\n\n'));
+      if (result.status !== 'filed') return result;
+      updateKitchen((current) => {
+        const latest = current.menuArchives?.[week];
+        const live = freshWeek(current, week);
+        if (latest?.revision === revision) return null;
+        if (latest?.revision !== saved?.revision && (!live || archiveMenuRevision(archiveMenuSnapshot(current, live)) !== revision)) return null;
+        (current.menuArchives ??= {})[week] = { uri: result.uri, revision, plan };
+        return current;
+      });
+      return { ...result, week, revision };
     },
   }),
   tool({
