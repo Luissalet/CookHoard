@@ -11,5 +11,5 @@ La interfaz y el puente MCP usan el mismo catálogo de herramientas. Las llamada
 ## Familia
 
 - Las recetas tienen una dirección `hoard://cookhoard/recipe/{id}`. Los tipos `recipe-draft`, `pantry-item` y `price-history` también llevan al elemento exacto. En la ficha se puede copiar la dirección y saltar a «Relacionado en la familia». La lista indica si la consulta sigue en curso, no tiene coincidencias o no ha podido completarse. `recipe_export_document` crea un documento con ingredientes, pasos y dirección de origen. Devuelve la dirección del documento archivado.
-- `recipe_publish` publica el título, los nombres de los ingredientes y la dirección de una receta propia cuando se pide expresamente. Repetir la acción con los mismos datos usa la misma clave. `recipe_memory_status` confirma si la dirección aparece en la memoria central y señala si la respuesta procede de la caché.
+- `recipe_publish` publica el título, los nombres de los ingredientes y la dirección de una receta propia cuando se pide expresamente. Repetir la publicación de la misma versión usa la misma clave. `recipe_memory_status` confirma si la dirección aparece en la memoria central y señala si la respuesta procede de la caché.
 - Si la memoria central no responde, la publicación puede quedar pendiente en el cliente común. La ficha muestra el estado y ofrece repetir el envío o la consulta.

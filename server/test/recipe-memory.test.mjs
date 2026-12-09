@@ -28,4 +28,12 @@ test('publication and lookup use the same recipe address and only send searchabl
   assert.equal(writes.length, 2);
   assert.ok(writes[0].args.idempotency_key);
   assert.equal(writes[0].args.idempotency_key, writes[1].args.idempotency_key);
+
+  await callTool('update_recipe', { ...query, changes: { title: 'Updated pudding' } });
+  await callTool('recipe_publish', query);
+  await callTool('update_recipe', { ...query, changes: { title: 'Test pudding' } });
+  await callTool('recipe_publish', query);
+  const last = hub.log.calls.filter(({ tool }) => tool === 'mopple_remember').at(-1);
+  assert.equal(last.args.item.title, 'Test pudding');
+  assert.notEqual(last.args.idempotency_key, writes[0].args.idempotency_key);
 });

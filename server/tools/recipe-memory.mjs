@@ -19,7 +19,7 @@ export const RECIPE_MEMORY_TOOLS = [
       const recipe = state.recipes.find(({ id }) => id === recipe_id) || fail('Receta propia no encontrada.');
       const item = { ...address(recipe_id), kind: 'recipe', title: recipe.title,
         text: [...new Set(recipe.ingredients.map(({ ingredientId }) => nameOf(state, ingredientId)))].join(', ') };
-      const revision = createHash('sha256').update(JSON.stringify(item)).digest('hex');
+      const revision = createHash('sha256').update(JSON.stringify([item, recipe.revision ?? null])).digest('hex');
       const answer = await knowRemember(item, { idempotencyKey: `recipe-${revision}`, timeoutS: 5 });
       return { uri: item.uri, status: answer.ok ? 'published' : answer.queued ? 'queued' : 'unavailable' };
     },

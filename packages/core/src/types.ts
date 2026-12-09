@@ -79,6 +79,7 @@ export interface Recipe {
   ingredients: RecipeIngredient[];
   steps: RecipeStep[];
   createdAt: string;
+  revision?: string;
   ratingAvg?: number;     // derived from makes + reviews (1..5)
   makeCount?: number;
   saved?: boolean;        // local UI flag: is it in my cookbook

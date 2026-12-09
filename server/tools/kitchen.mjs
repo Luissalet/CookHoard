@@ -261,7 +261,7 @@ export const KITCHEN_TOOLS = [
         if (patch.ingredients) patch.ingredients = patch.ingredients.map((line) => mapIngredientLine(current, line));
         if (patch.steps) patch.steps = patch.steps.map(mapStep);
         if (patch.season) { patch.seasonAffinity = [patch.season]; delete patch.season; }
-        current.recipes[index] = { ...old, ...patch };
+        current.recipes[index] = { ...old, ...patch, revision: crypto.randomUUID() };
         return current;
       });
       return { recipe: recipeSummary(state.recipes.find((recipe) => recipe.id === recipe_id), state) };
