@@ -5,7 +5,7 @@ import { recommend } from './recommend';
 import { seasonForMonth, dishSeasonFit } from './season';
 
 export interface MenuDay { label: string; recipeId: string; title: string; servings?: number; pinned?: boolean; }
-export interface MenuPlan { days: MenuDay[]; season: string; }
+export interface MenuPlan { days: MenuDay[]; season: string; source_uri?: string; }
 
 /** Local Monday of the week, used to keep a saved menu attached to its week. */
 export function menuWeekKey(date: Date = new Date()): string {

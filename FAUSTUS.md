@@ -4,6 +4,7 @@ La interfaz y el puente MCP usan el mismo catálogo de herramientas. Las llamada
 
 ## Cocina
 
+- `copy_menu_week` copia los platos de la semana de `source_date` a la semana activa indicada. Mantiene los platos fijados en el destino y devuelve los días copiados, los que tenían recetas ausentes y la dirección de origen.
 - `menu_archive_document` archiva una semana con enlaces a cada día y receta. Reutiliza la copia si coinciden los platos y las raciones. `kitchen_state` con `day_date` abre la última copia de una semana pasada.
 - `set_menu_day_servings` ajusta las raciones del plato que ya está en el día. Conserva su receta y su estado de fijado y actualiza las cantidades y el coste del menú.
 - `set_menu_day_pinned` conserva la receta y las raciones de ese día al ejecutar `plan_week` en la misma semana. Con `pinned: false`, vuelve a entrar en la planificación automática.

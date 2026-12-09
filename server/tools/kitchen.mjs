@@ -11,7 +11,7 @@ import { menuIngredients, addStockCoverage } from '../menu-ingredients.mjs';
 import { deductRecipeStock, recipeCheck } from '../recipe-check.mjs';
 import { now, nowIso, today } from '../clock.mjs';
 import { emit } from '../hub.mjs';
-import { z, fail, tool, lexOf, nameOf, recipesOf, pantryIds, freshWeek, menuWeek, menuWeekArg, saveMenuWeek, archiveMenuSnapshot, archiveMenuRevision, ingredientRef, mapIngredientLine, recipeSummary, costSummary } from './common.mjs';
+import { z, fail, tool, lexOf, nameOf, recipesOf, pantryIds, freshWeek, menuWeek, menuWeekArg, saveMenuWeek, copyMenuDays, archiveMenuSnapshot, archiveMenuRevision, ingredientRef, mapIngredientLine, recipeSummary, costSummary } from './common.mjs';
 import { importRecipeUrl } from '../importers/url.mjs';
 
 const freshMenu = (state) => freshWeek(state, menuWeek(now(), 'current'));
@@ -149,6 +149,28 @@ export const KITCHEN_TOOLS = [
       return { recipes: recommend(recipesOf(state), { pantry: pantryIds(state), month, hemisphere, staples: DEFAULT_STAPLES })
         .slice(0, limit).map((item) => ({ recipe: recipeSummary(item.recipe, state), bucket: item.bucket, score: item.score,
           have: item.have.map((id) => nameOf(state, id)), missing: item.missing.map((id) => nameOf(state, id)), reasons: item.reasons })) };
+    } }),
+
+  tool({ name: 'copy_menu_week', idempotent: true,
+    schema: z.object({ source_date: z.iso.date(), week: z.enum(['current', 'next']).default('next') }),
+    description: 'Copy meals from a saved week to an active week. Copiar un menú semanal.\nTakes the week containing source_date, keeps servings and preserves pinned meals in the destination.\nSinónimos: repetir menú, usar menú anterior, copiar a la próxima semana',
+    run: ({ source_date, week: selection }) => {
+      const date = now();
+      const week = menuWeek(date, selection);
+      const sourceWeek = menuWeekKey(new Date(`${source_date}T12:00:00`));
+      const source_uri = `hoard://cookhoard/menu-day/${sourceWeek}`;
+      let result = { status: 'unchanged', copied_days: [], skipped_days: [], changed: false };
+      const state = updateKitchen((current) => {
+        if (sourceWeek === week) return null;
+        const source = sourceWeek < menuWeek(date, 'current')
+          ? current.menuArchives?.[sourceWeek]?.plan : freshWeek(current, sourceWeek);
+        if (!source) fail('No se encuentra el menú de origen.', { status: 404 });
+        result = copyMenuDays(current, date, week, source.days, source_uri);
+        return result.changed ? current : null;
+      });
+      const { changed, ...copy } = result;
+      if (changed) emit('cookhoard.menu.planned', { week });
+      return { ...copy, week, source_uri, menu: freshWeek(state, week) };
     } }),
 
   tool({ name: 'set_menu_day_pinned', idempotent: true,

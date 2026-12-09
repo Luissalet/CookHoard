@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 90 tools (34 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 91 tools (34 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -35,6 +35,7 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`recipe_check`](#recipe_check)
 - [`save_recipe`](#save_recipe)
 - [`recommend_recipes`](#recommend_recipes)
+- [`copy_menu_week`](#copy_menu_week)
 - [`set_menu_day_pinned`](#set_menu_day_pinned)
 - [`plan_week`](#plan_week)
 - [`change_menu_day`](#change_menu_day)
@@ -228,6 +229,21 @@ For a full dinner plan with filters, expiring food and leftovers use what_to_coo
 | `limit` | integer | no | `8` |
 
 Phrases: qué puedo cocinar, recomendar recetas, aprovechar nevera, ideas de comida
+
+### `copy_menu_week`
+
+Copy meals from a saved week to an active week. Copiar un menú semanal.
+
+Takes the week containing source_date, keeps servings and preserves pinned meals in the destination.
+
+*writes, idempotent*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `source_date` | string | yes |  |
+| `week` | "current" \| "next" | no | `"next"` |
+
+Phrases: repetir menú, usar menú anterior, copiar a la próxima semana
 
 ### `set_menu_day_pinned`
 

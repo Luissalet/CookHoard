@@ -122,6 +122,26 @@ test('placing a recipe from its detail creates an empty week and preserves the o
   assert.equal(again.menu.days[3].servings, 3);
 });
 
+test('copying a menu keeps servings and the meals already pinned in the destination week', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const { recipe } = await callTool('save_recipe', { title: 'Repeatable stew', servings: 2, ingredients: ['arroz'], steps: ['Cook.'] });
+  const source = await callTool('set_menu_day', { day: 4, recipe_id: recipe.id, servings: 4, plan_if_missing: true });
+  const target = await callTool('plan_week', { week: 'next' });
+  await callTool('set_menu_day_pinned', { week: 'next', day: 5, pinned: true });
+
+  const args = { source_date: '2026-09-10' };
+  const copied = await callTool('copy_menu_week', args);
+  assert.equal(copied.week, '2026-09-14');
+  assert.deepEqual(copied.copied_days, [1, 2, 3, 4, 6, 7]);
+  assert.deepEqual(copied.menu.days[3], source.menu.days[3]);
+  assert.deepEqual(copied.menu.days[4], { ...target.menu.days[4], pinned: true });
+  assert.equal(copied.menu.source_uri, 'hoard://cookhoard/menu-day/2026-09-07');
+  assert.deepEqual(await callTool('copy_menu_week', args), copied);
+});
+
 test('replanning keeps pinned recipes and their servings only in the selected week', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

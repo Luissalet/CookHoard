@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import {
-  SEED_RECIPES, addDays, menuWeekKey, ingredientInfo, ingredientName, resolveName, resolveOrCreate, knownId, recipeTraits, recipeCost, reconcilePantry,
+  DEFAULT_STAPLES, SEED_RECIPES, addDays, menuWeekKey, planWeek, ingredientInfo, ingredientName, resolveName, resolveOrCreate, knownId, recipeTraits, recipeCost, reconcilePantry,
 } from '@cookhoard/core';
 import { today } from '../clock.mjs';
 
@@ -50,6 +50,34 @@ export function saveMenuWeek(state, date, week, plan) {
     if (state.nextMenu?.week === current) state.menu = state.nextMenu;
     state.nextMenu = { week, plan };
   }
+}
+
+export function copyMenuDays(state, date, week, sourceDays, sourceUri) {
+  const existing = freshWeek(state, week);
+  const recipes = recipesOf(state);
+  const byId = new Map(recipes.map((recipe) => [recipe.id, recipe]));
+  const copied = [];
+  const skipped = [];
+  const pinnedDays = Array.from({ length: 7 }, (_, index) => {
+    const current = existing?.days[index];
+    const source = sourceDays[index];
+    const recipe = source && byId.get(source.recipeId);
+    if (!source || current?.pinned) return current;
+    if (!recipe) {
+      skipped.push(index + 1);
+      return current;
+    }
+    copied.push(index + 1);
+    const servings = source.servings && recipe.servings ? { servings: source.servings } : {};
+    return { label: `D${index + 1}`, recipeId: recipe.id, title: recipe.title, ...servings };
+  });
+  const result = { status: copied.length ? 'copied' : 'unchanged', copied_days: copied, skipped_days: skipped, changed: false };
+  if (!copied.length) return result;
+  const month = Number(week.slice(5, 7));
+  const plan = { ...planWeek(recipes, { month, pantry: pantryIds(state), staples: DEFAULT_STAPLES, pinnedDays }), source_uri: sourceUri };
+  if (JSON.stringify(plan) === JSON.stringify(existing)) return result;
+  saveMenuWeek(state, date, week, plan);
+  return { ...result, changed: true };
 }
 
 export function archiveMenuSnapshot(state, plan) {

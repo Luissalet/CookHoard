@@ -49,6 +49,20 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
     const result = await call('menu_archive_document', { week });
     if (result.status !== 'filed') throw new Error(t('menu.archiveUnavailable'));
   }, t('menu.archiveSaved'));
+  async function copyToNextWeek() {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await call('copy_menu_week', { source_date: state.data.week });
+      toast(t(result.copied_days.length ? 'menu.copiedDays' : 'menu.copyUnchanged', { count: result.copied_days.length }));
+      go('menu', 'next');
+    } catch (problem) {
+      setError(problem);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function togglePin(day, pinned) {
     setPinPending({ day, pinned });
     await act(() => call('set_menu_day_pinned', { day, week, pinned }));
@@ -66,6 +80,9 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
       <PageHeader title={t('menu')} sub={state.data ? t('menu.week', { date: fmtDate(state.data.week, lang, { day: 'numeric', month: 'long' }) }) : ''}>
         {week && <button className="btn btn-primary" onClick={plan} disabled={busy}><Icon name="menu" size={16} />{menu ? t('menu.replan') : t('menu.plan')}</button>}
         {week && menu && <button className="btn" onClick={addMissing} disabled={busy}><Icon name="shopping" size={16} />{t('menu.addMissing')}</button>}
+        {menu && week !== 'next' && <button className="btn" onClick={copyToNextWeek} disabled={busy}>
+          <Icon name="copy" size={16} />{t('menu.copyNextWeek')}
+        </button>}
         {week && menu && !archive?.current && <button className="btn" onClick={archiveMenu} disabled={busy}>
           <Icon name="receipt" size={16} />{t(archive ? 'menu.archiveUpdate' : 'menu.archive')}
         </button>}
@@ -73,6 +90,9 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
       <Segmented label={t('menu.selectWeek')} value={week}
         options={['current', 'next'].map((value) => ({ value, label: t(`menu.week.${value}`) }))}
         onChange={(value) => value === 'next' ? go('menu', 'next') : go('menu')} />
+      {menu?.source_uri?.startsWith('hoard://cookhoard/menu-day/') && <p className="small">
+        <button className="link" onClick={() => go('menu', 'date', menu.source_uri.split('/').at(-1))}>{t('menu.copySource')}</button>
+      </p>}
       {archive && <p className="small">
         <FamilySourceLink key={archive.uri} uri={archive.uri}>{t('menu.archiveOpen')}</FamilySourceLink>
         {week && !archive.current && <span className="muted"> · {t('purchase.archiveEarlier')}</span>}
