@@ -3,7 +3,8 @@ import crypto from 'node:crypto';
 import { draftToRecipe, parseRecipeText, platformOf } from '@cookhoard/core';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { nowIso } from '../clock.mjs';
-import { emit } from '../hub.mjs';
+import { callApp, emit } from '../hub.mjs';
+import { parse as parseFamilyUri } from '../hoard-commons/fam-open.js';
 import { importVideo } from '../importers/video.mjs';
 import { createDraft, findDraft } from '../importers/drafts.mjs';
 import { z, fail, tool, lexOf, recipeSummary } from './common.mjs';
@@ -47,6 +48,17 @@ export function acceptDraft(draftId, edits = {}) {
   return { recipe: recipeSummary(recipe, state), steps: recipe.steps, drafts_left: state.drafts.length };
 }
 
+async function importTextDraft({ text, title, url, use_model }) {
+  const parsed = parseRecipeText(text);
+  if (!parsed.ingredients.length && !parsed.steps.length && !use_model) fail('No he reconocido ingredientes ni pasos en el texto.');
+  const draft = await createDraft({ kind: 'text', title, url, canonicalUrl: url, sources: { text }, media: url ? { platform: platformOf(url) } : undefined, useModel: use_model });
+  if (!draft.ingredients.length && !draft.steps.length) {
+    updateKitchen((current) => { current.drafts = current.drafts.filter((d) => d.id !== draft.id); return current; });
+    fail(`No he reconocido una receta en el texto${draft.status_notes.model?.startsWith('no_model') ? ' y no hay modelo local para estructurarlo' : ''}.`);
+  }
+  return { status: 'draft', draft, summary: draftSummary(draft) };
+}
+
 export const IMPORT_TOOLS = [
   tool({ name: 'import_recipe_video', openWorld: true,
     schema: z.object({ url: z.url().refine((v) => /^https?:\/\//i.test(v), 'Usa un enlace HTTP o HTTPS.'), caption: z.string().max(20000).optional(), transcript_text: z.string().max(60000).optional(),
@@ -60,15 +72,32 @@ export const IMPORT_TOOLS = [
 
   tool({ name: 'import_recipe_text', schema: z.object({ text: z.string().trim().min(10).max(60000), title: z.string().trim().max(120).optional(), url: z.string().max(2000).optional(), use_model: z.boolean().default(true) }),
     description: 'Read a recipe from pasted text (Spanish or English) into a draft to review. Receta desde texto pegado.\nUnderstands ingredient lists with quantities, numbered steps, times and servings; unclear parts are filled by the local model when available and flagged. Nothing is saved until recipe_draft_accept.\nSinónimos: pega esta receta, receta de un mensaje, apunta esta receta, receta del WhatsApp, copiar receta',
-    run: async ({ text, title, url, use_model }) => {
-      const parsed = parseRecipeText(text);
-      if (!parsed.ingredients.length && !parsed.steps.length && !use_model) fail('No he reconocido ingredientes ni pasos en el texto.');
-      const draft = await createDraft({ kind: 'text', title, url, canonicalUrl: url, sources: { text }, media: url ? { platform: platformOf(url) } : undefined, useModel: use_model });
-      if (!draft.ingredients.length && !draft.steps.length) {
-        updateKitchen((current) => { current.drafts = current.drafts.filter((d) => d.id !== draft.id); return current; });
-        fail(`No he reconocido una receta en el texto${draft.status_notes.model?.startsWith('no_model') ? ' y no hay modelo local para estructurarlo' : ''}.`);
+    run: importTextDraft }),
+
+  tool({ name: 'import_recipe_family_link', openWorld: true,
+    schema: z.object({ uri: z.string().trim().min(1), use_model: z.boolean().default(true) }),
+    description: 'Import a saved family link as a recipe draft. Importar un enlace guardado.\nUse the family address of a saved link. Reads text already extracted by the library, keeps the source URL and opens a draft for review.\nSinónimos: importar enlace guardado, receta desde la biblioteca de enlaces',
+    run: async ({ uri, use_model }) => {
+      const target = parseFamilyUri(uri);
+      if (target?.app !== 'links' || target.kind !== 'link' || !target.id) {
+        fail('Introduce la dirección de un enlace guardado.', { code: 'invalid_family_link' });
       }
-      return { status: 'draft', draft, summary: draftSummary(draft) };
+
+      const pageSize = 20_000;
+      let text = '';
+      let title;
+      let url;
+      for (let offset = 0; offset < 60_000; offset += pageSize) {
+        const answer = await callApp('links', 'read_link', { id: target.id, offset, max_chars: pageSize }, { timeoutMs: 5000 });
+        if (!answer.ok) fail('La biblioteca de enlaces no ha podido leer el enlace.', { code: 'family_link_unavailable' });
+        const page = answer.result;
+        title ??= page?.title?.slice(0, 120);
+        url ??= /^https?:\/\//i.test(page?.url ?? '') ? page.url : undefined;
+        text += page?.text ?? '';
+        if (!page?.has_more) break;
+      }
+      if (!text.trim()) fail('El enlace guardado todavía no tiene texto.', { code: 'family_link_empty' });
+      return importTextDraft({ text, title, url, use_model });
     } }),
 
   tool({ name: 'recipe_drafts_list', readOnly: true, schema: z.object({}),

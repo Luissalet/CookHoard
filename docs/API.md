@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 61 tools (27 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 63 tools (27 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -57,8 +57,10 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`import_kitchen`](#import_kitchen)
 - [`recipe_publish`](#recipe_publish)
 - [`recipe_memory_status`](#recipe_memory_status)
+- [`recipe_export_document`](#recipe_export_document)
 - [`import_recipe_video`](#import_recipe_video)
 - [`import_recipe_text`](#import_recipe_text)
+- [`import_recipe_family_link`](#import_recipe_family_link)
 - [`recipe_drafts_list`](#recipe_drafts_list)
 - [`recipe_draft_get`](#recipe_draft_get)
 - [`recipe_draft_accept`](#recipe_draft_accept)
@@ -499,6 +501,20 @@ Reports published, missing or unavailable. A cached answer is flagged.
 
 Phrases: buscar receta en memoria, estado de publicación
 
+### `recipe_export_document`
+
+File a recipe in the family document archive. Archivar una receta como documento.
+
+Sends the recipe title, ingredients, steps and original family address. Returns the new or existing document address.
+
+*writes, idempotent, uses the network or other apps*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `recipe_id` | string | yes |  |
+
+Phrases: archivar receta, crear documento de receta, enviar al archivo
+
 ### `import_recipe_video`
 
 Read a recipe from a video or reel link into a draft to review. Receta desde un vídeo o reel.
@@ -533,6 +549,21 @@ Understands ingredient lists with quantities, numbered steps, times and servings
 | `use_model` | boolean | no | `true` |
 
 Phrases: pega esta receta, receta de un mensaje, apunta esta receta, receta del WhatsApp, copiar receta
+
+### `import_recipe_family_link`
+
+Import a saved family link as a recipe draft. Importar un enlace guardado.
+
+Use the family address of a saved link. Reads text already extracted by the library, keeps the source URL and opens a draft for review.
+
+*writes, uses the network or other apps*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `uri` | string | yes |  |
+| `use_model` | boolean | no | `true` |
+
+Phrases: importar enlace guardado, receta desde la biblioteca de enlaces
 
 ### `recipe_drafts_list`
 

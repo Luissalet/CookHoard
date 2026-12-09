@@ -32,7 +32,7 @@ export default function ImportScreen() {
 // ───────────────────────────── link / video ─────────────────────────────
 
 function LinkImport() {
-  const { t, go } = useApp();
+  const { t, lang, refreshCounts } = useApp();
   const [url, setUrl] = useState('');
   const [caption, setCaption] = useState('');
   const [useModel, setUseModel] = useState(true);
@@ -44,8 +44,14 @@ function LinkImport() {
   const submit = async (e) => {
     e.preventDefault(); setBusy(true); setError(null); setResult(null);
     try {
-      const out = caption.trim() ? await call('import_recipe_video', { url: url.trim(), caption, use_model: useModel }) : await call('import_recipe_url', { url: url.trim(), use_model: useModel });
+      const address = url.trim();
+      const out = address.startsWith('hoard://')
+        ? await call('import_recipe_family_link', { uri: address, use_model: useModel })
+        : caption.trim()
+          ? await call('import_recipe_video', { url: address, caption, use_model: useModel })
+          : await call('import_recipe_url', { url: address, use_model: useModel });
       setResult(out);
+      refreshCounts();
     } catch (err) { setError(err); }
     setBusy(false);
   };
@@ -53,8 +59,8 @@ function LinkImport() {
   return (
     <div className="stack">
       <form className="card form" onSubmit={submit}>
-        <p className="muted">{t('import.link.hint')}</p>
-        <Field label={t('import.url')}><input type="url" required value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" /></Field>
+                <p className="muted">{t('import.link.hint')} {lang === 'es' ? 'También admite la dirección de un enlace guardado en la familia.' : 'You can also use the address of a saved family link.'}</p>
+        <Field label={t('import.url')}><input type="text" inputMode="url" required value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" /></Field>
         <details><summary>{t('import.caption')}</summary><Field hint={t('import.caption.hint')}><textarea rows="4" value={caption} onChange={(e) => setCaption(e.target.value)} /></Field></details>
         <label className="check"><input type="checkbox" checked={useModel} onChange={(e) => setUseModel(e.target.checked)} />{t('import.useModel')}</label>
         <div className="actions"><button className="btn btn-primary" disabled={busy || !url.trim()}><Icon name="import" size={18} />{t('import.link.go')}</button></div>

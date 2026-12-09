@@ -6,10 +6,10 @@ La interfaz y el puente MCP usan el mismo catálogo de herramientas. Las llamada
 
 - `today_overview` muestra ideas para cenar, caducidades, menú y tareas pendientes. En Hoy puedes filtrar las sugerencias por tiempo, raciones o existencias. `what_to_cook` admite tiempo máximo, raciones, dietas, alérgenos y criterios de despensa.
 - `recipe_check` calcula cantidades para una receta y `menu_shopping_preview` calcula los déficits de los días elegidos usando el menú y la despensa. La vista del menú permite copiar el resultado o añadir las cantidades calculadas con `menu_shopping_add`. `shopping_remove` quita una línea de la lista y conserva sus existencias. `add_menu_missing` propone ingredientes para el menú semanal y `shopping_mark_bought` registra compras en la despensa.
-- Las herramientas de importación aceptan enlaces, texto, vídeo, JSON-LD y tickets. Los borradores de receta se abren en Importar para revisarlos antes de guardarlos.
+- Las herramientas de importación aceptan enlaces, texto, vídeo, JSON-LD y tickets. `import_recipe_family_link` convierte el texto de un enlace guardado en un borrador de receta. Los borradores de receta se abren en Importar para revisarlos antes de guardarlos.
 
 ## Familia
 
-- Las recetas tienen una dirección `hoard://cookhoard/recipe/{id}`. En la ficha se puede copiar la dirección y consultar «Relacionado en la familia».
+- Las recetas tienen una dirección `hoard://cookhoard/recipe/{id}`. En la ficha se puede copiar la dirección y consultar «Relacionado en la familia». `recipe_export_document` crea un documento con ingredientes, pasos y dirección de origen. Devuelve la dirección del documento archivado.
 - `recipe_publish` publica el título, los nombres de los ingredientes y la dirección de una receta propia cuando se pide expresamente. Repetir la acción con los mismos datos usa la misma clave. `recipe_memory_status` confirma si la dirección aparece en la memoria central y señala si la respuesta procede de la caché.
 - Si la memoria central no responde, la publicación puede quedar pendiente en el cliente común. La ficha muestra el estado y ofrece repetir el envío o la consulta.
