@@ -1,0 +1,76 @@
+import React, { useState } from 'react';
+import { call } from '../api.js';
+import { useApp } from '../App.jsx';
+import { useCopilotRefresh } from '../copilot-hooks.js';
+import { useAsync } from '../hooks.js';
+import { Badge, Empty, ErrorNote, Icon, Spinner } from '../components/ui.jsx';
+import './menu-shopping.css';
+
+const labels = {
+  es: { days: 'Días para la compra', all: 'Todos', none: 'Elige al menos un día.', copy: 'Copiar compra del menú', list: 'Ir a la lista de la compra', empty: 'Estos días no tienen ingredientes obligatorios.', unknown: 'Sin cantidad' },
+  en: { days: 'Shopping days', all: 'All', none: 'Choose at least one day.', copy: 'Copy menu shopping', list: 'Go to the shopping list', empty: 'These days have no required ingredients.', unknown: 'No quantity' },
+};
+
+export default function MenuShopping({ menu }) {
+  const { t, lang, go, toast } = useApp();
+  const copy = labels[lang] ?? labels.es;
+  const [excluded, setExcluded] = useState([]);
+  const days = menu.days.map((_, index) => index + 1);
+  const selected = days.filter((day) => !excluded.includes(day));
+  const signature = JSON.stringify(menu.days.map(({ recipeId, servings }) => [recipeId, servings]));
+  const preview = useAsync(() => selected.length ? call('menu_shopping_preview', { days: selected }) : null, [signature, selected.join(',')]);
+  useCopilotRefresh(preview.reload);
+  const data = preview.data?.days.join(',') === selected.join(',') ? preview.data : null;
+  const number = new Intl.NumberFormat(lang, { maximumSignificantDigits: 12 });
+  const quantity = (amount, unit) => amount == null ? '—' : [number.format(amount), unit].filter(Boolean).join(' ');
+  const status = { to_buy: 'to_buy', check_stock: 'check_stock', unknown_required_quantity: 'check_stock', covered: 'in_stock', assumed_staple: 'assumed_staple' };
+  const toggle = (day) => setExcluded((current) => current.includes(day) ? current.filter((value) => value !== day) : [...current, day]);
+
+  async function copyPreview() {
+    try {
+      await navigator.clipboard.writeText(data.text);
+      toast(t('copied'));
+    } catch {
+      toast(data.text, 'warn');
+    }
+  }
+
+  return <section className="card menu-shopping">
+    <h2>{t('menu.totals')}</h2>
+    <fieldset className="menu-shopping__days">
+      <legend>{copy.days}</legend>
+      {days.map((day) => (
+        <label className="check menu-shopping__day" key={day}>
+          <input type="checkbox" checked={selected.includes(day)} onChange={() => toggle(day)} />{t(`day.${day}`)}
+        </label>
+      ))}
+      {excluded.length > 0 && <button className="btn btn-small" onClick={() => setExcluded([])}>{copy.all}</button>}
+    </fieldset>
+    {selected.length === 0 ? <Empty>{copy.none}</Empty> : <>
+      <ErrorNote error={preview.error} onRetry={preview.reload} t={t} />
+      {preview.loading && <Spinner label={t('loading')} />}
+      {!preview.loading && !preview.error && data && (data.rows.length ? (
+        <div className="table-wrap">
+          <table className="table">
+            <thead><tr><th>{t('recipe.ingredients')}</th><th>{t('menu.required')}</th><th>{t('menu.status.to_buy')}</th></tr></thead>
+            <tbody>{data.rows.map((row) => (
+              <tr key={JSON.stringify([row.ingredient_id, row.unit])}>
+                <th scope="row">{row.name}</th>
+                <td>{row.required == null ? copy.unknown : quantity(row.required, row.unit)}</td>
+                <td>
+                  {row.missing > 0 ? quantity(row.missing, row.unit) : <Badge tone={row.status === 'covered' ? 'ok' : 'neutral'}>{t(`menu.status.${status[row.status]}`)}</Badge>}
+                </td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      ) : <Empty>{copy.empty}</Empty>)}
+      <div className="actions">
+        <button className="btn" onClick={copyPreview} disabled={!data?.text || preview.loading || !!preview.error}>
+          <Icon name="copy" size={16} />{copy.copy}
+        </button>
+        <button className="btn" onClick={() => go('shopping')}>{copy.list}</button>
+      </div>
+    </>}
+  </section>;
+}

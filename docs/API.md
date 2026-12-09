@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 56 tools (25 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 57 tools (26 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -68,6 +68,7 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`ingredients_search`](#ingredients_search)
 - [`ingredient_add`](#ingredient_add)
 - [`ingredient_alias_add`](#ingredient_alias_add)
+- [`menu_shopping_preview`](#menu_shopping_preview)
 - [`ticket_import_text`](#ticket_import_text)
 - [`ticket_import_file`](#ticket_import_file)
 - [`ticket_import_mail`](#ticket_import_mail)
@@ -662,6 +663,20 @@ Future recipes and tickets with that text map to the ingredient without asking.
 | `ingredient` | string | yes |  |
 
 Phrases: esto significa, enseñar abreviatura, alias de ingrediente, PECH POLLO es pechuga
+
+### `menu_shopping_preview`
+
+Build a shopping preview for selected menu days. Compra para los días elegidos.
+
+Days run Monday=1 to Sunday=7. Returns known deficits, stock to check and a copyable list. It does not change the pantry or the shopping list.
+
+*read-only*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `days` | integer[] | no |  |
+
+Phrases: compra del menú, comprar para unos días, cantidades que faltan
 
 ### `ticket_import_text`
 
