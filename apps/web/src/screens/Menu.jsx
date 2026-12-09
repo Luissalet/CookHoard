@@ -3,19 +3,22 @@ import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import { useAsync } from '../hooks.js';
 import { Badge, Empty, ErrorNote, Field, Icon, Modal, PageHeader, Spinner } from '../components/ui.jsx';
+import { useFamilyArrival } from '../family.js';
 import { fmtDate, fmtMoney } from '../format.js';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 
 import MenuShopping from './MenuShopping.jsx';
 
 export default function Menu() {
-  const { t, lang, go, toast, refreshCounts } = useApp();
+  const { t, lang, go, toast, refreshCounts, route } = useApp();
   const state = useAsync(() => call('kitchen_state', {}), []);
   const cost = useAsync(() => call('menu_cost', {}).catch(() => null), [state.data?.menu?.days?.map((d) => `${d.recipeId}${d.servings ?? ''}`).join(',')]);
   const [picking, setPicking] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const menu = state.data?.menu;
+  const day = Number(route.params[0]);
+  const arrival = useFamilyArrival(Boolean(day), menu?.days[day - 1]?.title, () => {});
   useCopilotRefresh(() => { state.reload(); cost.reload(); });
   useCopilotContext(() => ({ view: { ...(picking ? { picking_day: picking.day } : {}) } }));
 
@@ -43,11 +46,12 @@ export default function Menu() {
             {menu.days.map((d, i) => {
               const dayCost = cost.data?.days?.[i]?.cost;
               return (
-                <article key={i} className="day card">
+                <article key={i} className="day card" ref={day === i + 1 ? arrival : null} tabIndex={day === i + 1 ? -1 : undefined}>
                   <h3>{t(`day.${i + 1}`)}</h3>
                   <button className="link day-title" onClick={() => go('recipes', d.recipeId)}>{d.title}</button>
                   <div className="meta">{d.servings ? <span>{d.servings} p.</span> : null}{dayCost && (dayCost.total > 0 || dayCost.complete) ? <span>{fmtMoney(dayCost.total, lang)}{dayCost.complete ? '' : ' *'}</span> : dayCost ? <span className="muted">{t('menu.noPrices')}</span> : null}</div>
                   <div className="actions">
+                    <button className="btn btn-small" onClick={() => go('recipes', d.recipeId, 'cook', ...(d.servings ? [d.servings] : []))}>{t('recipe.cook')}</button>
                     <button className="btn btn-small" onClick={() => change(i + 1)} disabled={busy}>{t('menu.change')}</button>
                     <button className="btn btn-small" onClick={() => setPicking({ day: i + 1, current: d })}>{t('menu.choose')}</button>
                   </div>

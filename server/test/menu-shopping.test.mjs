@@ -81,3 +81,19 @@ test('shopping from one recipe scales the deficit and keeps unknown quantities v
   assert.equal(items.find(({ name }) => name === 'Cebolla').qty, null);
   assert.equal((await callTool('pantry_list')).items[0].qty, 0.1);
 });
+
+test('placing a recipe from its detail creates an empty week and preserves the other planned days', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const { recipe } = await callTool('save_recipe', { title: 'Test dish from detail', servings: 2, steps: ['Cook'],
+    ingredients: [{ name: 'arroz', quantity: 200, unit: 'g' }] });
+  const result = await callTool('set_menu_day', { day: 4, recipe_id: recipe.id, servings: 4, plan_if_missing: true });
+  assert.equal(result.menu.days.length, 7);
+  assert.equal(result.menu.days[3].recipeId, recipe.id);
+  assert.equal(result.menu.days[3].servings, 4);
+  const again = await callTool('set_menu_day', { day: 4, recipe_id: recipe.id, servings: 3, plan_if_missing: true });
+  assert.deepEqual(again.menu.days.filter((_, index) => index !== 3), result.menu.days.filter((_, index) => index !== 3));
+  assert.equal(again.menu.days[3].servings, 3);
+});

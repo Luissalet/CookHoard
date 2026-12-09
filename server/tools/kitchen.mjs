@@ -159,11 +159,18 @@ export const KITCHEN_TOOLS = [
     } }),
 
   tool({ name: 'set_menu_day', idempotent: true,
-    schema: z.object({ day: z.number().int().min(1).max(7), recipe_id: z.string().min(1), servings: z.number().int().positive().optional() }),
-    description: 'Choose a recipe and servings for one day of this week’s menu (day 1 = Monday). Elegir plato y raciones.\nOmit servings to use the recipe’s own yield; an explicit target needs known recipe servings.\nSinónimos: elegir plato, raciones, personas, corregir menú, pon la tortilla el lunes',
-    run: ({ day, recipe_id, servings }) => {
+    schema: z.object({ day: z.number().int().min(1).max(7), recipe_id: z.string().min(1), servings: z.number().int().positive().optional(), plan_if_missing: z.boolean().default(false) }),
+    description: 'Choose a recipe and servings for one day of this week’s menu (day 1 = Monday). Elegir plato y raciones.\nOmit servings for the original yield. A target requires known base servings. With plan_if_missing, suggest the rest of the week when no menu exists.\nSinónimos: elegir plato, raciones, personas, corregir menú, pon la tortilla el lunes',
+    run: ({ day, recipe_id, servings, plan_if_missing }) => {
+      let created = false;
       const state = updateKitchen((current) => {
-        const plan = freshMenu(current) || fail('No hay un menú guardado para esta semana. Usa plan_week primero.');
+        let plan = freshMenu(current);
+        if (!plan && plan_if_missing) {
+          plan = planWeek(recipesOf(current), { pantry: pantryIds(current), staples: DEFAULT_STAPLES });
+          current.menu = { week: menuWeekKey(now()), plan };
+          created = true;
+        }
+        if (!plan) fail('No hay un menú guardado para esta semana. Usa plan_week primero.');
         const recipe = recipesOf(current).find((item) => item.id === recipe_id) || fail('Receta no encontrada.');
         if (!plan.days[day - 1]) fail('Ese día no existe en el menú guardado.');
         if (servings !== undefined && !(Number.isFinite(recipe.servings) && recipe.servings > 0)) {
@@ -174,6 +181,7 @@ export const KITCHEN_TOOLS = [
         if (servings !== undefined) plan.days[day - 1].servings = servings;
         return current;
       });
+      if (created) emit('cookhoard.menu.planned', { week: state.menu.week });
       return { week: state.menu.week, menu: state.menu.plan };
     } }),
 

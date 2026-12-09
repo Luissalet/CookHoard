@@ -230,7 +230,7 @@ Phrases: cambiar un día, sustituir receta, variar menú, otro plato para el mar
 
 Choose a recipe and servings for one day of this week’s menu (day 1 = Monday). Elegir plato y raciones.
 
-Omit servings to use the recipe’s own yield; an explicit target needs known recipe servings.
+Omit servings for the original yield. A target requires known base servings. With plan_if_missing, suggest the rest of the week when no menu exists.
 
 *writes, idempotent*
 
@@ -239,6 +239,7 @@ Omit servings to use the recipe’s own yield; an explicit target needs known re
 | `day` | integer | yes |  |
 | `recipe_id` | string | yes |  |
 | `servings` | integer | no |  |
+| `plan_if_missing` | boolean | no | `false` |
 
 Phrases: elegir plato, raciones, personas, corregir menú, pon la tortilla el lunes
 
