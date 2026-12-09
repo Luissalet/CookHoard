@@ -77,6 +77,23 @@ test('archiving a menu order keeps its exact address and reuses the saved docume
   assert.match(args.text, /Pedido: 3 ud.*Recibido: 2 ud/);
 });
 
+test('Today links to open orders from both weeks and removes them after receipt', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const order = await prepareOrder();
+  await callTool('menu_purchase_receive', { purchase_id: order.id, line_id: order.lines[0].line_id, quantity: 2 });
+  const { menu } = await callTool('kitchen_state');
+  await callTool('set_menu_day', { week: 'next', day: 4, recipe_id: menu.days[3].recipeId, servings: 4, plan_if_missing: true });
+  const { purchase: next } = await callTool('menu_purchase_prepare', { week: 'next', days: [4] });
+  const summary = async () => (await callTool('today_overview')).orders_pending;
+  assert.deepEqual((await summary()).orders.map(({ id, date, status }) => [id, date, status]),
+    [[order.id, '2026-09-10', 'partial'], [next.id, '2026-09-17', 'pending']]);
+  await callTool('menu_purchase_receive', { purchase_id: next.id, line_id: next.lines[0].line_id, quantity: 1 });
+  assert.deepEqual((await summary()).orders.map(({ id }) => id), [order.id]);
+});
+
 test('an imported receipt credits its order once, keeps pantry stock and prefills payment', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

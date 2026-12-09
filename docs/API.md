@@ -1356,7 +1356,9 @@ Phrases: cambia el presupuesto, presupuesto semanal de 80, ordena la compra, usa
 
 ### `today_overview`
 
-What matters today: food about to expire, dinner ideas, menu, shopping, reviews. Resumen de hoy.
+What matters today: food about to expire, dinner ideas, menu, shopping, orders. Resumen de hoy.
+
+Includes outstanding orders for this week and next week.
 
 *read-only*
 

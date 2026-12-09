@@ -1,5 +1,5 @@
 // Status, settings, the "Hoy" overview and the link to the price watcher app.
-import { getSettings, pantryView, whatToCook, menuWeekKey, normaliseSections, SECTION_IDS, SECTIONS, CATEGORIES } from '@cookhoard/core';
+import { addDays, getSettings, pantryView, whatToCook, menuWeekKey, normaliseSections, SECTION_IDS, SECTIONS, CATEGORIES } from '@cookhoard/core';
 import { isShoppingPending } from '@cookhoard/core';
 import { readKitchen, updateKitchen, dataDir } from '../store.mjs';
 import { now, today } from '../clock.mjs';
@@ -8,7 +8,7 @@ import { detectTools } from '../media.mjs';
 import { serviceAvailable } from '../hoard-commons/fam-services.js';
 import { schedulerStatus } from '../scheduler.mjs';
 import { version } from '../version.mjs';
-import { z, tool, recipesOf, freshWeek } from './common.mjs';
+import { z, tool, recipesOf, freshWeek, menuPurchaseStatus } from './common.mjs';
 import { reviewQueue } from '../tickets.mjs';
 import { menuCost } from './costs.mjs';
 
@@ -60,15 +60,25 @@ export function applySettings(patch) {
 /** Everything the "Hoy" screen shows. Local only: no calls to other apps. */
 export function todayView(state, { dinners = 3 } = {}) {
   const day = today();
+  const date = now();
+  const week = menuWeekKey(date);
+  const next = addDays(week, 7);
   const pantry = pantryView(state, day);
   const expiring = pantry.filter((p) => p.days_left !== null && p.days_left <= 3).map((p) => ({ id: p.ingredientId, name: p.name, days_left: p.days_left, level: p.level, location: p.location, expiry_kind: p.expiry_kind, leftover: !!p.leftover }));
   const dinner = whatToCook(state, recipesOf(state), { limit: dinners }, day);
-  const plan = freshWeek(state, menuWeekKey(now()));
-  const dow = (now().getDay() + 6) % 7;
+  const plan = freshWeek(state, week);
+  const dow = (date.getDay() + 6) % 7;
   const planned = plan?.days?.[dow] ?? null;
   const cost = menuCost(state);
+  const pendingOrders = (state.menuPurchases ?? []).flatMap((order) => {
+    if (order.week !== week && order.week !== next) return [];
+    const status = menuPurchaseStatus(order);
+    if (status === 'received') return [];
+    return [{ id: order.id, date: addDays(order.week, order.days[0] - 1), status, additional: Boolean(order.parent_id) }];
+  }).sort((a, b) => a.date.localeCompare(b.date) || a.status.localeCompare(b.status));
   return { date: day, expiring, dinner: { options: dinner.options, leftovers: dinner.leftovers }, menu_today: planned ? { day: dow + 1, recipe_id: planned.recipeId, title: planned.title, servings: planned.servings ?? null } : null,
     menu_planned: !!plan, shopping_to_buy: state.shopping.filter(isShoppingPending).length, drafts_pending: state.drafts.length, review_queue: reviewQueue(state).length,
+    orders_pending: { count: pendingOrders.length, orders: pendingOrders.slice(0, 3) },
     week_budget: getSettings(state).weeklyBudget, menu_cost: cost ? { total: cost.total, complete: cost.complete } : null };
 }
 
@@ -99,7 +109,7 @@ export const SYSTEM_TOOLS = [
     run: ({ settings }) => ({ settings: applySettings(settings) }) }),
 
   tool({ name: 'today_overview', readOnly: true, schema: z.object({ dinners: z.number().int().min(1).max(10).default(3) }),
-    description: 'What matters today: food about to expire, dinner ideas, menu, shopping, reviews. Resumen de hoy.\nSinónimos: qué hay hoy, qué toca hoy, resumen de la cocina, qué caduca y qué cenamos',
+    description: 'What matters today: food about to expire, dinner ideas, menu, shopping, orders. Resumen de hoy.\nIncludes outstanding orders for this week and next week.\nSinónimos: qué hay hoy, qué toca hoy, resumen de la cocina, qué caduca y qué cenamos',
     run: ({ dinners }) => todayView(readKitchen(), { dinners }) }),
 
   tool({ name: 'tantalus_watch_add', openWorld: true, schema: z.object({ url: z.url().refine((v) => /^https?:\/\//i.test(v), 'Usa un enlace HTTP o HTTPS.'), label: z.string().trim().max(200).optional(), watcher_id: z.string().max(60).optional() }),

@@ -24,6 +24,7 @@ La interfaz y el puente MCP usan el mismo catálogo de herramientas. Las llamada
 - `menu_shopping_preview` devuelve el identificador y el estado del pedido para los días consultados. `menu_purchase_get` incluye la fecha del primer día, que abre el menú de origen.
 - `menu_purchase_remainder` recalcula las necesidades de los días del pedido con el menú y existencias actuales y descuenta las entregas pendientes de esos mismos días. `menu_purchase_supplement` prepara un pedido adicional con el resto y lo enlaza al original.
 - `menu_purchase_archive_document` guarda una copia con las cantidades del pedido y su enlace de vuelta. Devuelve la dirección del documento y la revisión archivada. La ficha conserva esa dirección al volver a abrirla.
+- `today_overview` incluye el total de pedidos pendientes de esta semana y la próxima, y los primeros ordenados por fecha. Cada resultado identifica la ficha y su estado de recepción.
 
 ## Familia
 

@@ -34,11 +34,25 @@ export default function Today() {
   }) : null, [minutes, servings, onlyHave]);
   const dinner = filtered ? (!suggestions.loading && !suggestions.error ? suggestions.data : null) : v?.dinner;
   const week = spending.data?.week;
+  const orders = v?.orders_pending?.orders ?? [];
   const pending = v ? [
+    ...orders.map((order) => ({ key: order.id,
+      text: t(order.additional ? 'today.additionalOrder' : 'today.order', { date: fmtDate(order.date, lang) }),
+      to: ['shopping', 'orders', order.id], status: order.status })),
+    v.orders_pending?.count > orders.length ? { text: t('today.allOrders'), to: ['shopping', 'orders'] } : null,
     v.drafts_pending ? { text: t('today.drafts', { n: v.drafts_pending }), to: ['import', 'drafts'] } : null,
     v.review_queue ? { text: t('today.review', { n: v.review_queue }), to: ['import', 'ticket'] } : null,
     v.shopping_to_buy ? { text: t('today.shopping', { n: v.shopping_to_buy }), to: ['shopping'] } : null,
   ].filter(Boolean) : [];
+  const pendingCard = <section className={orders.length ? 'card span-2' : 'card'}>
+    <h2><Icon name="info" /> {t('today.pending')}</h2>
+    {pending.length === 0 ? <Empty icon="check">{t('today.allclear')}</Empty> : (
+      <ul className="rows">{pending.map((item) => <li key={item.key ?? item.text}>
+        <button className="link" onClick={() => go(...item.to)}>{item.text}</button>
+        {item.status ? <Badge tone={item.status === 'partial' ? 'info' : 'neutral'}>{t(`purchase.orderStatus.${item.status}`)}</Badge> : <Icon name="right" size={16} />}
+      </li>)}</ul>
+    )}
+  </section>;
 
   async function eatLeftovers(ingredientId, servings) {
     setConsuming(true);
@@ -62,6 +76,7 @@ export default function Today() {
       {!v && overview.loading ? <Spinner label={t('loading')} /> : null}
       {v ? (
         <div className="grid-today">
+          {orders.length > 0 && pendingCard}
           <section className="card span-2">
             <h2><Icon name="flame" /> {t('today.dinner')}</h2>
             <ErrorNote error={consumeError} t={t} />
@@ -167,12 +182,7 @@ export default function Today() {
             {spending.data?.ledger?.available ? <p className="small muted">{t('today.ledger.food')}: {fmtMoney(spending.data.ledger.spent, lang)}</p> : null}
           </section>
 
-          <section className="card">
-            <h2><Icon name="info" /> {t('today.pending')}</h2>
-            {pending.length === 0 ? <Empty icon="check">{t('today.allclear')}</Empty> : (
-              <ul className="rows">{pending.map((p) => <li key={p.text}><button className="link" onClick={() => go(...p.to)}>{p.text}</button><Icon name="right" size={16} /></li>)}</ul>
-            )}
-          </section>
+          {orders.length === 0 && pendingCard}
         </div>
       ) : null}
     </>
