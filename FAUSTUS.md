@@ -15,6 +15,7 @@ La interfaz y el puente MCP usan el mismo catálogo de herramientas. Las llamada
 - `shopping_import_text` añade una lista desde texto con un artículo por línea o con casillas. Conserva las existencias, convierte unidades compatibles y mantiene la mayor cantidad pendiente. Devuelve los artículos añadidos y los que necesitan revisar sus unidades.
 - `settings_set` acepta `agendaMenu` para mostrar u ocultar los próximos platos en la agenda personal de familia. `GET /api/family/agenda` ofrece entradas de día completo. La dirección `hoard://cookhoard/menu-day/<fecha>` abre la fecha, que también se puede consultar con `kitchen_state` y `day_date`.
 - Compra permite seleccionar toda la lista, ajustar la selección y registrar los artículos elegidos con una llamada a `shopping_mark_bought`.
+- `menu_purchase_prepare` abre un pedido con las cantidades que faltan para los días y raciones elegidos. `menu_purchase_list` y `menu_purchase_get` consultan la ficha, que se abre con `hoard://cookhoard/menu-purchase/<id>`. `menu_purchase_receive` registra una entrega parcial en la despensa. El faltante para cocinar se recalcula con las existencias actuales.
 
 ## Familia
 

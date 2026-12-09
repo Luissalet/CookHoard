@@ -1,0 +1,91 @@
+import React, { useState } from 'react';
+import { call } from '../api.js';
+import { useApp } from '../App.jsx';
+import { useFamilyArrival } from '../family.js';
+import { fmtDate, fmtQty } from '../format.js';
+import { useAsync } from '../hooks.js';
+import { Empty, ErrorNote, Field, Icon, PageHeader, Spinner } from '../components/ui.jsx';
+
+export default function MenuPurchases({ id }) {
+  const { go, lang, route, t, toast } = useApp();
+  const data = useAsync(() => id ? call('menu_purchase_get', { purchase_id: id }) : call('menu_purchase_list'), [id]);
+  const order = data.data?.purchase;
+  const orders = data.data?.purchases ?? [];
+  const weekLabel = (week) => t('menu.week', { date: fmtDate(week, lang) });
+  const arrival = useFamilyArrival(route.fromFamily && Boolean(id), order && weekLabel(order.week), (title) => toast(t('family.arrived', { title })));
+
+  return <>
+    <button className="link back" onClick={() => id ? go('shopping', 'orders') : go('shopping')}>
+      <Icon name="left" size={16} />{t(id ? 'purchase.orders' : 'shopping')}
+    </button>
+    <PageHeader title={t(id ? 'purchase.title' : 'purchase.orders')} sub={order ? weekLabel(order.week) : ''} arrivalRef={arrival} />
+    <ErrorNote error={data.error} onRetry={data.reload} t={t} />
+    {!data.data && data.loading && <Spinner label={t('loading')} />}
+    {order && <MenuPurchaseDetail key={order.id} order={order} onUpdate={(purchase) => data.setData({ purchase })} />}
+    {!id && data.data && (orders.length ? <ul className="rows card">
+      {orders.map((order) => <li key={order.id}>
+        <button className="link" onClick={() => go('shopping', 'orders', order.id)}>
+          {weekLabel(order.week)} · {order.days.map((day) => t(`day.${day}`)).join(', ')}
+        </button>
+        <span className="muted small">{order.lines.map((line) => line.name).join(', ')}</span>
+      </li>)}
+    </ul> : <Empty icon="shopping">{t('purchase.empty')}</Empty>)}
+  </>;
+}
+
+function MenuPurchaseDetail({ order, onUpdate }) {
+  const { lang, t, toast, refreshCounts } = useApp();
+  const [lineId, setLineId] = useState('');
+  const [quantity, setQuantity] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const shown = (amount, unit) => amount === null ? t('menu.status.check_stock') : `${fmtQty(amount, lang)} ${unit}`;
+  const line = order.lines.find((entry) => entry.line_id === lineId) ?? order.lines.find((entry) => entry.received < entry.quantity) ?? order.lines[0];
+
+  async function receive(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const { purchase } = await call('menu_purchase_receive', { purchase_id: order.id, line_id: line.line_id, quantity: Number(quantity) });
+      onUpdate(purchase);
+      setQuantity('');
+      refreshCounts();
+      toast(t('purchase.receivedOk'));
+    } catch (problem) {
+      setError(problem.code === 'purchase_unit' ? new Error(t('purchase.unitError')) : problem);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="card">
+    <div className="table-wrap">
+      <table className="table purchase-lines">
+        <thead><tr><th>{t('pantry.name')}</th><th>{t('purchase.ordered')}</th><th>{t('purchase.received')}</th><th>{t('purchase.missing')}</th></tr></thead>
+        <tbody>{order.lines.map((entry) => <tr key={entry.line_id}>
+          <th scope="row">{entry.name}</th>
+          <td>{shown(entry.quantity, entry.unit)}</td>
+          <td>{shown(entry.received, entry.unit)}</td>
+          <td>{shown(entry.missing, entry.unit)}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+    <form className="form" onSubmit={receive}>
+      <ErrorNote error={error} t={t} />
+      <div className="two">
+        <Field label={t('pantry.name')}>
+          <select value={line?.line_id ?? ''} onChange={(event) => { setLineId(event.target.value); setQuantity(''); }}>
+            {order.lines.map((entry) => <option key={entry.line_id} value={entry.line_id}>{entry.name}</option>)}
+          </select>
+        </Field>
+        <Field label={`${t('purchase.quantity')} (${line?.unit ?? ''})`}>
+          <input type="number" step="any" value={quantity} onChange={(event) => setQuantity(event.target.value)} />
+        </Field>
+      </div>
+      <div className="actions"><button type="submit" className="btn btn-primary" disabled={busy || !line || !quantity}>
+        {busy ? t('loading') : t('purchase.record')}
+      </button></div>
+    </form>
+  </section>;
+}

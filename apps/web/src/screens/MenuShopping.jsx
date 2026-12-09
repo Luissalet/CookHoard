@@ -54,6 +54,20 @@ export default function MenuShopping({ menu, week }) {
     }
   }
 
+  async function preparePurchase() {
+    setAdding(true);
+    setAddError(null);
+    try {
+      const { purchase } = await call('menu_purchase_prepare', { days: selected, week });
+      if (purchase) go('shopping', 'orders', purchase.id);
+      else toast(t('purchase.none'), 'warn');
+    } catch (error) {
+      setAddError(error);
+    } finally {
+      setAdding(false);
+    }
+  }
+
   return <section className="card menu-shopping">
     <h2>{t('menu.totals')}</h2>
     {week === 'next' && <p className="muted small">{t('menu.nextStock')}</p>}
@@ -93,6 +107,9 @@ export default function MenuShopping({ menu, week }) {
         </button>
         <button className="btn" onClick={copyPreview} disabled={!data?.text || preview.loading || !!preview.error}>
           <Icon name="copy" size={16} />{copy.copy}
+        </button>
+        <button className="btn" onClick={preparePurchase} disabled={adding || preview.loading || !!preview.error || !data?.rows.some((row) => row.missing > 0)}>
+          {t('purchase.prepare')}
         </button>
         <button className="btn" onClick={() => go('shopping')}>{copy.list}</button>
       </div>

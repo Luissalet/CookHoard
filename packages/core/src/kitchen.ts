@@ -119,11 +119,30 @@ export const DEFAULT_SETTINGS: KitchenSettings = {
   hub: {},
 };
 
+export interface MenuPurchaseLine {
+  line_id: string;
+  ingredient_id: string;
+  name: string;
+  unit: string;
+  required: number;
+  quantity: number;
+  received: number;
+}
+
+export interface MenuPurchase {
+  id: string;
+  revision: number;
+  week: string;
+  days: number[];
+  lines: MenuPurchaseLine[];
+}
+
 export interface KitchenV2 {
   version: 2;
   shopping: ShoppingItem[];
   menu: { week: string; plan: MenuPlan } | null;
   nextMenu?: KitchenV2['menu'];
+  menuPurchases?: MenuPurchase[];
   recipes: Recipe[];
   makes: Make[];
   savedIds: string[];
@@ -188,6 +207,7 @@ export function normalizeKitchen(parsed: any): KitchenV2 {
     menu: (parsed.menu as KitchenV2['menu']) ?? null,
     ...(isObject(parsed.nextMenu) && typeof parsed.nextMenu.week === 'string' && Array.isArray((parsed.nextMenu.plan as MenuPlan)?.days)
       ? { nextMenu: parsed.nextMenu as KitchenV2['nextMenu'] } : {}),
+    ...(Array.isArray(parsed.menuPurchases) ? { menuPurchases: parsed.menuPurchases as MenuPurchase[] } : {}),
     recipes: (parsed.recipes as Recipe[]) ?? [],
     makes: (parsed.makes as Make[]) ?? [],
     savedIds: (parsed.savedIds as string[]) ?? [],

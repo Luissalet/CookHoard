@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 69 tools (28 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 73 tools (30 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -81,6 +81,10 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`menu_shopping_preview`](#menu_shopping_preview)
 - [`menu_shopping_add`](#menu_shopping_add)
 - [`recipe_shopping_add`](#recipe_shopping_add)
+- [`menu_purchase_prepare`](#menu_purchase_prepare)
+- [`menu_purchase_list`](#menu_purchase_list)
+- [`menu_purchase_get`](#menu_purchase_get)
+- [`menu_purchase_receive`](#menu_purchase_receive)
 - [`ticket_import_text`](#ticket_import_text)
 - [`ticket_import_file`](#ticket_import_file)
 - [`ticket_import_mail`](#ticket_import_mail)
@@ -868,6 +872,63 @@ Adds measured deficits and lists any absent ingredients that need a quantity che
 | `servings` | integer | no |  |
 
 Phrases: compra de una receta, añadir lo que falta, reponer ingredientes
+
+### `menu_purchase_prepare`
+
+Prepare an order for the measured deficits of chosen menu days. Preparar pedido del menú.
+
+Keeps the days, scaled amounts and units. Reopens an unfinished order for the same days.
+
+*writes, idempotent*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `week` | "current" \| "next" | no |  |
+| `days` | integer[] | no |  |
+
+Phrases: pedir la compra, pedido del menú, preparar pedido
+
+### `menu_purchase_list`
+
+List orders prepared from the weekly menu. Pedidos del menú.
+
+Returns their original amounts, received quantities and current kitchen deficits.
+
+*read-only*
+
+No arguments.
+
+Phrases: ver pedidos de cocina, compras pedidas, pedidos pendientes
+
+### `menu_purchase_get`
+
+Read a menu order with ordered, received and missing quantities. Ver pedido de cocina.
+
+The cooking deficit uses current pantry stock, whereas received is the total registered on this order.
+
+*read-only*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `purchase_id` | string | yes |  |
+
+Phrases: cuánto pedí, cuánto llegó, qué falta para cocinar
+
+### `menu_purchase_receive`
+
+Record a full or partial delivery for one order line. Registrar una entrega del pedido.
+
+Adds only the received quantity to the pantry in the original unit and updates the order.
+
+*writes*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `purchase_id` | string | yes |  |
+| `line_id` | string | yes |  |
+| `quantity` | number | yes |  |
+
+Phrases: recibir parte del pedido, apuntar entrega, llegaron unidades
 
 ### `ticket_import_text`
 

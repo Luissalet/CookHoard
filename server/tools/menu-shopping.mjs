@@ -7,7 +7,7 @@ import { fail, freshWeek, menuWeek, menuWeekArg, nameOf, pantryIds, recipesOf, t
 
 const schema = z.object({ week: menuWeekArg, days: z.array(z.number().int().min(1).max(7)).optional() });
 
-function menuPreview(state, days, week) {
+export function menuPreview(state, days, week) {
   const menu = freshWeek(state, week) || fail('No hay un menú guardado para esta semana.');
   const coverage = menuIngredients(menu, recipesOf(state), pantryIds(state), days);
   addStockCoverage(coverage, state.shopping, DEFAULT_STAPLES);

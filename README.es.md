@@ -29,6 +29,7 @@ CookHoard es una aplicación web local (Express y React, en `http://127.0.0.1:52
 - En **Compra**, pulsa la etiqueta de precio de un artículo para vigilarlo. El formulario incluye el nombre del artículo. Añade la página del producto y usa el enlace para abrir la ficha del producto vigilado.
 - En **Compra**, usa **Pegar lista** para añadir varios artículos de una vez. Pon uno por línea, con la cantidad si la sabes. Si la lista tiene casillas, se añaden los artículos sin marcar. Volver a pegar la misma lista conserva las cantidades y las existencias de la despensa. Disponible por MCP con `shopping_import_text`.
 - **Seleccionar toda la compra** marca todos los artículos de la lista. Puedes cambiar la selección de cada artículo o quitar la selección antes de registrar la compra.
+- Usa **Preparar pedido** para las cantidades que faltan en los días de menú elegidos. En **Compra → Pedidos del menú**, registra cada entrega y consulta la cantidad pedida, la recibida y la que aún falta para cocinar.
 - Diccionario propio de ingredientes: los desconocidos se crean al vuelo; puedes añadir ingredientes con categoría, alias y vida útil, y enseñar alias (por ejemplo una abreviatura de ticket) que valen desde entonces para recetas y tickets.
 
 **Tickets y precios**

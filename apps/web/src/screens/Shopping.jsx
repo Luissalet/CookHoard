@@ -3,6 +3,7 @@ import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import ShoppingComparison from '../components/ShoppingComparison.jsx';
 import PriceWatch from '../components/PriceWatch.jsx';
+import MenuPurchases from './MenuPurchases.jsx';
 import { FamilySourceLink, useFamilyArrival } from '../family.js';
 import { useAsync } from '../hooks.js';
 import { Empty, ErrorNote, Field, Icon, Modal, PageHeader, Spinner } from '../components/ui.jsx';
@@ -10,7 +11,13 @@ import { fmtMoney, fmtQty } from '../format.js';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 
 export default function Shopping() {
-  const { t, lang, toast, refreshCounts, route } = useApp();
+  const { route } = useApp();
+  if (route.params[0] === 'orders') return <MenuPurchases key={route.params[1] ?? ''} id={route.params[1]} />;
+  return <ShoppingList />;
+}
+
+function ShoppingList() {
+  const { t, lang, go, toast, refreshCounts, route } = useApp();
   const list = useAsync(() => call('shopping_list', {}), []);
   const [picked, setPicked] = useState(new Set());
   const [entry, setEntry] = useState('');
@@ -92,6 +99,7 @@ export default function Shopping() {
   return (
     <>
       <PageHeader title={t('shopping')} sub={data ? `${data.count}` : ''} arrivalRef={route.fromFamily ? arrival : undefined}>
+        <button type="button" className="btn no-print" onClick={() => go('shopping', 'orders')}><Icon name="shopping" size={16} />{t('purchase.orders')}</button>
         <button className="btn" onClick={() => copy(data.text)} disabled={!data?.count}><Icon name="copy" size={16} />{t('shopping.copyText')}</button>
         <button className="btn" onClick={() => copy(data.markdown)} disabled={!data?.count}><Icon name="copy" size={16} />{t('shopping.copyMd')}</button>
         <button className="btn" onClick={() => window.print()} disabled={!data?.count}><Icon name="print" size={16} />{t('shopping.print')}</button>

@@ -132,6 +132,10 @@
       {
         "uri": "hoard://cookhoard/menu-day/{id}",
         "path": "/?family=1#/menu/date/{id}"
+      },
+      {
+        "uri": "hoard://cookhoard/menu-purchase/{id}",
+        "path": "/?family=1#/shopping/orders/{id}"
       }
     ],
     "isolated_instance": {

@@ -422,6 +422,7 @@ export const KITCHEN_TOOLS = [
         current.priceBook = merge(current.priceBook, imported.priceBook);
         current.tickets = merge(current.tickets, imported.tickets);
         current.drafts = merge(current.drafts, imported.drafts);
+        if (imported.menuPurchases?.length) current.menuPurchases = merge(imported.menuPurchases, current.menuPurchases ?? []);
         current.shopping = mergeShopping(current.shopping, imported.shopping);
         current.savedIds = [...new Set([...current.savedIds, ...imported.savedIds])];
         current.learnedAliases = { ...current.learnedAliases, ...imported.learnedAliases };
