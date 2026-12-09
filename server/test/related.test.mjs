@@ -14,7 +14,7 @@ import { OWNERS } from '../hoard-commons/fam-services.js';
 import { forget } from '../hoard-commons/fam-related.js';
 import { forget as forgetOpen } from '../hoard-commons/fam-open.js';
 import { relatedQuery, recipeUri, RELATED_SCOPE } from '../related.mjs';
-import { FamilyRelated, FamilyLinks, relatedAttributes, recipeUri as pageRecipeUri } from '../../apps/web/src/family.js';
+import { FamilyRelated, FamilyLinks, familyRecipeSource, relatedAttributes, recipeUri as pageRecipeUri } from '../../apps/web/src/family.js';
 import { scratch, fakeHub, fixedClock } from './helpers.mjs';
 
 const RECALL = `${OWNERS.know}.mopple_recall`;
@@ -145,7 +145,17 @@ test('the recipe page mounts <hoard-related> with the URI only and links the fam
   assert.equal(note, '<small class="muted" data-family-links="">Ver hoard://links/link/7</small>');
   const page = fs.readFileSync(new URL('../../apps/web/src/screens/Recipes.jsx', import.meta.url), 'utf8');
   assert.match(page, /import \{ FamilyLinks, FamilyRelated, FamilySourceLink, useFamilyArrival \} from '\.\.\/family\.js';/);
-  assert.match(page, /<FamilyRelated recipeId=\{r\.id\} lang=\{lang\} t=\{t\} onCount=\{setRelatedCount\} \/>/);
+  assert.match(page, /<FamilyRelated key=\{r\.id\} recipeId=\{r\.id\} lang=\{lang\} t=\{t\} onCount=\{setRelatedCount\} onImport=\{importRelated\} \/>/);
   assert.match(page, /<FamilyLinks as="p" className="muted" key=\{r\.description\}>\{r\.description\}<\/FamilyLinks>/);
   assert.match(page, /<FamilyLinks as="small" className="muted" key=\{m\.notes\}>/);
+});
+
+test('related recipe imports keep the exact document page and recognise saved links', () => {
+  assert.deepEqual(familyRecipeSource('hoard://kafka/document/fixture', 'page:2'), {
+    tool: 'import_recipe_family_document', uri: 'hoard://kafka/document/fixture#page%3A2',
+  });
+  assert.deepEqual(familyRecipeSource('hoard://links/link/fixture'), {
+    tool: 'import_recipe_family_link', uri: 'hoard://links/link/fixture',
+  });
+  assert.equal(familyRecipeSource('hoard://cookhoard/recipe/fixture'), null);
 });

@@ -258,6 +258,8 @@ details > summary { cursor: pointer; color: var(--hoard-text-muted); margin-bott
 
 /* Leave room for the family launcher and keep long imported text within its column. */
 .family-related { margin-block: 0 72px; min-inline-size: 0; }
+.family-import-actions .btn { max-inline-size: 100%; text-align: start; white-space: normal; }
+.family-import-actions .btn span { min-inline-size: 0; overflow-wrap: anywhere; }
 .recipe-head > div { min-inline-size: 0; }
 [data-family-links], .recipe-head h1 { overflow-wrap: anywhere; }
 [data-hoard-arrived] { outline: 2px solid var(--hoard-accent); outline-offset: 3px; }

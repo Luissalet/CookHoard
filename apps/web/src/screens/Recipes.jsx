@@ -195,6 +195,11 @@ function RecipeDetail({ id }) {
     }
   };
   const toggleSaved = async () => { await call('set_recipe_saved', { recipe_id: id, saved: !r.saved }); recipe.reload(); };
+  async function importRelated({ tool, uri }) {
+    const { draft } = await call(tool, { uri });
+    refreshCounts();
+    go('import', 'drafts', draft.id);
+  }
   const remove = async () => { if (window.confirm(t('recipe.delete.confirm'))) { await call('delete_recipe', { recipe_id: id }); go('recipes'); } };
 
   return (
@@ -306,7 +311,7 @@ function RecipeDetail({ id }) {
           )}
         </section>
       </div>
-      <FamilyRelated recipeId={r.id} lang={lang} t={t} onCount={setRelatedCount} />
+      <FamilyRelated key={r.id} recipeId={r.id} lang={lang} t={t} onCount={setRelatedCount} onImport={importRelated} />
       {cooked ? <CookedModal recipe={r} initialServings={servings} onClose={() => setCooked(false)} onDone={() => { setCooked(false); recipe.reload(); pantry.reload(); }} /> : null}
     </article>
   );

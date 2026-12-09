@@ -1,6 +1,7 @@
 // Spanish first, English second. Text that comes from the server (reasons, notes, explanations) is Spanish and shown as is.
 export const es = {
   'family.related': 'Relacionado en la familia', 'family.relatedCount': 'Relacionado ({n})',
+  'family.importRecipe': 'Importar receta · {title}',
   'family.slow': 'Sigue buscando…', 'family.unavailable': 'La memoria central no está disponible.',
   'family.error': 'La memoria central no ha podido contestar.',
   'menu.recipePlan': 'Poner en el menú', 'menu.recipeDay': 'Día del menú', 'menu.recipePlanned': 'Plato anotado para {day}',
@@ -48,6 +49,8 @@ export const es = {
   'import.error.invalid_family_link': 'Introduce la dirección de un enlace guardado.',
   'import.error.family_link_unavailable': 'La biblioteca no ha podido leer el enlace.',
   'import.error.family_link_empty': 'El enlace guardado todavía no tiene texto.',
+  'import.error.recipe_text_unrecognised': 'No se han reconocido ingredientes ni pasos en el texto.',
+  'import.error.recipe_text_no_model': 'No se ha reconocido una receta en el texto y el modelo local no está disponible.',
   'import.url': 'Enlace', 'import.caption': 'Descripción del vídeo (opcional)', 'import.caption.hint': 'Si la plataforma no deja leerla, pégala aquí.', 'import.text.hint': 'Pega una receta: ingredientes con cantidades y pasos, en castellano o en inglés.', 'import.text.go': 'Leer texto', 'import.useModel': 'Ayudarme con el modelo local si falta algo',
   'import.already': 'Esta receta ya está guardada.', 'import.pending': 'Ya había un borrador de este enlace.', 'import.open': 'Abrir receta', 'import.needs': 'No se pudo importar', 'import.setup': 'Ir a Ajustes',
   'draft.title': 'Revisar borrador', 'draft.titleField': 'Título', 'draft.confidence': 'Confianza', 'draft.high': 'alta', 'draft.medium': 'media', 'draft.low': 'baja', 'draft.missing': 'Falta: {list}', 'draft.ingredients': 'Ingredientes', 'draft.steps': 'Pasos', 'draft.evidence': 'De dónde sale', 'draft.unverified': 'Sin comprobar',
@@ -85,6 +88,7 @@ export const es = {
 
 export const en = {
   'family.related': 'Related across the family', 'family.relatedCount': 'Related ({n})',
+  'family.importRecipe': 'Import recipe · {title}',
   'family.slow': 'Still looking…', 'family.unavailable': 'Central memory is unavailable.',
   'family.error': 'Central memory could not answer.',
   'menu.recipePlan': 'Add to menu', 'menu.recipeDay': 'Menu day', 'menu.recipePlanned': 'Dish planned for {day}',
@@ -132,6 +136,8 @@ export const en = {
   'import.error.invalid_family_link': 'Enter the address of a saved link.',
   'import.error.family_link_unavailable': 'The library could not read the link.',
   'import.error.family_link_empty': 'The saved link has no text yet.',
+  'import.error.recipe_text_unrecognised': 'No ingredients or steps could be recognised in the text.',
+  'import.error.recipe_text_no_model': 'No recipe could be recognised in the text, and the local model is unavailable.',
   'import.url': 'Link', 'import.caption': 'Video description (optional)', 'import.caption.hint': 'If the platform does not let it be read, paste it here.', 'import.text.hint': 'Paste a recipe: ingredients with amounts and steps, in Spanish or English.', 'import.text.go': 'Read text', 'import.useModel': 'Use the local model to fill gaps',
   'import.already': 'This recipe is already saved.', 'import.pending': 'There was already a draft for this link.', 'import.open': 'Open recipe', 'import.needs': 'Could not import', 'import.setup': 'Go to Settings',
   'draft.title': 'Review draft', 'draft.titleField': 'Title', 'draft.confidence': 'Confidence', 'draft.high': 'high', 'draft.medium': 'medium', 'draft.low': 'low', 'draft.missing': 'Missing: {list}', 'draft.ingredients': 'Ingredients', 'draft.steps': 'Steps', 'draft.evidence': 'Where it comes from', 'draft.unverified': 'Unchecked',

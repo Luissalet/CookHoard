@@ -3,7 +3,8 @@
 //     the question itself (server/related.mjs: the title and the main ingredient names), so the page sends no text.
 //   - «Family links»: hoard://app/type/id written in a description or a cooking note becomes a link to that item.
 // Plain React.createElement (no JSX) so the Node tests can render it without a build.
-import { createElement, useEffect, useRef } from 'react';
+import { createElement, useEffect, useRef, useState } from 'react';
+import { ErrorNote, Icon, Spinner } from './components/ui.jsx';
 
 export const RELATED_SCRIPT = '/api/family/related.js';
 export const LINKS_SCRIPT = '/api/family/uri-links.js';
@@ -34,17 +35,37 @@ export function loadFamilyLinks() {
   return links;
 }
 
-export function FamilyRelated({ recipeId, lang, t, onCount }) {
+export function familyRecipeSource(uri, locator) {
+  if (uri.startsWith('hoard://links/link/')) return { tool: 'import_recipe_family_link', uri };
+  if (uri.startsWith('hoard://kafka/document/')) {
+    const fragment = locator && !uri.includes('#') ? `#${encodeURIComponent(locator)}` : '';
+    return { tool: 'import_recipe_family_document', uri: uri + fragment };
+  }
+  return null;
+}
+
+export function FamilyRelated({ recipeId, lang, t, onCount, onImport }) {
   const panel = useRef(null);
   const text = useRef(t);
   text.current = t;
+  const canImport = Boolean(onImport);
+  const [sources, setSources] = useState([]);
+  const [importing, setImporting] = useState(false);
+  const [importError, setImportError] = useState(null);
 
   useEffect(() => {
     const node = panel.current;
     let timer;
     function update() {
       clearTimeout(timer);
-      onCount?.(node.state === 'ready' ? node.data?.items?.length ?? 0 : 0);
+      const items = node.state === 'ready' ? node.data?.items ?? [] : [];
+      onCount?.(items.length);
+      if (canImport) {
+        setSources(items.flatMap(({ uri, locator, title }) => {
+          const source = familyRecipeSource(uri, locator);
+          return source ? [{ ...source, title }] : [];
+        }));
+      }
       if (node.state === 'loading') {
         timer = setTimeout(() => {
           const message = node.shadowRoot?.querySelector('.live');
@@ -83,10 +104,31 @@ export function FamilyRelated({ recipeId, lang, t, onCount }) {
       node.removeEventListener('hoard-related-state', update);
       node.removeEventListener('hoard-related-open', openRelated);
     };
-  }, [onCount]);
+  }, [onCount, canImport]);
+
+  async function importSource(source) {
+    setImporting(true);
+    setImportError(null);
+    try {
+      await onImport(source);
+    } catch (problem) {
+      const key = `import.error.${problem.code}`;
+      const message = t(key);
+      setImportError(message === key ? problem : new Error(message));
+    } finally {
+      setImporting(false);
+    }
+  }
 
   return createElement('section', { id: 'family-related', tabIndex: -1, className: 'family-related', 'data-testid': 'family-related' },
-    createElement(RELATED_TAG, { ...relatedAttributes(recipeId, lang), ref: panel }));
+    createElement(RELATED_TAG, { ...relatedAttributes(recipeId, lang), ref: panel }),
+    sources.length ? createElement('div', { className: 'actions family-import-actions' },
+      sources.map((source) => createElement('button', {
+        key: source.uri, type: 'button', className: 'btn', disabled: importing, onClick: () => importSource(source),
+      }, createElement(Icon, { name: 'import', size: 16 }), createElement('span', null, t('family.importRecipe', { title: source.title }))))
+    ) : null,
+    importing ? createElement(Spinner, { label: t('import.link.working') }) : null,
+    createElement(ErrorNote, { error: importError, t }));
 }
 
 /** Wraps static text; every family URI written in it turns into a link. `as` picks the tag. */

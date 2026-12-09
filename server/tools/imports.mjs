@@ -50,11 +50,15 @@ export function acceptDraft(draftId, edits = {}) {
 
 async function importTextDraft({ text, title, url, use_model }) {
   const parsed = parseRecipeText(text);
-  if (!parsed.ingredients.length && !parsed.steps.length && !use_model) fail('No he reconocido ingredientes ni pasos en el texto.');
+  if (!parsed.ingredients.length && !parsed.steps.length && !use_model) {
+    fail('No he reconocido ingredientes ni pasos en el texto.', { code: 'recipe_text_unrecognised' });
+  }
   const draft = await createDraft({ kind: 'text', title, url, canonicalUrl: url, sources: { text }, media: url && !url.startsWith('hoard://') ? { platform: platformOf(url) } : undefined, useModel: use_model });
   if (!draft.ingredients.length && !draft.steps.length) {
     updateKitchen((current) => { current.drafts = current.drafts.filter((d) => d.id !== draft.id); return current; });
-    fail(`No he reconocido una receta en el texto${draft.status_notes.model?.startsWith('no_model') ? ' y no hay modelo local para estructurarlo' : ''}.`);
+    const missingModel = draft.status_notes.model?.startsWith('no_model');
+    fail(`No he reconocido una receta en el texto${missingModel ? ' y no hay modelo local para estructurarlo' : ''}.`,
+      { code: missingModel ? 'recipe_text_no_model' : 'recipe_text_unrecognised' });
   }
   return { status: 'draft', draft, summary: draftSummary(draft) };
 }
