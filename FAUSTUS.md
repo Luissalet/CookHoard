@@ -11,6 +11,7 @@ La interfaz y el puente MCP usan el mismo catálogo de herramientas. Las llamada
 - La acción **Importar receta** de **Relacionado en la familia** usa esas mismas herramientas y abre el borrador exacto. Si el resultado señala una página del documento, se conserva esa referencia.
 - `pantry_consume_leftovers` descuenta las raciones comidas de un plato guardado. Usa el `ingredient_id` de `record_cooking` o `what_to_cook`. Omite `servings` para acabar el plato. Devuelve las raciones consumidas y las que quedan.
 - `tantalus_watch_add` recibe la página y el nombre del producto y devuelve su dirección de familia cuando el vigilante entrega el identificador. Compra y Precios ofrecen ese enlace al terminar.
+- `today_overview` devuelve `menu_today` con el día, la receta y las raciones previstas. Hoy usa esos datos para abrir el modo cocina o saltar al día del menú.
 
 ## Familia
 

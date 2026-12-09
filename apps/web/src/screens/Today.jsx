@@ -18,6 +18,7 @@ export default function Today() {
   const overview = useAsync(() => call('today_overview', { dinners: 3 }), []);
   const spending = useAsync(() => call('food_spending', {}), []);
   const v = overview.data;
+  const planned = v?.menu_today;
   const labels = dinnerLabels[lang] ?? dinnerLabels.es;
   const [minutes, setMinutes] = useState('');
   const [servings, setServings] = useState('');
@@ -135,8 +136,18 @@ export default function Today() {
 
           <section className="card">
             <h2><Icon name="menu" /> {t('today.menu')}</h2>
-            {v.menu_today ? (
-              <button className="chip-row" onClick={() => go('recipes', v.menu_today.recipe_id)}><b>{v.menu_today.title}</b>{v.menu_today.servings ? <span className="muted"> · {v.menu_today.servings} p.</span> : null}</button>
+            {planned ? (
+              <>
+                <button className="chip-row" onClick={() => go('recipes', planned.recipe_id)}>
+                  <b>{planned.title}</b>{planned.servings ? <span className="muted">{t('stock.forServings', { n: planned.servings })}</span> : null}
+                </button>
+                <div className="actions">
+                  <button className="btn btn-primary" onClick={() => go('recipes', planned.recipe_id, 'cook', ...(planned.servings ? [planned.servings] : []))}>
+                    <Icon name="cook" size={16} />{t('recipe.cook')}
+                  </button>
+                  <button className="btn" onClick={() => go('menu', planned.day)}>{t('today.menu.openDay')}</button>
+                </div>
+              </>
             ) : (
               <>
                 <p className="muted">{t('today.menu.none')}</p>
