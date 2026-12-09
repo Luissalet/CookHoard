@@ -20,6 +20,11 @@ export const recipesOf = (state) => [...state.recipes, ...SEED_RECIPES];
 export const pantryIds = (state) => state.shopping.filter((item) => item.checked).map((item) => item.ingredientId);
 export const menuWeekArg = z.enum(['current', 'next']).optional();
 
+export function menuPurchaseStatus(order) {
+  if (order.lines.every((line) => line.received >= line.quantity)) return 'received';
+  return order.lines.some((line) => line.received > 0) ? 'partial' : 'pending';
+}
+
 export const menuWeek = (date, selection) => {
   const current = menuWeekKey(date);
   return selection === 'next' ? addDays(current, 7) : current;

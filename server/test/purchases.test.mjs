@@ -33,6 +33,27 @@ test('a scaled menu order distinguishes the requested, received and missing unit
   assert.equal((await callTool('pantry_list')).items[0].qty, 3);
 });
 
+test('a larger menu creates an additional order only for what the pantry and existing purchases cannot cover', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const order = await prepareOrder();
+  const [line] = order.lines;
+  await callTool('menu_purchase_receive', { purchase_id: order.id, line_id: line.line_id, quantity: 2 });
+  const { menu } = await callTool('kitchen_state');
+  await callTool('set_menu_day', { day: 4, recipe_id: menu.days[3].recipeId, servings: 8 });
+  const input = { purchase_id: order.id };
+  const { rows } = await callTool('menu_purchase_remainder', input);
+  assert.deepEqual(rows.map(({ required, missing, incoming, to_order }) => [required, missing, incoming, to_order]), [[6, 4, 1, 3]]);
+  const { purchase } = await callTool('menu_purchase_supplement', input);
+  assert.equal(purchase.parent_id, order.id);
+  assert.equal(purchase.lines[0].quantity, 3);
+  assert.equal((await callTool('menu_purchase_supplement', input)).purchase.id, purchase.id);
+  assert.equal((await callTool('menu_purchase_remainder', input)).rows[0].to_order, 0);
+  assert.equal((await callTool('menu_purchase_get', input)).purchase.lines[0].quantity, 3);
+});
+
 test('an imported receipt credits its order once, keeps pantry stock and prefills payment', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

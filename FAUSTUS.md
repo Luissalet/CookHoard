@@ -22,6 +22,7 @@ La interfaz y el puente MCP usan el mismo catálogo de herramientas. Las llamada
 - `menu_purchase_ticket_candidates` encuentra tickets importados con líneas del pedido. `menu_purchase_link_ticket` vincula cada línea una vez. Usa `already_received` si la entrega figura en el pedido. La dirección `hoard://cookhoard/ticket/<id>` abre el ticket original. Al conciliar en euros, la ficha puede reutilizar las cantidades e importes de los tickets vinculados.
 - `shopping_archive_search` busca listas en el archivo de familia. `shopping_import_document` añade las cantidades pendientes usando la dirección de un documento o de una página concreta y devuelve el enlace al original.
 - `menu_shopping_preview` devuelve el identificador y el estado del pedido para los días consultados. `menu_purchase_get` incluye la fecha del primer día, que abre el menú de origen.
+- `menu_purchase_remainder` recalcula las necesidades de los días del pedido con el menú y existencias actuales y descuenta las entregas pendientes de esos mismos días. `menu_purchase_supplement` prepara un pedido adicional con el resto y lo enlaza al original.
 
 ## Familia
 

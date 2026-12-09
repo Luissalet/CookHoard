@@ -4,11 +4,12 @@ import { now, today } from '../clock.mjs';
 import { callApp } from '../hub.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { parse as parseFamilyUri } from '../hoard-commons/fam-open.js';
-import { fail, lexOf, menuWeek, menuWeekArg, tool, z } from './common.mjs';
+import { fail, freshWeek, lexOf, menuPurchaseStatus, menuWeek, menuWeekArg, tool, z } from './common.mjs';
 import { menuPreview } from './menu-shopping.mjs';
 
 const compatibleAmount = (quantity, from, to) => addQuantities({ quantity: 0, unit: to }, { quantity, unit: from })?.quantity ?? null;
 const cleanAmount = (value) => Number(value.toPrecision(12));
+const amountLeft = (total, covered) => Math.max(0, cleanAmount(cleanAmount(total) - cleanAmount(covered)));
 const findStock = (state, id) => state.shopping.find(({ ingredientId }) => ingredientId === id);
 const findPurchase = (state, id) => state.menuPurchases?.find((order) => order.id === id);
 const purchaseUri = (id) => `hoard://cookhoard/menu-purchase/${encodeURIComponent(id)}`;
@@ -49,12 +50,15 @@ function purchaseView(state, order) {
       lines: lines.length, total: ticket?.total ?? null };
   });
   const menu_date = addDays(order.week, order.days[0] - 1);
-  return { ...order, uri: purchaseUri(order.id), menu_date, deliveries, handoffs, project, tickets, lines: order.lines.map((line) => {
+  const rootId = order.parent_id ?? order.id;
+  const related_orders = (state.menuPurchases ?? []).filter((entry) => entry.id !== order.id && (entry.id === rootId || entry.parent_id === rootId))
+    .map((entry) => ({ id: entry.id, original: entry.id === rootId, status: menuPurchaseStatus(entry) }));
+  return { ...order, uri: purchaseUri(order.id), menu_date, deliveries, handoffs, project, tickets, related_orders, lines: order.lines.map((line) => {
     const stock = findStock(state, line.ingredient_id);
     const available = !stock?.checked ? 0 : stock.qty == null ? null : compatibleAmount(stock.qty, stock.unit, line.unit);
     const outstanding = unpaidQuantity(order, line);
     return { ...line, outstanding_payment_qty: outstanding, ticket_payment: ticketPayment(order, line, outstanding),
-      missing: available === null ? null : Math.max(0, cleanAmount(line.required - available)) };
+      missing: available === null ? null : amountLeft(line.required, available) };
   }) };
 }
 
@@ -121,6 +125,34 @@ function plannedLines(rows, purchaseId) {
     }
   }
   return [...grouped.values()].filter((line) => line && line.quantity > 0);
+}
+
+function purchaseRemainder(state, order) {
+  const date = now();
+  const selectable = ['current', 'next'].some((week) => menuWeek(date, week) === order.week);
+  if (!selectable || !freshWeek(state, order.week)) return { status: 'unavailable', rows: [], check: [] };
+  const preview = menuPreview(state, order.days, order.week);
+  const deficits = plannedLines(preview.rows, order.id);
+  const measuredIds = new Set(deficits.map(({ ingredient_id }) => ingredient_id));
+  const check = [...new Set(preview.rows.filter(({ ingredient_id, status, missing }) =>
+    status === 'check_stock' || status === 'unknown_required_quantity' || (missing > 0 && !measuredIds.has(ingredient_id)),
+  ).map(({ name }) => name))];
+  const pending = new Map();
+  for (const purchase of state.menuPurchases ?? []) {
+    if (purchase.week !== order.week || purchase.days.join(',') !== order.days.join(',')) continue;
+    for (const line of purchase.lines) {
+      const quantity = amountLeft(line.quantity, line.received);
+      if (!quantity) continue;
+      if (!pending.has(line.ingredient_id)) pending.set(line.ingredient_id, []);
+      pending.get(line.ingredient_id).push({ quantity, unit: line.unit });
+    }
+  }
+  const rows = deficits.map(({ ingredient_id, name, unit, required, quantity }) => {
+    const incoming = cleanAmount((pending.get(ingredient_id) ?? []).reduce((sum, line) =>
+      sum + (compatibleAmount(line.quantity, line.unit, unit) ?? 0), 0));
+    return { ingredient_id, name, unit, required, missing: quantity, incoming, to_order: amountLeft(quantity, incoming) };
+  });
+  return { status: 'ok', rows, check };
 }
 
 function receiveStock(state, id, quantity, unit, date, place) {
@@ -289,6 +321,41 @@ export const PURCHASE_TOOLS = [
       const order = findPurchase(state, purchase_id);
       if (!order) fail('No se encuentra el pedido.', { status: 404 });
       return { purchase: purchaseView(state, order) };
+    } }),
+  tool({ name: 'menu_purchase_remainder', readOnly: true, schema: z.object({ purchase_id: z.string() }),
+    description: 'Compare a saved order with the current menu and pantry. Recalcular lo que falta del menú.\nShows shortages and outstanding compatible amounts in orders for the same dates.\nSinónimos: faltante actualizado, cantidades en camino, revisar raciones del pedido',
+    run: ({ purchase_id }) => {
+      const state = readKitchen();
+      const order = findPurchase(state, purchase_id);
+      if (!order) fail('No se encuentra el pedido.', { status: 404 });
+      return purchaseRemainder(state, order);
+    } }),
+  tool({ name: 'menu_purchase_supplement', idempotent: true, schema: z.object({ purchase_id: z.string() }),
+    description: 'Prepare an additional order for uncovered menu quantities. Preparar pedido adicional.\nSubtracts stock and open quantities for the same dates. Existing orders keep their lines and references.\nSinónimos: pedido adicional, ampliar compra, pedir lo que aún falta',
+    run: ({ purchase_id }) => {
+      let prepared = null;
+      let status;
+      const state = updateKitchen((current) => {
+        const order = findPurchase(current, purchase_id);
+        if (!order) fail('No se encuentra el pedido.', { status: 404 });
+        const remainder = purchaseRemainder(current, order);
+        status = remainder.status;
+        if (status !== 'ok') return null;
+        const parent_id = order.parent_id ?? order.id;
+        const id = randomUUID();
+        const lines = remainder.rows.filter((row) => row.to_order > 0)
+          .map(({ ingredient_id, name, unit, required, to_order }) => ({
+            line_id: `${id}:${ingredient_id}`, ingredient_id, name, unit, required, quantity: to_order, received: 0,
+          }));
+        if (!lines.length) {
+          prepared = current.menuPurchases.findLast((entry) => entry.parent_id === parent_id && menuPurchaseStatus(entry) !== 'received');
+          return null;
+        }
+        prepared = { id, parent_id, revision: 1, week: order.week, days: order.days, lines };
+        current.menuPurchases.push(prepared);
+        return current;
+      });
+      return { status, purchase: prepared ? purchaseView(state, prepared) : null };
     } }),
   tool({ name: 'menu_purchase_ticket_candidates', readOnly: true, schema: z.object({ purchase_id: z.string() }),
     description: 'Find imported receipts with lines matching a menu order. Buscar tickets para un pedido.\nOnly includes pantry lines that have been applied and have not already been linked to an order.\nSinónimos: tickets del pedido, asociar ticket, buscar comprobante de compra',

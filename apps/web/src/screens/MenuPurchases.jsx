@@ -8,6 +8,7 @@ import { useAsync } from '../hooks.js';
 import { Empty, ErrorNote, Field, Icon, PageHeader, Spinner } from '../components/ui.jsx';
 import PurchaseFamilyActions from '../components/PurchaseFamilyActions.jsx';
 import PurchaseTicketLink from '../components/PurchaseTicketLink.jsx';
+import PurchaseRemainder from '../components/PurchaseRemainder.jsx';
 
 export default function MenuPurchases({ id, focusedLine }) {
   const { go, lang, route, t, toast } = useApp();
@@ -72,7 +73,7 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
     <section className="card">
     <div className="table-wrap">
       <table className="table purchase-lines">
-        <thead><tr><th>{t('pantry.name')}</th><th>{t('purchase.ordered')}</th><th>{t('purchase.received')}</th><th>{t('purchase.missing')}</th></tr></thead>
+        <thead><tr><th>{t('pantry.name')}</th><th>{t('purchase.ordered')}</th><th>{t('purchase.received')}</th><th>{t('purchase.originalMissing')}</th></tr></thead>
         <tbody>{order.lines.map((entry) => <tr key={entry.line_id}
           ref={entry === arrivalLine ? arrival : null} tabIndex={entry === arrivalLine ? -1 : undefined}>
           <th scope="row">{entry.name}</th>
@@ -82,6 +83,7 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
         </tr>)}</tbody>
       </table>
     </div>
+    <PurchaseRemainder order={order} />
     <PurchaseTicketLink order={order} onUpdate={onUpdate} />
     {order.deliveries.length > 0 && <div>
       <h2>{t('purchase.deliveries')}</h2>

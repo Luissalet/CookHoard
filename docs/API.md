@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 82 tools (33 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 84 tools (34 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -86,6 +86,8 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`menu_purchase_prepare`](#menu_purchase_prepare)
 - [`menu_purchase_list`](#menu_purchase_list)
 - [`menu_purchase_get`](#menu_purchase_get)
+- [`menu_purchase_remainder`](#menu_purchase_remainder)
+- [`menu_purchase_supplement`](#menu_purchase_supplement)
 - [`menu_purchase_ticket_candidates`](#menu_purchase_ticket_candidates)
 - [`menu_purchase_link_ticket`](#menu_purchase_link_ticket)
 - [`menu_purchase_receive`](#menu_purchase_receive)
@@ -950,6 +952,34 @@ The cooking deficit uses current pantry stock, whereas received is the total reg
 | `purchase_id` | string | yes |  |
 
 Phrases: cuánto pedí, cuánto llegó, qué falta para cocinar
+
+### `menu_purchase_remainder`
+
+Compare a saved order with the current menu and pantry. Recalcular lo que falta del menú.
+
+Shows shortages and outstanding compatible amounts in orders for the same dates.
+
+*read-only*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `purchase_id` | string | yes |  |
+
+Phrases: faltante actualizado, cantidades en camino, revisar raciones del pedido
+
+### `menu_purchase_supplement`
+
+Prepare an additional order for uncovered menu quantities. Preparar pedido adicional.
+
+Subtracts stock and open quantities for the same dates. Existing orders keep their lines and references.
+
+*writes, idempotent*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `purchase_id` | string | yes |  |
+
+Phrases: pedido adicional, ampliar compra, pedir lo que aún falta
 
 ### `menu_purchase_ticket_candidates`
 

@@ -131,6 +131,7 @@ export interface MenuPurchaseLine {
 
 export interface MenuPurchase {
   id: string;
+  parent_id?: string;
   revision: number;
   week: string;
   days: number[];
