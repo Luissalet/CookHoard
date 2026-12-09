@@ -1,0 +1,15 @@
+# CookHoard y Faustus
+
+La interfaz y el puente MCP usan el mismo catálogo de herramientas. Las llamadas locales también están disponibles en `POST /api/tools/:name`. Consulta [el catálogo de herramientas](docs/API.md) para ver argumentos y resultados.
+
+## Cocina
+
+- `today_overview` muestra ideas para cenar, caducidades, menú y tareas pendientes. `what_to_cook` admite tiempo máximo, raciones, dietas, alérgenos y criterios de despensa.
+- `recipe_check` calcula cantidades para una receta y `menu_shopping_preview` calcula los déficits de los días elegidos usando el menú y la despensa. La vista del menú permite copiar el resultado y abrir la lista de la compra. `add_menu_missing` propone ingredientes para el menú semanal y `shopping_mark_bought` registra compras en la despensa.
+- Las herramientas de importación aceptan enlaces, texto, vídeo, JSON-LD y tickets. Los borradores de receta se abren en Importar para revisarlos antes de guardarlos.
+
+## Familia
+
+- Las recetas tienen una dirección `hoard://cookhoard/recipe/{id}`. En la ficha se puede copiar la dirección y consultar «Relacionado en la familia».
+- `recipe_publish` publica el título, los nombres de los ingredientes y la dirección de una receta propia cuando se pide expresamente. Repetir la acción con los mismos datos usa la misma clave. `recipe_memory_status` confirma si la dirección aparece en la memoria central y señala si la respuesta procede de la caché.
+- Si la memoria central no responde, la publicación puede quedar pendiente en el cliente común. La ficha muestra el estado y ofrece repetir el envío o la consulta.

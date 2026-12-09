@@ -5,6 +5,7 @@ import { useAsync } from '../hooks.js';
 import { Badge, Empty, ErrorNote, Field, Icon, Modal, PageHeader, Segmented, Spinner, Stars } from '../components/ui.jsx';
 import { CostLine, ExpiryBadge, Meta, RecipeThumb } from '../components/shared.jsx';
 import CookingMode from '../components/CookingMode.jsx';
+import RecipeMemory from '../components/RecipeMemory.jsx';
 import RecipeStockCheck from '../components/RecipeStockCheck.jsx';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 import { fmtDate, fmtMinutes, fmtMoney, fmtQty } from '../format.js';
@@ -200,6 +201,7 @@ function RecipeDetail({ id }) {
             <button className="btn" onClick={() => window.print()}><Icon name="print" size={18} />{t('recipe.print')}</button>
             {own ? <button className="btn btn-danger" onClick={remove}><Icon name="trash" size={18} />{t('delete')}</button> : null}
           </div>
+          <RecipeMemory key={id} id={id} own={own} />
           {r.source?.url || r.sourceUrl ? <p className="small"><a href={r.source?.url || r.sourceUrl} target="_blank" rel="noreferrer noopener"><Icon name="link" size={14} /> {t('recipe.open')}</a>{r.source?.evidence?.length ? <span className="muted"> · {t('recipe.evidence', { sources: r.source.evidence.join(', ') })}</span> : null}</p> : null}
         </div>
       </header>

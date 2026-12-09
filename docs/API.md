@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 57 tools (26 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 59 tools (27 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -55,6 +55,8 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`import_recipe_url`](#import_recipe_url)
 - [`export_kitchen`](#export_kitchen)
 - [`import_kitchen`](#import_kitchen)
+- [`recipe_publish`](#recipe_publish)
+- [`recipe_memory_status`](#recipe_memory_status)
 - [`import_recipe_video`](#import_recipe_video)
 - [`import_recipe_text`](#import_recipe_text)
 - [`recipe_drafts_list`](#recipe_drafts_list)
@@ -466,6 +468,34 @@ Merge an exported kitchen JSON (v1 or v2) without duplicating anything. Restaura
 | `snapshot_json` | string | yes |  |
 
 Phrases: restaurar copia, importar cocina, recuperar backup
+
+### `recipe_publish`
+
+Publish an owned recipe in central memory. Publicar una receta propia.
+
+Sends its family address, title and ingredient names. Returns published, queued or unavailable. Use the same tool to publish updates.
+
+*writes, idempotent, uses the network or other apps*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `recipe_id` | string | yes |  |
+
+Phrases: publicar receta, memoria central, compartir receta
+
+### `recipe_memory_status`
+
+Check whether central memory holds a recipe address. Consultar una receta en la memoria central.
+
+Reports published, missing or unavailable. A cached answer is flagged.
+
+*read-only, uses the network or other apps*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `recipe_id` | string | yes |  |
+
+Phrases: buscar receta en memoria, estado de publicación
 
 ### `import_recipe_video`
 
