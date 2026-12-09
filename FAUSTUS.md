@@ -23,6 +23,7 @@ La interfaz y el puente MCP usan el mismo catálogo de herramientas. Las llamada
 - `shopping_archive_search` busca listas en el archivo de familia. `shopping_import_document` añade las cantidades pendientes usando la dirección de un documento o de una página concreta y devuelve el enlace al original.
 - `menu_shopping_preview` devuelve el identificador y el estado del pedido para los días consultados. `menu_purchase_get` incluye la fecha del primer día, que abre el menú de origen.
 - `menu_purchase_remainder` recalcula las necesidades de los días del pedido con el menú y existencias actuales y descuenta las entregas pendientes de esos mismos días. `menu_purchase_supplement` prepara un pedido adicional con el resto y lo enlaza al original.
+- `menu_purchase_receive_batch` guarda varias líneas de una entrega en la ubicación elegida o habitual y devuelve los enlaces a los ingredientes. Si se reintenta con el mismo `request_id`, devuelve la recepción guardada.
 - `menu_purchase_set_line_closed` cierra o reabre el resto de una línea mediante `closed`. Conserva las cantidades pedidas y recibidas, y actualiza las cantidades previstas y el estado del pedido.
 - `menu_purchase_archive_document` guarda una copia con las cantidades del pedido y su enlace de vuelta. Devuelve la dirección del documento y la revisión archivada. La ficha conserva esa dirección al volver a abrirla.
 - `today_overview` incluye el total de pedidos pendientes de esta semana y la próxima, y los primeros ordenados por fecha. Cada resultado identifica la ficha y su estado de recepción.

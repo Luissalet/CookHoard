@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { PLACES, SHOP_UNITS, addDays, addQuantities, canonicalUnit, isoDay, knownId, purchaseAmounts, setPantryItem } from '@cookhoard/core';
-import { now, today } from '../clock.mjs';
+import { now, nowIso, today } from '../clock.mjs';
 import { callApp } from '../hub.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { parse as parseFamilyUri } from '../hoard-commons/fam-open.js';
@@ -20,6 +20,7 @@ const familyScope = z.object({ sphere: z.string(), project: z.string().optional(
 const envelope = { v: z.literal(1), request_id: z.string(), flow_id: z.string(), origin: familyRef, scope: familyScope, project: familyRef };
 const currency = z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/);
 const outbound = { purchase_id: z.string(), project: familyRef, scope: familyScope.default({ sphere: 'personal' }), currency };
+const manualDeliveryLine = z.object({ line_id: z.string(), quantity: z.number().positive() });
 const quantityLine = z.object({ line_id: z.string(), item: familyRef, quantity: z.number().positive(), unit: z.string() });
 const paymentLine = z.object({ line_id: z.string(), received: z.number().positive(), paid_minor: z.number().int().positive() });
 const failed = (request_id, code, retryable = false) => ({ status: 'failed', request_id, code, retryable });
@@ -33,9 +34,22 @@ const deliveryResponse = z.discriminatedUnion('status', [
   z.object({ status: z.literal('failed'), request_id: z.string(), code: z.string(), retryable: z.boolean() }),
 ]);
 
+function receivedLines(order, lines, revision) {
+  return lines.flatMap(({ line_id, quantity, unit }) => {
+    const line = order.lines.find((entry) => entry.line_id === line_id);
+    return line ? [{ line_id, name: line.name, quantity, unit: unit ?? line.unit,
+      item: { uri: pantryItemUri(line.ingredient_id), revision } }] : [];
+  });
+}
+
 function purchaseView(state, order) {
   const deliveries = (state.familyDeliveries ?? []).filter((entry) => entry.purchase_ids.includes(order.id))
-    .map(({ request_id, shipment, received_at, response }) => ({ request_id, shipment, received_at, result: response.result }));
+    .map(({ request_id, shipment, received_at, response }) => ({ request_id, shipment, received_at, result: response.result,
+      lines: receivedLines(order, response.details.applied, response.result.revision) }));
+  const receipts = (order.receipts ?? []).map(({ request_id, received_at, revision, place, lines }) => ({
+    request_id, received_at, place, result: place ? { uri: pantryPlaceUri(place), revision } : null,
+    lines: receivedLines(order, lines, revision),
+  }));
   const handoffs = (order.handoffs ?? []).map(({ operation, request, response }) => ({
     operation, request_id: request.request_id, status: response?.status ?? 'pending', currency: request.payload.currency,
     ...(response?.status === 'done' ? { result: response.result, details: response.details } : {}),
@@ -51,7 +65,7 @@ function purchaseView(state, order) {
   const rootId = order.parent_id ?? order.id;
   const related_orders = (state.menuPurchases ?? []).filter((entry) => entry.id !== order.id && (entry.id === rootId || entry.parent_id === rootId))
     .map((entry) => ({ id: entry.id, original: entry.id === rootId, status: menuPurchaseStatus(entry) }));
-  return { ...order, uri: purchaseUri(order.id), status: menuPurchaseStatus(order), menu_date, deliveries, handoffs, project, tickets, related_orders, lines: order.lines.map((line) => {
+  return { ...order, uri: purchaseUri(order.id), status: menuPurchaseStatus(order), menu_date, deliveries, receipts, handoffs, project, tickets, related_orders, lines: order.lines.map((line) => {
     const stock = findStock(state, line.ingredient_id);
     const available = !stock?.checked ? 0 : stock.qty == null ? null : compatibleAmount(stock.qty, stock.unit, line.unit);
     const outstanding = unpaidQuantity(order, line);
@@ -178,6 +192,25 @@ function receivePurchaseLine(state, order, line, quantity, unit, date, place) {
   receiveStock(state, line.ingredient_id, quantity, unit, date, place);
   line.received = cleanAmount(line.received + amount);
   order.revision += 1;
+}
+
+function recordManualDelivery({ purchase_id, request_id = randomUUID(), lines, place }) {
+  const state = updateKitchen((current) => {
+    const order = findPurchase(current, purchase_id);
+    if (!order) fail('No se encuentra el pedido.', { status: 404 });
+    if (order.receipts?.some((receipt) => receipt.request_id === request_id)) return null;
+    const date = today();
+    for (const { line_id, quantity } of lines) {
+      const line = order.lines.find((entry) => entry.line_id === line_id);
+      if (!line) fail('No se encuentra la línea del pedido.', { status: 404 });
+      receivePurchaseLine(current, order, line, quantity, line.unit, date, place);
+    }
+    const revision = String(order.revision);
+    (order.receipts ??= []).push({ request_id, received_at: nowIso(), revision, place, lines });
+    return current;
+  });
+  const purchase = purchaseView(state, findPurchase(state, purchase_id));
+  return { purchase, receipt: purchase.receipts.find((receipt) => receipt.request_id === request_id) };
 }
 
 function receiveDelivery(input) {
@@ -411,18 +444,13 @@ export const PURCHASE_TOOLS = [
       });
       return { purchase: purchaseView(state, findPurchase(state, purchase_id)) };
     } }),
-  tool({ name: 'menu_purchase_receive', schema: z.object({ purchase_id: z.string(), line_id: z.string(), quantity: z.number().positive() }),
+  tool({ name: 'menu_purchase_receive', schema: manualDeliveryLine.extend({ purchase_id: z.string() }),
     description: 'Record a full or partial delivery for one order line. Registrar una entrega del pedido.\nAdds only the received quantity to the pantry in the original unit and updates the order.\nSinónimos: recibir parte del pedido, apuntar entrega, llegaron unidades',
-    run: ({ purchase_id, line_id, quantity }) => {
-      const state = updateKitchen((current) => {
-        const order = findPurchase(current, purchase_id);
-        const line = order?.lines.find((entry) => entry.line_id === line_id);
-        if (!line) fail('No se encuentra la línea del pedido.', { status: 404 });
-        receivePurchaseLine(current, order, line, quantity, line.unit, today());
-        return current;
-      });
-      return { purchase: purchaseView(state, findPurchase(state, purchase_id)) };
-    } }),
+    run: ({ purchase_id, ...line }) => ({ purchase: recordManualDelivery({ purchase_id, lines: [line] }).purchase }) }),
+  tool({ name: 'menu_purchase_receive_batch',
+    schema: z.object({ purchase_id: z.string(), lines: z.array(manualDeliveryLine).min(1), place: z.enum(PLACES).optional(), request_id: z.string().optional() }),
+    description: 'Record several received order lines together. Registrar varias líneas de una entrega.\nUpdates stock in the selected or usual pantry location and returns the receipt with links. Reuse request_id to recover a saved receipt.\nSinónimos: recibir pedido de una vez, recepción de varios artículos, entrada en despensa',
+    run: recordManualDelivery }),
   tool({ name: 'receive_delivery_lines', idempotent: true, schema: z.object({
     ...envelope, payload: z.object({ shipment: familyRef, lines: z.array(quantityLine).min(1),
       received_at: z.iso.datetime({ offset: true }), place: familyRef }),

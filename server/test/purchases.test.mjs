@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { callTool } from '../tools/index.mjs';
 import { fakeHub, fixedClock, scratch } from './helpers.mjs';
 
-async function prepareOrder() {
+async function prepareOrder(ingredients = [{ name: 'manzana', quantity: 1.5, unit: 'ud' }]) {
   const { recipe } = await callTool('save_recipe', { title: 'Test dish', servings: 2, steps: ['Cook.'],
-    ingredients: [{ name: 'manzana', quantity: 1.5, unit: 'ud' }] });
+    ingredients });
   await callTool('set_menu_day', { day: 4, recipe_id: recipe.id, servings: 4, plan_if_missing: true });
   return (await callTool('menu_purchase_prepare', { days: [4] })).purchase;
 }
@@ -133,6 +133,23 @@ test('an imported receipt credits its order once, keeps pantry stock and prefill
   assert.equal((await callTool('pantry_list')).items[0].qty, 3);
 });
 
+test('receiving several lines updates the pantry once and keeps each ingredient link', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const order = await prepareOrder([{ name: 'manzana', quantity: 1.5, unit: 'ud' }, { name: 'arroz', quantity: 50, unit: 'g' }]);
+  const lines = order.lines.map(({ line_id, quantity }) => ({ line_id, quantity }));
+  const input = { purchase_id: order.id, lines, place: 'nevera', request_id: 'sample-receipt' };
+  const { receipt, purchase } = await callTool('menu_purchase_receive_batch', input);
+  assert.equal(purchase.status, 'received');
+  assert.equal(receipt.result.uri, 'hoard://cookhoard/pantry-place/nevera');
+  assert.deepEqual(receipt.lines.map(({ item }) => item.uri), order.lines.map(({ ingredient_id }) => `hoard://cookhoard/pantry-item/${ingredient_id}`));
+  assert.deepEqual((await callTool('menu_purchase_receive_batch', input)).receipt, receipt);
+  const items = (await callTool('pantry_list')).items;
+  assert.deepEqual(items.map(({ qty, location }) => [qty, location]), lines.map(({ quantity }) => [quantity, 'nevera']));
+});
+
 test('family deliveries apply two and one units once and preserve the exact saved pantry reference', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());
@@ -163,6 +180,7 @@ test('family deliveries apply two and one units once and preserve the exact save
   assert.equal(second.details.applied[0].quantity, 1);
   const { purchase } = await callTool('menu_purchase_get', { purchase_id: order.id });
   assert.deepEqual([purchase.lines[0].received, purchase.lines[0].missing, purchase.deliveries.length], [3, 0, 2]);
+  assert.deepEqual(purchase.deliveries[0].lines.map(({ item }) => item), first.outputs);
   const [stock] = (await callTool('pantry_list')).items;
   assert.deepEqual([stock.location, stock.qty], ['nevera', 3]);
 });

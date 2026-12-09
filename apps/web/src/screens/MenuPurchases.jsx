@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { PLACES } from '@cookhoard/core';
 import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import { FamilySourceLink, familyReferenceHref, useFamilyArrival } from '../family.js';
@@ -69,27 +70,44 @@ export default function MenuPurchases({ id, focusedLine }) {
 
 function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
   const { lang, t, toast, refreshCounts } = useApp();
-  const [lineId, setLineId] = useState('');
-  const [quantity, setQuantity] = useState('');
+  const [amounts, setAmounts] = useState({});
+  const [place, setPlace] = useState('');
+  const requestId = useRef(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
+  const [receiveError, setReceiveError] = useState(null);
+  const [lineError, setLineError] = useState(null);
   const shown = (amount, unit) => amount === null ? t('menu.status.check_stock') : `${fmtQty(amount, lang)} ${unit}`;
-  const line = order.lines.find((entry) => entry.line_id === lineId) ?? order.lines.find((entry) => entry.pending > 0) ?? order.lines[0];
+  const quantities = order.lines.flatMap(({ line_id }) => {
+    const quantity = Number(amounts[line_id]);
+    return quantity > 0 ? [{ line_id, quantity }] : [];
+  });
+  const deliveries = [...order.deliveries, ...order.receipts].sort((a, b) => Date.parse(b.received_at) - Date.parse(a.received_at));
+  const deliveryDate = new Intl.DateTimeFormat(lang === 'es' ? 'es-ES' : 'en-GB', {
+    day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
+  });
+
+  function changeAmounts(next) {
+    requestId.current = null;
+    setAmounts(next);
+  }
   const arrivalLine = order.lines.find((entry) => entry.line_id === focusedLine);
   const arrival = useFamilyArrival(Boolean(arrivalLine), arrivalLine?.name, (title) => toast(t('family.arrived', { title })));
 
   async function receive(event) {
     event.preventDefault();
     setBusy(true);
-    setError(null);
+    setReceiveError(null);
     try {
-      const { purchase } = await call('menu_purchase_receive', { purchase_id: order.id, line_id: line.line_id, quantity: Number(quantity) });
+      requestId.current ??= Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
+      const { purchase } = await call('menu_purchase_receive_batch', {
+        purchase_id: order.id, lines: quantities, place: place || undefined, request_id: requestId.current,
+      });
       onUpdate(purchase);
-      setQuantity('');
+      changeAmounts({});
       refreshCounts();
       toast(t('purchase.receivedOk'));
     } catch (problem) {
-      setError(problem.code === 'purchase_unit' ? new Error(t('purchase.unitError')) : problem);
+      setReceiveError(problem.code === 'purchase_unit' ? new Error(t('purchase.unitError')) : problem);
     } finally {
       setBusy(false);
     }
@@ -97,7 +115,7 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
 
   async function setLineClosed(entry) {
     setBusy(true);
-    setError(null);
+    setLineError(null);
     try {
       const { purchase } = await call('menu_purchase_set_line_closed', {
         purchase_id: order.id, line_id: entry.line_id, closed: entry.closed === 0,
@@ -105,7 +123,7 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
       onUpdate(purchase);
       refreshCounts();
     } catch (problem) {
-      setError(problem);
+      setLineError(problem);
     } finally {
       setBusy(false);
     }
@@ -113,7 +131,7 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
 
   return <div className="stack">
     <section className="card">
-    <ErrorNote error={error} t={t} />
+    <ErrorNote error={lineError} t={t} />
     <div className="table-wrap">
       <table className="table purchase-lines">
         <thead><tr><th>{t('pantry.name')}</th><th>{t('purchase.ordered')}</th><th>{t('purchase.received')}</th><th>{t('purchase.originalMissing')}</th></tr></thead>
@@ -134,33 +152,54 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
         </tr>)}</tbody>
       </table>
     </div>
+    <form className="form" onSubmit={receive}>
+      <h2>{t('purchase.record')}</h2>
+      <ErrorNote error={receiveError} t={t} />
+      <div className="two">
+        {order.lines.map((line) => <Field key={line.line_id} label={`${line.name} (${line.unit})`}>
+          <input type="number" min="0" step="any" placeholder="0" disabled={busy}
+            value={amounts[line.line_id] ?? ''} onChange={(event) => changeAmounts({ ...amounts, [line.line_id]: event.target.value })} />
+        </Field>)}
+      </div>
+      <Field label={t('purchase.deliveryPlace')} hint={place ? t('purchase.deliveryPlaceHint') : null}>
+        <select value={place} disabled={busy} onChange={(event) => { setPlace(event.target.value); requestId.current = null; }}>
+          <option value="">{t('purchase.usualPlace')}</option>
+          {PLACES.map((location) => <option key={location} value={location}>{t(`pantry.${location}`)}</option>)}
+        </select>
+      </Field>
+      <div className="actions">
+        {order.lines.some((line) => line.pending > 0) && <button type="button" className="btn" disabled={busy}
+          onClick={() => changeAmounts({ ...amounts, ...Object.fromEntries(order.lines.filter((line) => line.pending > 0).map((line) => [line.line_id, line.pending])) })}>
+          {t('purchase.fillPending')}
+        </button>}
+        <button type="submit" className="btn btn-primary" disabled={busy || quantities.length === 0}>
+          {busy ? t('loading') : t('purchase.record')}
+        </button>
+      </div>
+    </form>
     <PurchaseRemainder order={order} />
     <PurchaseTicketLink order={order} onUpdate={onUpdate} />
-    {order.deliveries.length > 0 && <div>
+    {deliveries.length > 0 && <section>
       <h2>{t('purchase.deliveries')}</h2>
       <ul className="rows">
-        {order.deliveries.map((delivery) => <li key={delivery.request_id}>
-          <span>{fmtDate(delivery.received_at, lang)}</span>
-          <FamilySourceLink uri={familyReferenceHref(delivery.shipment)}>{t('purchase.openShipment')}</FamilySourceLink>
-          <FamilySourceLink uri={familyReferenceHref(delivery.result)}>{t('purchase.openReceipt')}</FamilySourceLink>
+        {deliveries.map((delivery) => <li key={`${delivery.shipment ? 'shipment' : 'order'}:${delivery.request_id}`}>
+          <div>
+            <b>{deliveryDate.format(new Date(delivery.received_at))}</b>
+            <div className="meta">
+              {delivery.lines.map((entry, index) => <FamilySourceLink key={`${entry.line_id}:${index}`} uri={familyReferenceHref(entry.item)}>
+                {entry.name} · {shown(entry.quantity, entry.unit)}
+              </FamilySourceLink>)}
+            </div>
+            <div className="meta">
+              {delivery.shipment && <FamilySourceLink uri={familyReferenceHref(delivery.shipment)}>{t('purchase.openShipment')}</FamilySourceLink>}
+              {delivery.result && <FamilySourceLink uri={familyReferenceHref(delivery.result)}>
+                {t(delivery.place ? `pantry.${delivery.place}` : 'purchase.openReceipt')}
+              </FamilySourceLink>}
+            </div>
+          </div>
         </li>)}
       </ul>
-    </div>}
-    <form className="form" onSubmit={receive}>
-      <div className="two">
-        <Field label={t('pantry.name')}>
-          <select value={line?.line_id ?? ''} onChange={(event) => { setLineId(event.target.value); setQuantity(''); }}>
-            {order.lines.map((entry) => <option key={entry.line_id} value={entry.line_id}>{entry.name}</option>)}
-          </select>
-        </Field>
-        <Field label={`${t('purchase.quantity')} (${line?.unit ?? ''})`}>
-          <input type="number" step="any" value={quantity} onChange={(event) => setQuantity(event.target.value)} />
-        </Field>
-      </div>
-      <div className="actions"><button type="submit" className="btn btn-primary" disabled={busy || !line || !quantity}>
-        {busy ? t('loading') : t('purchase.record')}
-      </button></div>
-    </form>
+    </section>}
     </section>
     <PurchaseFamilyActions order={order} onUpdate={onUpdate} />
   </div>;
