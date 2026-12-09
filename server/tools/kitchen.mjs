@@ -164,14 +164,15 @@ export const KITCHEN_TOOLS = [
     run: ({ day, recipe_id, servings, plan_if_missing }) => {
       let created = false;
       const state = updateKitchen((current) => {
+        const recipes = recipesOf(current);
         let plan = freshMenu(current);
         if (!plan && plan_if_missing) {
-          plan = planWeek(recipesOf(current), { pantry: pantryIds(current), staples: DEFAULT_STAPLES });
+          plan = planWeek(recipes.filter(({ id }) => id !== recipe_id), { pantry: pantryIds(current), staples: DEFAULT_STAPLES });
           current.menu = { week: menuWeekKey(now()), plan };
           created = true;
         }
         if (!plan) fail('No hay un menú guardado para esta semana. Usa plan_week primero.');
-        const recipe = recipesOf(current).find((item) => item.id === recipe_id) || fail('Receta no encontrada.');
+        const recipe = recipes.find((item) => item.id === recipe_id) || fail('Receta no encontrada.');
         if (!plan.days[day - 1]) fail('Ese día no existe en el menú guardado.');
         if (servings !== undefined && !(Number.isFinite(recipe.servings) && recipe.servings > 0)) {
           fail('La receta no tiene raciones base conocidas. Añade sus raciones con update_recipe antes de escalar.');

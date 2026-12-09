@@ -89,10 +89,12 @@ test('placing a recipe from its detail creates an empty week and preserves the o
   fakeHub();
   const { recipe } = await callTool('save_recipe', { title: 'Test dish from detail', servings: 2, steps: ['Cook'],
     ingredients: [{ name: 'arroz', quantity: 200, unit: 'g' }] });
+  await callTool('pantry_set', { ingredient: 'arroz', qty: 1, unit: 'kg' });
   const result = await callTool('set_menu_day', { day: 4, recipe_id: recipe.id, servings: 4, plan_if_missing: true });
   assert.equal(result.menu.days.length, 7);
   assert.equal(result.menu.days[3].recipeId, recipe.id);
   assert.equal(result.menu.days[3].servings, 4);
+  assert.equal(result.menu.days.filter(({ recipeId }) => recipeId === recipe.id).length, 1);
   const again = await callTool('set_menu_day', { day: 4, recipe_id: recipe.id, servings: 3, plan_if_missing: true });
   assert.deepEqual(again.menu.days.filter((_, index) => index !== 3), result.menu.days.filter((_, index) => index !== 3));
   assert.equal(again.menu.days[3].servings, 3);
