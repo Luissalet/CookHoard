@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 64 tools (27 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 65 tools (27 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -61,6 +61,7 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`import_recipe_video`](#import_recipe_video)
 - [`import_recipe_text`](#import_recipe_text)
 - [`import_recipe_family_link`](#import_recipe_family_link)
+- [`import_recipe_family_document`](#import_recipe_family_document)
 - [`recipe_drafts_list`](#recipe_drafts_list)
 - [`recipe_draft_get`](#recipe_draft_get)
 - [`recipe_draft_accept`](#recipe_draft_accept)
@@ -566,6 +567,21 @@ Use the family address of a saved link. Reads text already extracted by the libr
 | `use_model` | boolean | no | `true` |
 
 Phrases: importar enlace guardado, receta desde la biblioteca de enlaces
+
+### `import_recipe_family_document`
+
+Read an archived family document as a recipe draft. Importar una receta de un documento.
+
+Use the family address of a document or page. Reads extracted text and returns a draft with a link back to its source.
+
+*writes, uses the network or other apps*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `uri` | string | yes |  |
+| `use_model` | boolean | no | `true` |
+
+Phrases: receta de un documento, importar del archivo, receta de una página
 
 ### `recipe_drafts_list`
 

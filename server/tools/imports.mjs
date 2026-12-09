@@ -51,7 +51,7 @@ export function acceptDraft(draftId, edits = {}) {
 async function importTextDraft({ text, title, url, use_model }) {
   const parsed = parseRecipeText(text);
   if (!parsed.ingredients.length && !parsed.steps.length && !use_model) fail('No he reconocido ingredientes ni pasos en el texto.');
-  const draft = await createDraft({ kind: 'text', title, url, canonicalUrl: url, sources: { text }, media: url ? { platform: platformOf(url) } : undefined, useModel: use_model });
+  const draft = await createDraft({ kind: 'text', title, url, canonicalUrl: url, sources: { text }, media: url && !url.startsWith('hoard://') ? { platform: platformOf(url) } : undefined, useModel: use_model });
   if (!draft.ingredients.length && !draft.steps.length) {
     updateKitchen((current) => { current.drafts = current.drafts.filter((d) => d.id !== draft.id); return current; });
     fail(`No he reconocido una receta en el texto${draft.status_notes.model?.startsWith('no_model') ? ' y no hay modelo local para estructurarlo' : ''}.`);
@@ -98,6 +98,28 @@ export const IMPORT_TOOLS = [
       }
       if (!text.trim()) fail('El enlace guardado todavía no tiene texto.', { code: 'family_link_empty' });
       return importTextDraft({ text, title, url, use_model });
+    } }),
+
+  tool({ name: 'import_recipe_family_document', openWorld: true,
+    schema: z.object({ uri: z.string().trim().min(1), use_model: z.boolean().default(true) }),
+    description: 'Read an archived family document as a recipe draft. Importar una receta de un documento.\nUse the family address of a document or page. Reads extracted text and returns a draft with a link back to its source.\nSinónimos: receta de un documento, importar del archivo, receta de una página',
+    run: async ({ uri, use_model }) => {
+      const target = parseFamilyUri(uri);
+      if (target?.app !== 'kafka' || target.kind !== 'document' || !target.id) {
+        fail('Introduce la dirección de un documento de la familia.', { code: 'invalid_family_document' });
+      }
+
+      const page = /^page:(\d+)$/i.exec(target.locator ?? '');
+      const answer = await callApp('kafka', 'doc_get', { doc: target.id, include_text: true,
+        ...(page ? { pages: [Number(page[1])] } : {}) }, { timeoutMs: 15_000 });
+      if (!answer.ok) fail('El archivo no ha podido leer el documento.', { code: 'family_document_unavailable' });
+      const text = (answer.result?.pages ?? []).map(({ text }) => text).filter(Boolean).join('\n\n').slice(0, 60_000);
+      if (!text.trim()) fail('El documento todavía no tiene texto extraído.', { code: 'family_document_empty' });
+
+      const title = answer.result?.document?.title?.slice(0, 120);
+      const source = target.locator ? `${target.uri}#${target.locator}` : target.uri;
+      const result = await importTextDraft({ text, title, url: source, use_model });
+      return { ...result, uri: `hoard://cookhoard/recipe-draft/${encodeURIComponent(result.draft.id)}` };
     } }),
 
   tool({ name: 'recipe_drafts_list', readOnly: true, schema: z.object({}),

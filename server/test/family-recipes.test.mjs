@@ -37,3 +37,23 @@ test('export sends a recipe to the document archive and returns the stored docum
   assert.match(request.text, /200 g Arroz/);
   assert.match(request.text, /Bring to a simmer/);
 });
+
+test('importing an archive page keeps its address on the draft and the saved recipe', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  const hub = fakeHub({ calls: {
+    'kafka.doc_get': () => ({ document: { title: 'Test recipe page' }, pages: [
+      { page: 2, text: 'Ingredientes:\n- 300 g de patata\nPreparación:\n1. Cuece la patata en agua caliente.' },
+    ] }),
+  } });
+  const source = 'hoard://kafka/document/sample#page:2';
+  const imported = await callTool('import_recipe_family_document', { uri: source, use_model: false });
+  assert.equal(imported.status, 'draft');
+  assert.equal(imported.uri, `hoard://cookhoard/recipe-draft/${imported.draft.id}`);
+  assert.equal(imported.draft.url, source);
+  assert.equal(imported.draft.ingredients[0].quantity, 300);
+  const request = hub.log.calls.find(({ tool }) => tool === 'doc_get');
+  assert.deepEqual(request.args, { doc: 'sample', include_text: true, pages: [2] });
+  const accepted = await callTool('recipe_draft_accept', { draft_id: imported.draft.id });
+  assert.equal((await callTool('get_recipe', { recipe_id: accepted.recipe.id })).source.url, source);
+});

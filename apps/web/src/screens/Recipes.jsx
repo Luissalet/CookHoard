@@ -10,7 +10,7 @@ import RecipeStockCheck from '../components/RecipeStockCheck.jsx';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 import { fmtDate, fmtMinutes, fmtMoney, fmtQty } from '../format.js';
 import { clipFields } from '../copilot-context.js';
-import { FamilyLinks, FamilyRelated, useFamilyArrival } from '../family.js';
+import { FamilyLinks, FamilyRelated, FamilySourceLink, useFamilyArrival } from '../family.js';
 
 export default function Recipes() {
   const { route } = useApp();
@@ -172,6 +172,7 @@ function RecipeDetail({ id }) {
   if (!r) return <Spinner label={t('loading')} />;
   const shownCost = cost.data ?? r.cost;
   const own = r.own;
+  const source = r.source?.url || r.sourceUrl;
 
   const addMissing = async () => {
     setShoppingBusy(true);
@@ -224,7 +225,12 @@ function RecipeDetail({ id }) {
             {own ? <button className="btn btn-danger" onClick={remove}><Icon name="trash" size={18} />{t('delete')}</button> : null}
           </div>
           <RecipeMemory key={id} id={id} own={own} />
-          {r.source?.url || r.sourceUrl ? <p className="small"><a href={r.source?.url || r.sourceUrl} target="_blank" rel="noreferrer noopener"><Icon name="link" size={14} /> {t('recipe.open')}</a>{r.source?.evidence?.length ? <span className="muted"> · {t('recipe.evidence', { sources: r.source.evidence.join(', ') })}</span> : null}</p> : null}
+          {source && <p className="small">
+            {source.startsWith('hoard://')
+              ? <FamilySourceLink uri={source}>{t('recipe.open')}</FamilySourceLink>
+              : <a href={source} target="_blank" rel="noreferrer noopener"><Icon name="link" size={14} /> {t('recipe.open')}</a>}
+            {r.source?.evidence?.length ? <span className="muted"> · {t('recipe.evidence', { sources: r.source.evidence.join(', ') })}</span> : null}
+          </p>}
         </div>
       </header>
 

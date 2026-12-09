@@ -5,7 +5,7 @@ import { useAsync } from '../hooks.js';
 import { Badge, Empty, ErrorNote, Field, Icon, Note, PageHeader, Segmented, Spinner } from '../components/ui.jsx';
 import { ExpiryBadge, RecipeThumb } from '../components/shared.jsx';
 import { daysUntil, fmtDate, fmtMoney, fmtQty } from '../format.js';
-import { useFamilyArrival } from '../family.js';
+import { FamilySourceLink, useFamilyArrival } from '../family.js';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 import { changedFields, clip, clipFields, rebaseForm } from '../copilot-context.js';
 
@@ -33,7 +33,7 @@ export default function ImportScreen() {
 // ───────────────────────────── link / video ─────────────────────────────
 
 function LinkImport() {
-  const { t, lang, refreshCounts } = useApp();
+  const { t, refreshCounts } = useApp();
   const [url, setUrl] = useState('');
   const [caption, setCaption] = useState('');
   const [useModel, setUseModel] = useState(true);
@@ -46,21 +46,26 @@ function LinkImport() {
     e.preventDefault(); setBusy(true); setError(null); setResult(null);
     try {
       const address = url.trim();
-      const out = address.startsWith('hoard://')
-        ? await call('import_recipe_family_link', { uri: address, use_model: useModel })
-        : caption.trim()
-          ? await call('import_recipe_video', { url: address, caption, use_model: useModel })
-          : await call('import_recipe_url', { url: address, use_model: useModel });
+      const input = { uri: address, use_model: useModel };
+      let out;
+      if (address.startsWith('hoard://kafka/')) out = await call('import_recipe_family_document', input);
+      else if (address.startsWith('hoard://')) out = await call('import_recipe_family_link', input);
+      else if (caption.trim()) out = await call('import_recipe_video', { url: address, caption, use_model: useModel });
+      else out = await call('import_recipe_url', { url: address, use_model: useModel });
       setResult(out);
       refreshCounts();
-    } catch (err) { setError(err); }
+    } catch (err) {
+      const key = `import.error.${err.code}`;
+      const message = t(key);
+      setError(message === key ? err : new Error(message));
+    }
     setBusy(false);
   };
 
   return (
     <div className="stack">
       <form className="card form" onSubmit={submit}>
-                <p className="muted">{t('import.link.hint')} {lang === 'es' ? 'También admite la dirección de un enlace guardado en la familia.' : 'You can also use the address of a saved family link.'}</p>
+                <p className="muted">{t('import.link.hint')}</p>
         <Field label={t('import.url')}><input type="text" inputMode="url" required value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" /></Field>
         <details><summary>{t('import.caption')}</summary><Field hint={t('import.caption.hint')}><textarea rows="4" value={caption} onChange={(e) => setCaption(e.target.value)} /></Field></details>
         <label className="check"><input type="checkbox" checked={useModel} onChange={(e) => setUseModel(e.target.checked)} />{t('import.useModel')}</label>
@@ -234,6 +239,7 @@ export function DraftReview({ draft, onDone, onDiscard }) {
         {draft.media?.thumbnail ? <img className="thumb" src={`/${draft.media.thumbnail}`} alt="" /> : null}
         <div>
           <h2>{t('draft.title')}</h2>
+          {draft.url?.startsWith('hoard://') && <FamilySourceLink uri={draft.url}>{t('recipe.open')}</FamilySourceLink>}
           <div className="chips">
             <Badge tone={tone}>{t('draft.confidence')}: {t(`draft.${level}`)} ({Math.round(draft.confidence.score * 100)} %)</Badge>
             {draft.media?.platform ? <Badge tone="info">{draft.media.platform}</Badge> : null}

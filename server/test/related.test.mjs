@@ -144,7 +144,7 @@ test('the recipe page mounts <hoard-related> with the URI only and links the fam
   const note = renderToStaticMarkup(createElement(FamilyLinks, { as: 'small', className: 'muted' }, 'Ver hoard://links/link/7'));
   assert.equal(note, '<small class="muted" data-family-links="">Ver hoard://links/link/7</small>');
   const page = fs.readFileSync(new URL('../../apps/web/src/screens/Recipes.jsx', import.meta.url), 'utf8');
-  assert.match(page, /import \{ FamilyLinks, FamilyRelated, useFamilyArrival \} from '\.\.\/family\.js';/);
+  assert.match(page, /import \{ FamilyLinks, FamilyRelated, FamilySourceLink, useFamilyArrival \} from '\.\.\/family\.js';/);
   assert.match(page, /<FamilyRelated recipeId=\{r\.id\} lang=\{lang\} t=\{t\} onCount=\{setRelatedCount\} \/>/);
   assert.match(page, /<FamilyLinks as="p" className="muted" key=\{r\.description\}>\{r\.description\}<\/FamilyLinks>/);
   assert.match(page, /<FamilyLinks as="small" className="muted" key=\{m\.notes\}>/);

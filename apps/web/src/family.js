@@ -101,6 +101,11 @@ export function FamilyLinks({ as = 'div', children, ...rest }) {
   return createElement(as, { ...rest, ref, 'data-family-links': '' }, children);
 }
 
+/** Show a family address with a label and the app's normal family opening behaviour. */
+export function FamilySourceLink({ uri, children }) {
+  return createElement(FamilyLinks, { as: 'span' }, createElement('a', { href: uri }, children));
+}
+
 export function parseRoute({ hash, search }, screens) {
   const [name, ...raw] = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const screen = screens.includes(name) ? name : 'today';

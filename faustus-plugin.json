@@ -157,7 +157,7 @@
   "x-links": {
     "funes": "audio transcription for video recipes (scribe_import_file)",
     "links": "extract from saved links (read_link)",
-    "kafka": "ticket OCR (doc_add_file), mail receipts (docs_list) and recipe documents (doc_add_text)",
+    "kafka": "ticket OCR (doc_add_file), mail receipts (docs_list) and recipe documents (doc_add_text, doc_get)",
     "tantalus": "price watching (target_add)",
     "ledger": "food spending (silent when absent)",
     "hub": "local chat and vision models through Hoard Link chat()"
