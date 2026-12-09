@@ -65,3 +65,19 @@ test('registering a cooked meal can consume scaled required stock and keep the l
   assert.equal(items.find(({ name }) => name === 'Manzana').qty, 3);
   assert.equal(items.find(({ name }) => name === 'Queso').qty, 0.5);
 });
+
+test('eating leftovers updates today and the pantry without adding a shopping item', async (t) => {
+  setup(t);
+  const { recipe } = await callTool('save_recipe', { title: 'Test leftover stew', steps: ['Cook.'], ingredients: ['arroz'] });
+  const { leftovers } = await callTool('record_cooking', { recipe_id: recipe.id, servings_made: 4, servings_eaten: 1 });
+  const ingredient_id = leftovers.ingredient_id;
+  assert.deepEqual(await callTool('pantry_consume_leftovers', { ingredient_id, servings: 1 }),
+    { ingredient_id, consumed: 1, remaining: 2 });
+  const [remaining] = (await callTool('today_overview')).dinner.leftovers;
+  assert.deepEqual([remaining.ingredient_id, remaining.leftover_servings, remaining.expires], [ingredient_id, 2, leftovers.expiresAt]);
+  assert.deepEqual(await callTool('pantry_consume_leftovers', { ingredient_id }),
+    { ingredient_id, consumed: 2, remaining: 0 });
+  assert.deepEqual((await callTool('today_overview')).dinner.leftovers, []);
+  assert.equal((await callTool('pantry_list')).items.length, 0);
+  assert.equal((await callTool('shopping_list')).count, 0);
+});

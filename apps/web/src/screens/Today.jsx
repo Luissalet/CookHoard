@@ -4,7 +4,7 @@ import { useApp } from '../App.jsx';
 import { useAsync } from '../hooks.js';
 import { Badge, Empty, ErrorNote, Field, Icon, PageHeader, Spinner } from '../components/ui.jsx';
 import { ExpiryBadge, RecipeThumb, CostLine } from '../components/shared.jsx';
-import { fmtDate, fmtMoney, fmtMinutes } from '../format.js';
+import { fmtDate, fmtMoney, fmtMinutes, fmtQty } from '../format.js';
 
 import './today.css';
 
@@ -14,7 +14,7 @@ const dinnerLabels = {
 };
 
 export default function Today() {
-  const { t, lang, go } = useApp();
+  const { t, lang, go, toast, refreshCounts } = useApp();
   const overview = useAsync(() => call('today_overview', { dinners: 3 }), []);
   const spending = useAsync(() => call('food_spending', {}), []);
   const v = overview.data;
@@ -22,6 +22,8 @@ export default function Today() {
   const [minutes, setMinutes] = useState('');
   const [servings, setServings] = useState('');
   const [onlyHave, setOnlyHave] = useState(false);
+  const [consuming, setConsuming] = useState(false);
+  const [consumeError, setConsumeError] = useState(null);
   const filtered = Boolean(minutes || servings || onlyHave);
   const suggestions = useAsync(() => filtered ? call('what_to_cook', {
     ...(minutes ? { max_minutes: Number(minutes) } : {}),
@@ -37,6 +39,21 @@ export default function Today() {
     v.shopping_to_buy ? { text: t('today.shopping', { n: v.shopping_to_buy }), to: ['shopping'] } : null,
   ].filter(Boolean) : [];
 
+  async function eatLeftovers(ingredientId, servings) {
+    setConsuming(true);
+    setConsumeError(null);
+    try {
+      const { remaining } = await call('pantry_consume_leftovers', { ingredient_id: ingredientId, servings });
+      toast(remaining ? t('today.leftovers.remaining', { n: fmtQty(remaining, lang) }) : t('today.leftovers.finished'));
+      await overview.reload();
+      refreshCounts();
+    } catch (problem) {
+      setConsumeError(problem);
+    } finally {
+      setConsuming(false);
+    }
+  }
+
   return (
     <>
       <PageHeader title={t('today')} sub={v ? fmtDate(v.date, lang, { weekday: 'long', day: 'numeric', month: 'long' }) : ''} />
@@ -46,6 +63,25 @@ export default function Today() {
         <div className="grid-today">
           <section className="card span-2">
             <h2><Icon name="flame" /> {t('today.dinner')}</h2>
+            <ErrorNote error={consumeError} t={t} />
+            {v.dinner.leftovers.length ? (
+              <div className="leftovers">
+                <h3>{t('today.leftovers')}</h3>
+                {v.dinner.leftovers.map((l) => (
+                  <article key={l.ingredient_id} className="leftover">
+                    <div className="meta">
+                      <button className="link" onClick={() => go('recipes', l.recipe_id)}>{l.title.replace(/^Sobras: /, '')}</button>
+                      <span>{t('today.leftovers.remaining', { n: fmtQty(l.leftover_servings, lang) })}</span>
+                      <ExpiryBadge days={l.days_left} kind={l.expiry_kind} date={l.expires} />
+                    </div>
+                    <div className="actions">
+                      {l.leftover_servings > 1 && <button className="btn btn-small" disabled={consuming} onClick={() => eatLeftovers(l.ingredient_id, 1)}>{t('today.leftovers.eatOne')}</button>}
+                      <button className="btn btn-small" disabled={consuming} onClick={() => eatLeftovers(l.ingredient_id)}>{t(l.leftover_servings > 1 ? 'today.leftovers.eatAll' : 'today.leftovers.eatLast')}</button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : null}
             <div className="actions dinner-filters">
               <Field label={labels.time}>
                 <select value={minutes} onChange={(event) => setMinutes(event.target.value)}>
@@ -63,15 +99,6 @@ export default function Today() {
             </div>
             {filtered && <ErrorNote error={suggestions.error} onRetry={suggestions.reload} t={t} />}
             {filtered && suggestions.loading && <Spinner label={t('loading')} />}
-            {dinner?.leftovers.length ? (
-              <div className="leftovers">
-                {dinner.leftovers.map((l) => (
-                  <button key={l.recipe_id} className="chip-row" onClick={() => go('recipes', l.recipe_id)}>
-                    <Badge tone="info">{t('today.leftovers')}</Badge> <b>{l.title.replace(/^Sobras: /, '')}</b> <span className="muted">{l.reasons[0]}</span>
-                  </button>
-                ))}
-              </div>
-            ) : null}
             {dinner && (dinner.options.length === 0 ? (
               <Empty>{filtered ? labels.empty : t('today.dinner.empty')}</Empty>
             ) : (

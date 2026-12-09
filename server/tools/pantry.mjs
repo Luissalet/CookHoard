@@ -2,6 +2,7 @@
 import {
   PLACES, getSettings, pantryView, setPantryItem, sectionLabel, categoryOf, CATEGORIES, allIngredients, makeUserIngredient, resolveName, aliasKey,
   priceFor, lineCost, ingredientInfo, applyPurchase, reconcilePantry, round2, fold, isShoppingPending,
+  consumeLeftovers,
 } from '@cookhoard/core';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { today } from '../clock.mjs';
@@ -82,6 +83,17 @@ export const PANTRY_TOOLS = [
   tool({ name: 'pantry_list', readOnly: true, schema: z.object({ place: placeEnum.optional(), expiring_within_days: z.number().int().min(0).max(365).optional() }),
     description: 'List the pantry by place with quantity and expiry (exact or estimated). Qué hay en la nevera.\nEach item says whether its expiry date was typed (exact) or estimated from the shelf-life table and why. Optional place (nevera, despensa, congelador) and expiring_within_days.\nSinónimos: qué tengo, despensa, nevera, congelador, caducidades, qué caduca',
     run: ({ place, expiring_within_days }) => pantryList(readKitchen(), { place, expiring_within_days }) }),
+
+  tool({ name: 'pantry_consume_leftovers', schema: z.object({ ingredient_id: z.string().min(1), servings: z.number().int().positive().optional() }),
+    description: 'Record portions eaten from a cooked dish in the pantry. Apuntar raciones de sobras comidas.\nUse the ingredient_id returned by record_cooking or what_to_cook. Omit servings to finish the dish. Any remaining portions keep their expiry.\nSinónimos: he comido sobras, gastar una ración, terminar las sobras',
+    run: ({ ingredient_id, servings }) => {
+      let portions;
+      updateKitchen((state) => {
+        portions = consumeLeftovers(state, ingredient_id, servings);
+        return state;
+      });
+      return { ingredient_id, ...portions };
+    } }),
 
   tool({ name: 'pantry_set', idempotent: true,
     schema: z.object({ ingredient: z.string().trim().min(1).max(100), place: placeEnum.optional(), qty: z.number().positive().nullable().optional(), unit: unitEnum.optional(),

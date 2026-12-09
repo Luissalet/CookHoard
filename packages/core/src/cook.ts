@@ -43,6 +43,9 @@ export interface CookOption {
   servings: number | null;
   leftover_servings?: number;
   expires?: string | null;
+  ingredient_id?: string;
+  days_left?: number | null;
+  expiry_kind?: 'exact' | 'estimated' | null;
 }
 
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
@@ -113,8 +116,10 @@ export function whatToCook(state: KitchenV2, recipes: Recipe[], query: CookQuery
   options.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, 'es'));
   const leftoverOptions: CookOption[] = leftovers.map((l) => {
     const recipe = recipes.find((r) => r.id === l.leftover!.recipeId);
-    return { type: 'leftover' as const, recipe_id: l.leftover!.recipeId, title: l.name, minutes: 5, score: 100, reasons: [`Sobras de ${recipe?.title ?? 'una receta'}: ${l.qty ?? l.leftover!.servings} ración(es), ${l.days_left !== null ? dayWord(l.days_left) : 'sin fecha'} (estimado).`],
-      have: [], missing: [], uses_expiring: [], last_cooked: null, rating: null, servings: l.leftover!.servings, leftover_servings: l.leftover!.servings, expires: l.expiresAt };
+    const servings = l.qty ?? l.leftover!.servings;
+    return { type: 'leftover' as const, recipe_id: l.leftover!.recipeId, title: l.name, minutes: 5, score: 100, reasons: [`Sobras de ${recipe?.title ?? 'una receta'}: ${servings} ración(es), ${l.days_left !== null ? dayWord(l.days_left) : 'sin fecha'} (estimado).`],
+      have: [], missing: [], uses_expiring: [], last_cooked: null, rating: null, servings, leftover_servings: servings, expires: l.expiresAt,
+      ingredient_id: l.ingredientId, days_left: l.days_left, expiry_kind: l.expiry_kind };
   });
   const limit = query.limit ?? 6;
   return { options: options.slice(0, limit), leftovers: leftoverOptions, filters, excluded };

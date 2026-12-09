@@ -214,5 +214,28 @@ export function addLeftovers(state: KitchenV2, input: { recipeId: string; title:
   return { ingredientId: slug, expiresAt: record.expiresAt ?? null };
 }
 
+export function consumeLeftovers(state: KitchenV2, ingredientId: string, servings?: number) {
+  const item = findItem(state, ingredientId);
+  const record = state.pantry[ingredientId];
+  if (!item?.checked || !record?.leftover) return { consumed: 0, remaining: 0 };
+
+  const available = item.qty ?? record.leftover.servings;
+  const remaining = Math.max(0, round2(available - (servings ?? available)));
+  if (remaining > 0) {
+    item.qty = remaining;
+    record.leftover.servings = remaining;
+  } else {
+    if (item.toBuy) {
+      const { qty, unit } = item.toBuy;
+      Object.assign(item, { checked: false, qty, unit });
+      delete item.toBuy;
+    } else {
+      state.shopping = state.shopping.filter((row) => row !== item);
+    }
+    delete state.pantry[ingredientId];
+  }
+  return { consumed: round2(available - remaining), remaining };
+}
+
 export const nameOfIngredient = (state: KitchenV2, id: string): string => ingredientName(id, lexOf(state));
 export { sectionLabel, unitInfo };

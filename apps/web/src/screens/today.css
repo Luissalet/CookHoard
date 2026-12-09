@@ -6,3 +6,13 @@
 .dinner-filters .check {
   min-height: 44px;
 }
+
+.leftover {
+  border: 1px solid var(--hoard-border);
+  border-radius: var(--hoard-radius);
+  padding: 12px;
+  margin-block: 8px;
+}
+
+.leftover .meta { flex-wrap: wrap; }
+.leftover .btn { min-height: 40px; }

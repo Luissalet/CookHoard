@@ -18,6 +18,7 @@ export default function Pantry() {
   const [place, setPlace] = useState('all');
   const [editing, setEditing] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [actionError, setActionError] = useState(null);
   const list = useAsync(() => call('pantry_list', {}), []);
   const items = (list.data?.items ?? []).filter((i) => itemId || place === 'all' || i.location === place);
   const target = list.data?.items.find((item) => item.id === itemId);
@@ -28,7 +29,18 @@ export default function Pantry() {
   // The item in the open form as the list has it now (the assistant may have changed it since the form opened).
   const current = editing ? (list.data?.items ?? []).find((i) => i.id === editing.id) ?? editing : null;
 
-  const usedUp = async (item) => { await call('set_kitchen_item', { ingredient_id: item.id, checked: false }); toast(`${item.name}: ${t('pantry.usedUp').toLowerCase()}`); list.reload(); refreshCounts(); };
+  async function usedUp(item) {
+    setActionError(null);
+    try {
+      if (item.leftover) await call('pantry_consume_leftovers', { ingredient_id: item.id });
+      else await call('set_kitchen_item', { ingredient_id: item.id, checked: false });
+      toast(item.leftover ? t('today.leftovers.finished') : `${item.name}: ${t('pantry.usedUp').toLowerCase()}`);
+      list.reload();
+      refreshCounts();
+    } catch (problem) {
+      setActionError(problem);
+    }
+  }
   const grouped = place === 'all' ? PLACES.map((p) => ({ place: p, items: items.filter((i) => i.location === p) })).filter((g) => g.items.length) : [{ place, items }];
 
   return (
@@ -38,6 +50,7 @@ export default function Pantry() {
       </PageHeader>
       <Segmented value={place} onChange={(next) => { if (itemId) go('pantry'); setPlace(next); }} label={t('pantry')} options={[{ value: 'all', label: t('pantry.all'), count: list.data?.total }, ...PLACES.map((p) => ({ value: p, label: t(`pantry.${p}`), count: counts[p] }))]} />
       <ErrorNote error={list.error} onRetry={list.reload} t={t} />
+      <ErrorNote error={actionError} t={t} />
       {!list.data && list.loading ? <Spinner label={t('loading')} /> : null}
       {itemId && list.data && !target && !list.error ? <Empty>{t('family.missing')} <button className="link" onClick={() => go('pantry')}>{t('family.back')}</button></Empty> : null}
       {list.data && !itemId && items.length === 0 ? <Empty>{t('pantry.empty')}</Empty> : null}
