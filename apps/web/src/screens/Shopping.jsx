@@ -136,7 +136,7 @@ function ShoppingList() {
       <ErrorNote error={error || list.error} onRetry={list.reload} t={t} />
       {!data && list.loading ? <Spinner label={t('loading')} /> : null}
       {data && data.count === 0 ? <Empty icon="shopping">{t('shopping.empty')}</Empty> : null}
-      {data?.count ? <ShoppingComparison list={data} /> : null}
+      {data?.count ? <ShoppingComparison list={data} onSelect={(ids) => setPicked(new Set(ids))} /> : null}
       {itemIds.length > 0 && <div className="actions no-print">
         {selectedIds.length < itemIds.length && <button type="button" className="btn btn-small" disabled={busy}
           onClick={() => setPicked(new Set(itemIds))}>{t('shopping.selectAll')}</button>}

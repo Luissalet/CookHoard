@@ -20,3 +20,21 @@ test('shopping comparison uses the latest compatible price in each store and rep
     [8, 2, []], [1, 1, ['Patata']],
   ]);
 });
+
+test('the store split keeps the lowest compatible price and separates items without an estimate', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  for (const name of ['arroz', 'patata', 'cebolla']) {
+    await callTool('add_kitchen_item', { name, qty: 1, unit: 'kg' });
+  }
+  for (const [ingredient, unit_price, store] of [
+    ['arroz', 2, 'Fixture A'], ['arroz', 4, 'Fixture B'], ['patata', 4, 'Fixture A'], ['patata', 1, 'Fixture B'],
+  ]) await callTool('price_add', { ingredient, unit_price, price_unit: 'kg', store });
+  const { split } = await callTool('shopping_compare_stores');
+  assert.equal(split.total, 3);
+  assert.deepEqual(Object.fromEntries(split.groups.map((group) => [group.store, [group.total, group.items[0].name, group.items[0].qty]])), {
+    'Fixture A': [2, 'Arroz', 1], 'Fixture B': [1, 'Patata', 1],
+  });
+  assert.deepEqual(split.unpriced.map(({ name }) => name), ['Cebolla']);
+});

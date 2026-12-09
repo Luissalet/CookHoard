@@ -113,6 +113,31 @@ export function shoppingView(state) {
     estimate: { total: round2(priced.reduce((sum, row) => sum + row.estimate.amount, 0)), priced: priced.length, unpriced: rows.length - priced.length, approx: priced.some((row) => row.estimate.approx) } };
 }
 
+function splitShoppingByStore(items, stores) {
+  const priority = [...stores.values()].sort((a, b) => b.estimates.size - a.estimates.size || a.name.localeCompare(b.name));
+  const groups = new Map();
+  const unpriced = [];
+  for (const { ingredient_id, name, qty, unit } of items) {
+    const item = { ingredient_id, name, qty, unit };
+    let best;
+    for (const store of priority) {
+      const price = store.estimates.get(ingredient_id);
+      if (price && (!best || price.amount < best.price.amount)) best = { store: store.name, price };
+    }
+    if (!best) {
+      unpriced.push(item);
+      continue;
+    }
+    const group = groups.get(best.store) ?? { store: best.store, total: 0, approx: false, items: [] };
+    group.total += best.price.amount;
+    group.approx ||= best.price.approx;
+    group.items.push({ ...item, ...best.price });
+    groups.set(best.store, group);
+  }
+  const split = [...groups.values()].map((group) => ({ ...group, total: round2(group.total) }));
+  return { groups: split, unpriced, total: split.length ? round2(split.reduce((sum, group) => sum + group.total, 0)) : null };
+}
+
 export function shoppingStoreComparison(state) {
   const lex = lexOf(state);
   const items = shoppingView(state).sections.flatMap((section) => section.items);
@@ -142,7 +167,7 @@ export function shoppingStoreComparison(state) {
       approx: prices.some(({ approx }) => approx),
     };
   });
-  return { count: items.length, stores: results.sort((a, b) => b.priced - a.priced
+  return { count: items.length, split: splitShoppingByStore(items, stores), stores: results.sort((a, b) => b.priced - a.priced
     || (a.priced === items.length ? a.total - b.total : 0) || a.store.localeCompare(b.store)) };
 }
 
@@ -186,7 +211,7 @@ export const PANTRY_TOOLS = [
     run: ({ text }) => importShoppingText(text) }),
 
   tool({ name: 'shopping_compare_stores', readOnly: true, schema: z.object({}),
-    description: 'Compare the current shopping list using recorded store prices. Comparar tiendas.\nShows the known subtotal, coverage and unpriced items at each store. Uses the latest compatible price recorded at that store.\nSinónimos: comparar supermercados, cuánto cuesta la compra por tienda, importes por tienda',
+    description: 'Compare the current shopping list using recorded store prices. Comparar tiendas.\nShows subtotals by store and a split using the least expensive compatible recorded price for each item. Lists items without a price separately.\nSinónimos: comparar supermercados, cuánto cuesta la compra por tienda, importes por tienda',
     run: () => shoppingStoreComparison(readKitchen()) }),
 
   tool({ name: 'shopping_remove', idempotent: true, schema: z.object({ ingredient_id: z.string().min(1) }),

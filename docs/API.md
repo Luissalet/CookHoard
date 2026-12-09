@@ -917,7 +917,7 @@ Phrases: pegar compra, añadir varios artículos, importar lista, apuntar ingred
 
 Compare the current shopping list using recorded store prices. Comparar tiendas.
 
-Shows the known subtotal, coverage and unpriced items at each store. Uses the latest compatible price recorded at that store.
+Shows subtotals by store and a split using the least expensive compatible recorded price for each item. Lists items without a price separately.
 
 *read-only*
 
