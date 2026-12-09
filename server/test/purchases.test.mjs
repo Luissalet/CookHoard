@@ -28,6 +28,24 @@ test('a scaled menu order distinguishes the requested, received and missing unit
   assert.equal((await callTool('pantry_list')).items[0].qty, 3);
 });
 
+test('an imported receipt credits its order once, keeps pantry stock and prefills payment', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const order = await prepareOrder();
+  const { ticket } = await callTool('ticket_import_text', { text: 'MERCADONA\n10/09/2026\n3 MANZANA 4,25\nTOTAL 4,25', use_model: false });
+  const args = { purchase_id: order.id, ticket_id: ticket.id };
+  assert.equal((await callTool('menu_purchase_ticket_candidates', args)).tickets[0].id, ticket.id);
+  const linked = await callTool('menu_purchase_link_ticket', args);
+  assert.deepEqual(linked.purchase.lines.map(({ received, missing, ticket_payment }) => [received, missing, ticket_payment]),
+    [[3, 0, { quantity: 3, paid_minor: 425, currency: 'EUR' }]]);
+  assert.equal(linked.purchase.tickets[0].uri, `hoard://cookhoard/ticket/${ticket.id}`);
+  assert.equal((await callTool('menu_purchase_link_ticket', args)).linked_lines, 0);
+  assert.equal((await callTool('menu_purchase_get', args)).purchase.lines[0].received, 3);
+  assert.equal((await callTool('pantry_list')).items[0].qty, 3);
+});
+
 test('family deliveries apply two and one units once and preserve the exact saved pantry reference', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

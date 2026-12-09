@@ -136,6 +136,7 @@ export interface MenuPurchase {
   days: number[];
   lines: MenuPurchaseLine[];
   handoffs?: MenuPurchaseHandoff[];
+  tickets?: { ticket_id: string; lines: { ticket_line_id: string; line_id: string; quantity: number; paid_minor: number | null }[] }[];
 }
 
 export interface KitchenFamilyRef {

@@ -134,6 +134,10 @@
         "path": "/?family=1#/prices/{id}"
       },
       {
+        "uri": "hoard://cookhoard/ticket/{id}",
+        "path": "/?family=1#/prices/ticket/{id}"
+      },
+      {
         "uri": "hoard://cookhoard/shopping/current",
         "path": "/?family=1#/shopping"
       },

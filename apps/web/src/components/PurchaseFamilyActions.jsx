@@ -81,7 +81,11 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
 
   function open(mode) {
     setError(null);
-    setPayments({});
+    setPayments(mode === 'reconcile' ? Object.fromEntries(payable.flatMap((line) => {
+      const hint = line.ticket_payment;
+      return hint && hint.currency === currency.trim().toUpperCase()
+        ? [[line.line_id, { received: hint.quantity, amount: String(hint.paid_minor / powerOfCurrency(hint.currency)) }]] : [];
+    })) : {});
     setDialog(mode);
   }
 
@@ -130,7 +134,10 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
         </fieldset>)}
         <div className="two">
           {tracking && <Field label={t('purchase.orderRef')}><input required value={reference} onChange={(event) => setReference(event.target.value)} /></Field>}
-          <Field label={t('purchase.currency')}><input required value={currency} onChange={(event) => setCurrency(event.target.value)} /></Field>
+          <Field label={t('purchase.currency')}><input required value={currency} onChange={(event) => {
+            setCurrency(event.target.value);
+            if (!tracking) setPayments({});
+          }} /></Field>
         </div>
         {tracking || <ReferenceFields title={t('purchase.movement')} value={movement} onChange={setMovement} t={t} />}
         <ReferenceFields title={t('purchase.project')} value={project} onChange={setProject} t={t} />

@@ -7,6 +7,7 @@ import { fmtDate, fmtQty } from '../format.js';
 import { useAsync } from '../hooks.js';
 import { Empty, ErrorNote, Field, Icon, PageHeader, Spinner } from '../components/ui.jsx';
 import PurchaseFamilyActions from '../components/PurchaseFamilyActions.jsx';
+import PurchaseTicketLink from '../components/PurchaseTicketLink.jsx';
 
 export default function MenuPurchases({ id, focusedLine }) {
   const { go, lang, route, t, toast } = useApp();
@@ -80,6 +81,7 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
         </tr>)}</tbody>
       </table>
     </div>
+    <PurchaseTicketLink order={order} onUpdate={onUpdate} />
     {order.deliveries.length > 0 && <div>
       <h2>{t('purchase.deliveries')}</h2>
       <ul className="rows">

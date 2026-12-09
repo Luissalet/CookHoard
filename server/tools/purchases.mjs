@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { PLACES, SHOP_UNITS, addQuantities, canonicalUnit, isoDay, knownId, setPantryItem } from '@cookhoard/core';
+import { PLACES, SHOP_UNITS, addQuantities, canonicalUnit, isoDay, knownId, purchaseAmounts, setPantryItem } from '@cookhoard/core';
 import { now, today } from '../clock.mjs';
 import { callApp } from '../hub.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
@@ -14,6 +14,7 @@ const findPurchase = (state, id) => state.menuPurchases?.find((order) => order.i
 const purchaseUri = (id) => `hoard://cookhoard/menu-purchase/${encodeURIComponent(id)}`;
 const pantryItemUri = (id) => `hoard://cookhoard/pantry-item/${encodeURIComponent(id)}`;
 const pantryPlaceUri = (place) => `hoard://cookhoard/pantry-place/${place}`;
+const ticketUri = (id) => `hoard://cookhoard/ticket/${encodeURIComponent(id)}`;
 const digest = (value) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const familyRef = z.object({ uri: z.string(), locator: z.string().optional(), revision: z.string() });
 const familyScope = z.object({ sphere: z.string(), project: z.string().optional(), world: z.string().optional() });
@@ -42,12 +43,51 @@ function purchaseView(state, order) {
     ...(response?.status === 'failed' ? { code: response.code, retryable: response.retryable } : {}),
   }));
   const project = order.handoffs?.at(-1)?.request.project;
-  return { ...order, uri: purchaseUri(order.id), deliveries, handoffs, project, lines: order.lines.map((line) => {
+  const tickets = (order.tickets ?? []).map(({ ticket_id, lines }) => {
+    const ticket = state.tickets.find((entry) => entry.id === ticket_id);
+    return { ticket_id, uri: ticketUri(ticket_id), store: ticket?.store ?? null, date: ticket?.date ?? null,
+      lines: lines.length, total: ticket?.total ?? null };
+  });
+  return { ...order, uri: purchaseUri(order.id), deliveries, handoffs, project, tickets, lines: order.lines.map((line) => {
     const stock = findStock(state, line.ingredient_id);
     const available = !stock?.checked ? 0 : stock.qty == null ? null : compatibleAmount(stock.qty, stock.unit, line.unit);
-    return { ...line, outstanding_payment_qty: unpaidQuantity(order, line),
+    const outstanding = unpaidQuantity(order, line);
+    return { ...line, outstanding_payment_qty: outstanding, ticket_payment: ticketPayment(order, line, outstanding),
       missing: available === null ? null : Math.max(0, cleanAmount(line.required - available)) };
   }) };
+}
+
+function ticketPayment(order, line, outstanding) {
+  if (!outstanding || outstanding !== line.received) return null;
+  const priced = (order.tickets ?? []).flatMap((ticket) => ticket.lines.filter((entry) => entry.line_id === line.line_id && entry.paid_minor > 0));
+  if (!priced.length) return null;
+  const quantity = cleanAmount(priced.reduce((sum, entry) => sum + entry.quantity, 0));
+  if (quantity > outstanding) return null;
+  return { quantity, paid_minor: priced.reduce((sum, entry) => sum + entry.paid_minor, 0), currency: 'EUR' };
+}
+
+function usedTicketLines(state) {
+  const used = new Map();
+  for (const order of state.menuPurchases ?? []) {
+    for (const ticket of order.tickets ?? []) {
+      if (!used.has(ticket.ticket_id)) used.set(ticket.ticket_id, new Set());
+      for (const line of ticket.lines) used.get(ticket.ticket_id).add(line.ticket_line_id);
+    }
+  }
+  return used;
+}
+
+function matchTicketLines(order, ticket, used) {
+  const lines = new Map(order.lines.map((line) => [line.ingredient_id, line]));
+  return ticket.lines.flatMap((entry) => {
+    const line = lines.get(entry.ingredientId);
+    if (!line || entry.status !== 'applied' || used?.has(entry.id)) return [];
+    const stock = purchaseAmounts(entry);
+    const quantity = compatibleAmount(stock.qty, stock.unit, line.unit);
+    if (!(quantity > 0)) return [];
+    return [{ ticket_line_id: entry.id, line_id: line.line_id, quantity: cleanAmount(quantity),
+      paid_minor: Number.isFinite(entry.total) ? Math.round(entry.total * 100) : null }];
+  });
 }
 
 function unpaidQuantity(order, line) {
@@ -249,6 +289,46 @@ export const PURCHASE_TOOLS = [
       const order = findPurchase(state, purchase_id);
       if (!order) fail('No se encuentra el pedido.', { status: 404 });
       return { purchase: purchaseView(state, order) };
+    } }),
+  tool({ name: 'menu_purchase_ticket_candidates', readOnly: true, schema: z.object({ purchase_id: z.string() }),
+    description: 'Find imported receipts with lines matching a menu order. Buscar tickets para un pedido.\nOnly includes pantry lines that have been applied and have not already been linked to an order.\nSinónimos: tickets del pedido, asociar ticket, buscar comprobante de compra',
+    run: ({ purchase_id }) => {
+      const state = readKitchen();
+      const order = findPurchase(state, purchase_id);
+      if (!order) fail('No se encuentra el pedido.', { status: 404 });
+      const used = usedTicketLines(state);
+      return { tickets: state.tickets.flatMap((ticket) => {
+        const lines = matchTicketLines(order, ticket, used.get(ticket.id));
+        return lines.length ? [{ id: ticket.id, store: ticket.store, date: ticket.date, total: ticket.total, lines: lines.length }] : [];
+      }) };
+    } }),
+  tool({ name: 'menu_purchase_link_ticket', idempotent: true, schema: z.object({ purchase_id: z.string(), ticket_id: z.string(), already_received: z.boolean().default(false) }),
+    description: 'Link an imported receipt to a menu order without adding stock again. Vincular ticket al pedido.\nUses matching applied lines once. Set already_received for a previously recorded delivery. The receipt can prefill payment amounts.\nSinónimos: asociar compra, aplicar ticket al pedido, importar entrega de un ticket',
+    run: ({ purchase_id, ticket_id, already_received }) => {
+      let linked = [];
+      const state = updateKitchen((current) => {
+        const order = findPurchase(current, purchase_id);
+        const ticket = current.tickets.find((entry) => entry.id === ticket_id);
+        if (!order || !ticket) fail('No se encuentra el pedido o el ticket.', { status: 404 });
+        linked = matchTicketLines(order, ticket, usedTicketLines(current).get(ticket_id));
+        if (!linked.length) return null;
+        const tickets = order.tickets ??= [];
+        let link = tickets.find((entry) => entry.ticket_id === ticket_id);
+        if (!link) {
+          link = { ticket_id, lines: [] };
+          tickets.push(link);
+        }
+        link.lines.push(...linked);
+        if (!already_received) {
+          for (const { line_id, quantity } of linked) {
+            const line = order.lines.find((entry) => entry.line_id === line_id);
+            line.received = cleanAmount(line.received + quantity);
+          }
+        }
+        order.revision += 1;
+        return current;
+      });
+      return { purchase: purchaseView(state, findPurchase(state, purchase_id)), linked_lines: linked.length };
     } }),
   tool({ name: 'menu_purchase_receive', schema: z.object({ purchase_id: z.string(), line_id: z.string(), quantity: z.number().positive() }),
     description: 'Record a full or partial delivery for one order line. Registrar una entrega del pedido.\nAdds only the received quantity to the pantry in the original unit and updates the order.\nSinónimos: recibir parte del pedido, apuntar entrega, llegaron unidades',

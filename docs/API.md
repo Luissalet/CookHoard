@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 78 tools (31 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 80 tools (32 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -84,6 +84,8 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`menu_purchase_prepare`](#menu_purchase_prepare)
 - [`menu_purchase_list`](#menu_purchase_list)
 - [`menu_purchase_get`](#menu_purchase_get)
+- [`menu_purchase_ticket_candidates`](#menu_purchase_ticket_candidates)
+- [`menu_purchase_link_ticket`](#menu_purchase_link_ticket)
 - [`menu_purchase_receive`](#menu_purchase_receive)
 - [`receive_delivery_lines`](#receive_delivery_lines)
 - [`family_delivery_get`](#family_delivery_get)
@@ -918,6 +920,36 @@ The cooking deficit uses current pantry stock, whereas received is the total reg
 | `purchase_id` | string | yes |  |
 
 Phrases: cuánto pedí, cuánto llegó, qué falta para cocinar
+
+### `menu_purchase_ticket_candidates`
+
+Find imported receipts with lines matching a menu order. Buscar tickets para un pedido.
+
+Only includes pantry lines that have been applied and have not already been linked to an order.
+
+*read-only*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `purchase_id` | string | yes |  |
+
+Phrases: tickets del pedido, asociar ticket, buscar comprobante de compra
+
+### `menu_purchase_link_ticket`
+
+Link an imported receipt to a menu order without adding stock again. Vincular ticket al pedido.
+
+Uses matching applied lines once. Set already_received for a previously recorded delivery. The receipt can prefill payment amounts.
+
+*writes, idempotent*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `purchase_id` | string | yes |  |
+| `ticket_id` | string | yes |  |
+| `already_received` | boolean | no | `false` |
+
+Phrases: asociar compra, aplicar ticket al pedido, importar entrega de un ticket
 
 ### `menu_purchase_receive`
 

@@ -19,6 +19,7 @@ La interfaz y el puente MCP usan el mismo catálogo de herramientas. Las llamada
 - `receive_delivery_lines` recibe entregas del contrato de familia v1. Usa una clave distinta por recepción parcial, conserva el `line_id` y la unidad del pedido y devuelve la referencia guardada a la despensa. La ubicación se identifica con `hoard://cookhoard/pantry-place/<lugar>`. `family_delivery_get` recupera el resultado por `request_id`. La ficha del pedido muestra los enlaces al envío y a la despensa.
 - `menu_purchase_track` envía las líneas originales a `track_purchase_lines`, con su localizador y revisión en CookHoard. Guarda la referencia devuelta por el seguimiento. `menu_purchase_retry` recupera el resultado con la misma clave antes de volver a enviar el encargo.
 - `menu_purchase_reconcile` envía las cantidades recibidas y pagadas a `reconcile_purchase`, con el movimiento, su moneda y el justificante opcional. Los importes se expresan en unidades menores de esa moneda. La ficha conserva la referencia confirmada y los totales `matched_minor` y `remaining_minor`.
+- `menu_purchase_ticket_candidates` encuentra tickets importados con líneas del pedido. `menu_purchase_link_ticket` vincula cada línea una vez. Usa `already_received` si la entrega figura en el pedido. La dirección `hoard://cookhoard/ticket/<id>` abre el ticket original. Al conciliar en euros, la ficha puede reutilizar las cantidades e importes de los tickets vinculados.
 
 ## Familia
 

@@ -3,8 +3,8 @@ import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import { useAsync } from '../hooks.js';
 import { Badge, Empty, ErrorNote, Field, Icon, Modal, PageHeader, Spinner } from '../components/ui.jsx';
-import { fmtDate, fmtMoney, fmtPrice } from '../format.js';
-import { useFamilyArrival } from '../family.js';
+import { fmtDate, fmtMoney, fmtPrice, fmtQty } from '../format.js';
+import { FamilySourceLink, useFamilyArrival } from '../family.js';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 import PriceWatch from '../components/PriceWatch.jsx';
 
@@ -19,6 +19,11 @@ function Spark({ history, label }) {
 }
 
 export default function Prices() {
+  const { route } = useApp();
+  return route.params[0] === 'ticket' && route.params[1] ? <TicketDetail key={route.params[1]} id={route.params[1]} /> : <PriceBook />;
+}
+
+function PriceBook() {
   const { t, lang, toast, route, go } = useApp();
   const [priceId] = route.params;
   const [query, setQuery] = useState('');
@@ -82,7 +87,7 @@ export default function Prices() {
         <h2><Icon name="receipt" /> {t('prices.tickets')}</h2>
         {tickets.data && tickets.data.count === 0 ? <p className="muted">{t('prices.noTickets')}</p> : null}
         <ul className="rows">
-          {(tickets.data?.tickets ?? []).map((tk) => <li key={tk.id}><span>{tk.store ?? '—'} <small className="muted">{fmtDate(tk.date, lang)} · {tk.source}</small></span><span>{fmtMoney(tk.total, lang)}</span></li>)}
+          {(tickets.data?.tickets ?? []).map((tk) => <li key={tk.id}><span><button className="link" onClick={() => go('prices', 'ticket', tk.id)}>{tk.store ?? t('ticket.result')}</button> <small className="muted">{fmtDate(tk.date, lang)}</small></span><span>{fmtMoney(tk.total, lang)}</span></li>)}
         </ul>
       </section>
 
@@ -92,6 +97,29 @@ export default function Prices() {
       {adding ? <AddPrice onClose={() => setAdding(false)} onSaved={() => { setAdding(false); book.reload(); toast(t('settings.saved')); }} /> : null}
     </>
   );
+}
+
+function TicketDetail({ id }) {
+  const { t, lang, go, route, toast } = useApp();
+  const data = useAsync(() => call('tickets_list', { ticket_id: id }), [id]);
+  const ticket = data.data?.ticket;
+  const title = ticket?.store ?? t('ticket.result');
+  const arrival = useFamilyArrival(route.fromFamily && Boolean(ticket), title, (name) => toast(t('family.arrived', { title: name })));
+  return <>
+    <button className="link back" onClick={() => go('prices')}><Icon name="left" size={16} />{t('prices')}</button>
+    <PageHeader title={title} sub={ticket ? `${fmtDate(ticket.date, lang)} · ${fmtMoney(ticket.total, lang)}` : ''} arrivalRef={arrival} />
+    <ErrorNote error={data.error} onRetry={data.reload} t={t} />
+    {data.loading && !ticket && <Spinner label={t('loading')} />}
+    {ticket && <section className="card">
+      <ul className="rows">
+        {ticket.lines.map((line) => <li key={line.id}>
+          <span>{line.ingredient ?? line.name} <small className="muted">{fmtQty(line.qty, lang)} {line.unit}</small></span>
+          <span>{fmtMoney(line.total, lang)}</span>
+        </li>)}
+      </ul>
+      {ticket.doc_id && <FamilySourceLink uri={`hoard://kafka/document/${encodeURIComponent(ticket.doc_id)}`}>{t('purchase.openTicketDocument')}</FamilySourceLink>}
+    </section>}
+  </>;
 }
 
 function PriceHistory({ entry: open, onClose }) {
