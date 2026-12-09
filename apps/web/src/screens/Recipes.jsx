@@ -9,6 +9,7 @@ import RecipeStockCheck from '../components/RecipeStockCheck.jsx';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 import { fmtDate, fmtMinutes, fmtMoney, fmtQty } from '../format.js';
 import { clipFields } from '../copilot-context.js';
+import { FamilyLinks, FamilyRelated } from '../family.js';
 
 export default function Recipes() {
   const { route } = useApp();
@@ -181,7 +182,7 @@ function RecipeDetail({ id }) {
         <RecipeThumb recipe={r} className="thumb-large" />
         <div>
           <h1>{r.title}</h1>
-          {r.description ? <p className="muted">{r.description}</p> : null}
+          {r.description ? <FamilyLinks as="p" className="muted" key={r.description}>{r.description}</FamilyLinks> : null}
           <Meta minutes={r.totalMin} servings={base}>
             {r.rating ? <span><Icon name="star" size={14} />{String(r.rating).replace('.', ',')}</span> : null}
             {r.cooked_count ? <span>{r.cooked_count === 1 ? t('recipe.cooked1') : t('recipe.cooked', { n: r.cooked_count })}</span> : null}
@@ -265,12 +266,13 @@ function RecipeDetail({ id }) {
           {r.cooking_history.length === 0 ? <p className="muted">{t('recipe.history.none')}</p> : (
             <ul className="rows">
               {r.cooking_history.slice().reverse().slice(0, 6).map((m) => (
-                <li key={m.id}><span>{fmtDate(m.createdAt, lang, { day: 'numeric', month: 'short', year: 'numeric' })}{m.notes ? <small className="muted"> · {m.notes}</small> : null}</span>{m.rating ? <Stars value={m.rating} /> : null}</li>
+                <li key={m.id}><span>{fmtDate(m.createdAt, lang, { day: 'numeric', month: 'short', year: 'numeric' })}{m.notes ? <FamilyLinks as="small" className="muted" key={m.notes}> · {m.notes}</FamilyLinks> : null}</span>{m.rating ? <Stars value={m.rating} /> : null}</li>
               ))}
             </ul>
           )}
         </section>
       </div>
+      <FamilyRelated recipeId={r.id} lang={lang} />
       {cooked ? <CookedModal recipe={r} onClose={() => setCooked(false)} onDone={() => { setCooked(false); recipe.reload(); pantry.reload(); }} /> : null}
     </article>
   );

@@ -17,6 +17,8 @@ import { createGuard, installSpa, installErrorHandlers, makeAgentRoutes, errorBo
 import { readOrCreateToken } from './hoard-commons/server.js';
 import { serviceAvailable } from './hoard-commons/fam-services.js';
 import { installCookCopilot } from './copilot.mjs';
+import { installRecipeRelated } from './related.mjs';
+import { installOpen } from './hoard-commons/fam-open.js';
 
 export { ROOT };
 
@@ -66,6 +68,11 @@ export function createApp({ dataDir, allowedHosts = process.env.COOKHOARD_ALLOWE
 
   app.get('/manifest.webmanifest', (req, res) => res.type('application/manifest+json').send(JSON.stringify(manifest())));
   app.get('/sw.js', (req, res) => res.set('Service-Worker-Allowed', '/').type('application/javascript').send(serviceWorker()));
+
+  // «Related across the family» on a recipe (the question is built on the server: title and main ingredients only) and
+  // «family links» (hoard:// URIs written in descriptions and cooking notes open the item in its own app).
+  installRecipeRelated(app);
+  installOpen(app);
 
   if (serveStatic) {
     installCookCopilot(app, path.dirname(tokenFile));

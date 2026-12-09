@@ -107,6 +107,12 @@
     ]
   },
   "x-family": {
+    "open": [
+      {
+        "uri": "hoard://cookhoard/recipe/{id}",
+        "path": "/#/recipes/{id}"
+      }
+    ],
     "isolated_instance": {
       "data_env": "COOKHOARD_DATA_DIR",
       "port_env": "COOKHOARD_PORT"
