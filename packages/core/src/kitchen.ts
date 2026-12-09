@@ -135,12 +135,28 @@ export interface MenuPurchase {
   week: string;
   days: number[];
   lines: MenuPurchaseLine[];
+  handoffs?: MenuPurchaseHandoff[];
 }
 
 export interface KitchenFamilyRef {
   uri: string;
   locator?: string;
   revision: string;
+}
+
+export interface MenuPurchaseHandoff {
+  operation: 'track_purchase_lines' | 'reconcile_purchase';
+  request: {
+    v: 1;
+    request_id: string;
+    flow_id: string;
+    origin: KitchenFamilyRef;
+    scope: { sphere: string; project?: string; world?: string };
+    project: KitchenFamilyRef;
+    payload: Record<string, unknown>;
+  };
+  response?: { status: 'done' | 'pending' | 'failed'; request_id: string; result?: KitchenFamilyRef; outputs?: KitchenFamilyRef[];
+    details?: Record<string, unknown>; job_id?: string; code?: string; retryable?: boolean };
 }
 
 export interface KitchenDelivery {

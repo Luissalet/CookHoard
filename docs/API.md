@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 75 tools (31 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 77 tools (31 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -87,6 +87,8 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`menu_purchase_receive`](#menu_purchase_receive)
 - [`receive_delivery_lines`](#receive_delivery_lines)
 - [`family_delivery_get`](#family_delivery_get)
+- [`menu_purchase_track`](#menu_purchase_track)
+- [`menu_purchase_retry`](#menu_purchase_retry)
 - [`ticket_import_text`](#ticket_import_text)
 - [`ticket_import_file`](#ticket_import_file)
 - [`ticket_import_mail`](#ticket_import_mail)
@@ -965,6 +967,39 @@ Returns the original result, outputs and applied lines, or status missing if it 
 | `request_id` | string | yes |  |
 
 Phrases: consultar entrega, recuperar resultado de entrega, estado de recepción
+
+### `menu_purchase_track`
+
+Send a menu order to family shipment tracking. Seguir un pedido de la compra.
+
+Sends ordered amounts, original units and stable line addresses. Saves the shipment reference returned by the destination.
+
+*writes, idempotent, uses the network or other apps*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `purchase_id` | string | yes |  |
+| `project` | object | yes |  |
+| `scope` | object | no | `{"sphere":"personal"}` |
+| `currency` | string | yes |  |
+| `order_ref` | string | yes |  |
+
+Phrases: seguir pedido, rastrear la compra, enviar líneas de compra
+
+### `menu_purchase_retry`
+
+Recover a sent menu order action using its original request. Recuperar un envío de compra.
+
+Queries the destination for a saved result before resending the same request.
+
+*writes, idempotent, uses the network or other apps*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `purchase_id` | string | yes |  |
+| `request_id` | string | yes |  |
+
+Phrases: reintentar envío, recuperar seguimiento, estado del pedido enviado
 
 ### `ticket_import_text`
 

@@ -61,3 +61,31 @@ test('family deliveries apply two and one units once and preserve the exact save
   const [stock] = (await callTool('pantry_list')).items;
   assert.deepEqual([stock.location, stock.qty], ['nevera', 3]);
 });
+
+test('tracking sends native order lines and recovers a confirmed shipment after a lost response', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  let shipment;
+  const hub = fakeHub({ calls: {
+    'hermes.track_purchase_lines': (input) => {
+      shipment = { status: 'done', request_id: input.request_id, result: { uri: 'hoard://hermes/shipment/sample', locator: 'parcel:2', revision: 'r2' },
+        outputs: [], details: {} };
+      return { __error: 'Response lost', status: 504 };
+    },
+    'hermes.family_delivery_get': () => shipment,
+  } });
+  const order = await prepareOrder();
+  const input = { purchase_id: order.id, currency: 'EUR', order_ref: 'sample-order',
+    project: { uri: 'hoard://atlas/project/sample', revision: 'r1' } };
+  const first = await callTool('menu_purchase_track', input);
+  assert.equal(first.delivery.retryable, true);
+  const [send] = hub.log.calls.filter(({ tool }) => tool === 'track_purchase_lines');
+  const [line] = send.args.payload.lines;
+  assert.deepEqual([send.args.v, send.args.origin.uri, send.args.origin.revision], [1, order.uri, '1']);
+  assert.deepEqual([line.quantity, line.unit, line.item.locator], [3, 'ud', `line:${line.line_id}`]);
+  const recovered = await callTool('menu_purchase_retry', { purchase_id: order.id, request_id: first.delivery.request_id });
+  assert.deepEqual(recovered.delivery, shipment);
+  assert.deepEqual((await callTool('menu_purchase_get', { purchase_id: order.id })).purchase.handoffs[0].result, shipment.result);
+  assert.equal(hub.log.calls.filter(({ tool }) => tool === 'track_purchase_lines').length, 1);
+});

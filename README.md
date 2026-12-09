@@ -42,6 +42,7 @@ CookHoard is a local web app (Express and React, on `http://127.0.0.1:5210` by d
 - Use **Select all shopping** to select the whole list. You can still change individual selections or clear them before marking the chosen items as bought.
 - Use **Prepare order** for the measured shortages of selected menu days. In **Shopping → Menu orders**, record each delivery and see the original order, what you received and what you still need to cook.
 - A family shipment can send delivered quantities directly to a pantry location. The order links to the shipment and the updated pantry. Resending a receipt with its original request ID returns the saved receipt.
+- **Track order** sends the original lines from the order to shipment tracking. Use the project reference, currency and merchant order reference. CookHoard keeps the returned shipment link and can recover a pending response.
 - The daily routine runs from 09:00 local time, with a catch-up at startup if today's run was missed. It emits `cookhoard.pantry.expiring` on the family bus for items that are overdue or due within two days.
 
 **Interface.** Family links land directly on recipes, recipe drafts, pantry items and price histories. From a recipe, jump to related items and open them in their own app. Spanish and a dark theme by default, with English and a light theme available in Settings. The web app is installable and has a mobile layout. Screens include Today, Recipes, Import, Pantry, Menu, Shopping, Prices and Settings.

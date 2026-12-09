@@ -143,6 +143,11 @@
       },
       {
         "uri": "hoard://cookhoard/menu-purchase/{id}",
+        "locator": "line:{line}",
+        "path": "/?family=1#/shopping/orders/{id}/{line}"
+      },
+      {
+        "uri": "hoard://cookhoard/menu-purchase/{id}",
         "path": "/?family=1#/shopping/orders/{id}"
       },
       {

@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { PLACES, SHOP_UNITS, addQuantities, canonicalUnit, isoDay, knownId, setPantryItem } from '@cookhoard/core';
 import { now, today } from '../clock.mjs';
+import { callApp } from '../hub.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { parse as parseFamilyUri } from '../hoard-commons/fam-open.js';
 import { fail, lexOf, menuWeek, menuWeekArg, tool, z } from './common.mjs';
@@ -17,14 +18,29 @@ const digest = (value) => createHash('sha256').update(JSON.stringify(value)).dig
 const familyRef = z.object({ uri: z.string(), locator: z.string().optional(), revision: z.string() });
 const familyScope = z.object({ sphere: z.string(), project: z.string().optional(), world: z.string().optional() });
 const envelope = { v: z.literal(1), request_id: z.string(), flow_id: z.string(), origin: familyRef, scope: familyScope, project: familyRef };
+const currency = z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/);
+const outbound = { purchase_id: z.string(), project: familyRef, scope: familyScope.default({ sphere: 'personal' }), currency };
 const quantityLine = z.object({ line_id: z.string(), item: familyRef, quantity: z.number().positive(), unit: z.string() });
 const failed = (request_id, code, retryable = false) => ({ status: 'failed', request_id, code, retryable });
 const findDelivery = (state, id) => state.familyDeliveries?.find((delivery) => delivery.request_id === id);
+const purchaseRef = (order, locator) => ({ uri: purchaseUri(order.id), ...(locator ? { locator } : {}), revision: String(order.revision) });
+const purchaseItemRef = (order, line) => purchaseRef(order, `line:${line.line_id}`);
+const destinations = { track_purchase_lines: 'hermes', reconcile_purchase: 'ledger' };
+const deliveryResponse = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('done'), request_id: z.string(), result: familyRef, outputs: z.array(familyRef), details: z.record(z.string(), z.unknown()) }),
+  z.object({ status: z.literal('pending'), request_id: z.string(), job_id: z.string() }),
+  z.object({ status: z.literal('failed'), request_id: z.string(), code: z.string(), retryable: z.boolean() }),
+]);
 
 function purchaseView(state, order) {
   const deliveries = (state.familyDeliveries ?? []).filter((entry) => entry.purchase_ids.includes(order.id))
     .map(({ request_id, shipment, received_at, response }) => ({ request_id, shipment, received_at, result: response.result }));
-  return { ...order, uri: purchaseUri(order.id), deliveries, lines: order.lines.map((line) => {
+  const handoffs = (order.handoffs ?? []).map(({ operation, request, response }) => ({
+    operation, request_id: request.request_id, status: response?.status ?? 'pending',
+    ...(response?.status === 'done' ? { result: response.result, details: response.details } : {}),
+    ...(response?.status === 'failed' ? { code: response.code, retryable: response.retryable } : {}),
+  }));
+  return { ...order, uri: purchaseUri(order.id), deliveries, handoffs, lines: order.lines.map((line) => {
     const stock = findStock(state, line.ingredient_id);
     const available = !stock?.checked ? 0 : stock.qty == null ? null : compatibleAmount(stock.qty, stock.unit, line.unit);
     return { ...line, missing: available === null ? null : Math.max(0, cleanAmount(line.required - available)) };
@@ -125,6 +141,64 @@ function receiveDelivery(input) {
   return response;
 }
 
+function findHandoff(order, requestId) {
+  return order.handoffs?.find((entry) => entry.request.request_id === requestId);
+}
+
+function readResponse(answer, requestId) {
+  if (!answer.ok) return null;
+  const parsed = deliveryResponse.safeParse(answer.result);
+  return parsed.success && parsed.data.request_id === requestId ? parsed.data : null;
+}
+
+async function dispatchHandoff(purchaseId, handoff, retry) {
+  const { operation, request } = handoff;
+  const terminal = (response) => response?.status === 'done' || (response?.status === 'failed' && !response.retryable);
+  if (terminal(handoff.response)) {
+    const state = readKitchen();
+    return { delivery: handoff.response, purchase: purchaseView(state, findPurchase(state, purchaseId)) };
+  }
+  const app = destinations[operation];
+  const requestId = request.request_id;
+  let response = null;
+  if (retry) {
+    response = readResponse(await callApp(app, 'family_delivery_get', { request_id: requestId }, { timeoutMs: 3000 }), requestId);
+  }
+  if (!response || (response.status === 'failed' && response.retryable)) {
+    response = readResponse(await callApp(app, operation, request, { timeoutMs: 12000 }), requestId)
+      ?? failed(requestId, 'destination_unavailable', true);
+  }
+  const state = updateKitchen((current) => {
+    const stored = findHandoff(findPurchase(current, purchaseId), requestId);
+    if (terminal(stored.response)) {
+      response = stored.response;
+      return null;
+    }
+    stored.response = response;
+    return current;
+  });
+  return { delivery: response, purchase: purchaseView(state, findPurchase(state, purchaseId)) };
+}
+
+function startHandoff(operation, { purchase_id, project, scope }, key, buildPayload) {
+  const requestId = `${purchase_id}:${operation}:${digest({ project, scope, key })}`;
+  let handoff;
+  let retry = false;
+  updateKitchen((current) => {
+    const order = findPurchase(current, purchase_id);
+    if (!order) fail('No se encuentra el pedido.', { status: 404 });
+    handoff = findHandoff(order, requestId);
+    if (handoff) {
+      retry = true;
+      return null;
+    }
+    handoff = { operation, request: { v: 1, request_id: requestId, flow_id: purchase_id, origin: purchaseRef(order), scope, project, payload: buildPayload(order) } };
+    (order.handoffs ??= []).push(handoff);
+    return current;
+  });
+  return dispatchHandoff(purchase_id, handoff, retry);
+}
+
 export const PURCHASE_TOOLS = [
   tool({ name: 'menu_purchase_prepare', idempotent: true, schema: z.object({ week: menuWeekArg, days: z.array(z.number().int()).optional() }),
     description: 'Prepare an order for the measured deficits of chosen menu days. Preparar pedido del menú.\nKeeps the days, scaled amounts and units. Reopens an unfinished order for the same days.\nSinónimos: pedir la compra, pedido del menú, preparar pedido',
@@ -183,4 +257,21 @@ export const PURCHASE_TOOLS = [
   tool({ name: 'family_delivery_get', readOnly: true, schema: z.object({ request_id: z.string() }),
     description: 'Read the saved receipt for a family delivery request. Consultar recepción de familia.\nReturns the original result, outputs and applied lines, or status missing if it was never saved.\nSinónimos: consultar entrega, recuperar resultado de entrega, estado de recepción',
     run: ({ request_id }) => findDelivery(readKitchen(), request_id)?.response ?? { status: 'missing', request_id } }),
+  tool({ name: 'menu_purchase_track', idempotent: true, openWorld: true,
+    schema: z.object({ ...outbound, order_ref: z.string().trim().min(1) }),
+    description: 'Send a menu order to family shipment tracking. Seguir un pedido de la compra.\nSends ordered amounts, original units and stable line addresses. Saves the shipment reference returned by the destination.\nSinónimos: seguir pedido, rastrear la compra, enviar líneas de compra',
+    run: (input) => startHandoff('track_purchase_lines', input, [input.currency, input.order_ref], (order) => ({
+      currency: input.currency, order_ref: input.order_ref,
+      lines: order.lines.map((line) => ({ line_id: line.line_id, item: purchaseItemRef(order, line), quantity: line.quantity, unit: line.unit })),
+    })) }),
+  tool({ name: 'menu_purchase_retry', idempotent: true, openWorld: true,
+    schema: z.object({ purchase_id: z.string(), request_id: z.string() }),
+    description: 'Recover a sent menu order action using its original request. Recuperar un envío de compra.\nQueries the destination for a saved result before resending the same request.\nSinónimos: reintentar envío, recuperar seguimiento, estado del pedido enviado',
+    run: ({ purchase_id, request_id }) => {
+      const state = readKitchen();
+      const order = findPurchase(state, purchase_id);
+      const handoff = order && findHandoff(order, request_id);
+      if (!handoff) fail('No se encuentra el envío del pedido.', { status: 404 });
+      return dispatchHandoff(purchase_id, handoff, true);
+    } }),
 ];

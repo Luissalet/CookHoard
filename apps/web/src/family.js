@@ -148,6 +148,8 @@ export function FamilySourceLink({ uri, children }) {
   return createElement(FamilyLinks, { as: 'span' }, createElement('a', { href: uri }, children));
 }
 
+export const familyReferenceHref = ({ uri, locator }) => locator ? `${uri}#${encodeURIComponent(locator)}` : uri;
+
 export function parseRoute({ hash, search }, screens) {
   const [name, ...raw] = hash.replace(/^#\/?/, '').split('/').filter(Boolean);
   const screen = screens.includes(name) ? name : 'today';

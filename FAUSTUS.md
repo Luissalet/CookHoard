@@ -17,6 +17,7 @@ La interfaz y el puente MCP usan el mismo catálogo de herramientas. Las llamada
 - Compra permite seleccionar toda la lista, ajustar la selección y registrar los artículos elegidos con una llamada a `shopping_mark_bought`.
 - `menu_purchase_prepare` abre un pedido con las cantidades que faltan para los días y raciones elegidos. `menu_purchase_list` y `menu_purchase_get` consultan la ficha, que se abre con `hoard://cookhoard/menu-purchase/<id>`. `menu_purchase_receive` registra una entrega parcial en la despensa. El faltante para cocinar se recalcula con las existencias actuales.
 - `receive_delivery_lines` recibe entregas del contrato de familia v1. Usa una clave distinta por recepción parcial, conserva el `line_id` y la unidad del pedido y devuelve la referencia guardada a la despensa. La ubicación se identifica con `hoard://cookhoard/pantry-place/<lugar>`. `family_delivery_get` recupera el resultado por `request_id`. La ficha del pedido muestra los enlaces al envío y a la despensa.
+- `menu_purchase_track` envía las líneas originales a `track_purchase_lines`, con su localizador y revisión en CookHoard. Guarda la referencia devuelta por el seguimiento. `menu_purchase_retry` recupera el resultado con la misma clave antes de volver a enviar el encargo.
 
 ## Familia
 

@@ -12,7 +12,7 @@ import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 
 export default function Shopping() {
   const { route } = useApp();
-  if (route.params[0] === 'orders') return <MenuPurchases key={route.params[1] ?? ''} id={route.params[1]} />;
+  if (route.params[0] === 'orders') return <MenuPurchases key={route.params[1] ?? ''} id={route.params[1]} focusedLine={route.params[2]} />;
   return <ShoppingList />;
 }
 
