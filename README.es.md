@@ -32,6 +32,7 @@ CookHoard es una aplicación web local (Express y React, en `http://127.0.0.1:52
 - Usa **Preparar pedido** para las cantidades que faltan en los días de menú elegidos. En **Compra → Pedidos del menú**, registra cada entrega y consulta la cantidad pedida, la recibida y la que aún falta para cocinar.
 - Una entrega de la familia puede enviar las cantidades recibidas directamente a una ubicación de la despensa. El pedido permite abrir el envío y la despensa actualizada. Al reenviar una recepción con la misma clave se devuelve el resultado guardado.
 - **Seguir pedido** envía las líneas originales al seguimiento de envíos. Usa la referencia del proyecto, la moneda y la referencia de pedido de la tienda. CookHoard guarda el enlace al envío y permite recuperar una respuesta pendiente.
+- **Conciliar pago** envía las cantidades e importes pagados de los artículos recibidos al movimiento de cuentas elegido. Usa las referencias del movimiento y del proyecto. El pedido guarda el enlace devuelto y muestra el importe conciliado y el pendiente.
 - Diccionario propio de ingredientes: los desconocidos se crean al vuelo; puedes añadir ingredientes con categoría, alias y vida útil, y enseñar alias (por ejemplo una abreviatura de ticket) que valen desde entonces para recetas y tickets.
 
 **Tickets y precios**

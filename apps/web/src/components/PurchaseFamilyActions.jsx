@@ -5,25 +5,38 @@ import { FamilySourceLink, familyReferenceHref } from '../family.js';
 import { ErrorNote, Field, Modal } from './ui.jsx';
 
 const blankRef = { uri: '', revision: '' };
+const currencyFormat = (currency, lang) => new Intl.NumberFormat(lang, { style: 'currency', currency });
+const powerOfCurrency = (currency) => 10 ** currencyFormat(currency, 'en').resolvedOptions().maximumFractionDigits;
 
-function ReferenceFields({ title, value, onChange, t }) {
+function ReferenceFields({ title, value, onChange, t, optional = false }) {
   return <fieldset className="form">
     <legend>{title}</legend>
     <div className="two">
-      <Field label={t('purchase.uri')}><input required value={value.uri} onChange={(event) => onChange({ ...value, uri: event.target.value })} /></Field>
-      <Field label={t('purchase.revision')}><input required value={value.revision} onChange={(event) => onChange({ ...value, revision: event.target.value })} /></Field>
+      <Field label={t('purchase.uri')}><input required={!optional || Boolean(value.revision)} value={value.uri} onChange={(event) => onChange({ ...value, uri: event.target.value })} /></Field>
+      <Field label={t('purchase.revision')}><input required={!optional || Boolean(value.uri)} value={value.revision} onChange={(event) => onChange({ ...value, revision: event.target.value })} /></Field>
     </div>
   </fieldset>;
 }
 
+function enteredRef(value) {
+  const [uri, locator] = value.uri.trim().split('#', 2);
+  return { uri, revision: value.revision.trim(), ...(locator ? { locator: decodeURIComponent(locator) } : {}) };
+}
+
 export default function PurchaseFamilyActions({ order, onUpdate }) {
-  const { t } = useApp();
-  const [dialog, setDialog] = useState(false);
-  const [project, setProject] = useState(blankRef);
+  const { lang, t } = useApp();
+  const [dialog, setDialog] = useState(null);
+  const [project, setProject] = useState(order.project ? { uri: familyReferenceHref(order.project), revision: order.project.revision } : blankRef);
   const [currency, setCurrency] = useState('EUR');
   const [reference, setReference] = useState('');
+  const [movement, setMovement] = useState(blankRef);
+  const [document, setDocument] = useState(blankRef);
+  const [payments, setPayments] = useState({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const payable = order.lines.filter((line) => line.outstanding_payment_qty > 0);
+  const tracking = dialog === 'track';
+  const heading = t(tracking ? 'purchase.track' : 'purchase.reconcile');
 
   async function send(tool, args) {
     setBusy(true);
@@ -31,38 +44,100 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
     try {
       const { purchase } = await call(tool, { purchase_id: order.id, ...args });
       onUpdate(purchase);
-      setDialog(false);
+      setDialog(null);
     } catch (problem) {
-      setError(problem);
+      setError(problem.code === 'purchase_paid_quantity' ? new Error(t('purchase.paidQuantityError')) : problem);
     } finally {
       setBusy(false);
     }
   }
 
+  function submit(event) {
+    event.preventDefault();
+    try {
+      const code = currency.trim().toUpperCase();
+      const input = { project: enteredRef(project), currency: code };
+      if (tracking) {
+        send('menu_purchase_track', { ...input, order_ref: reference });
+        return;
+      }
+      const power = powerOfCurrency(code);
+      const lines = payable.flatMap((line) => {
+        const payment = payments[line.line_id];
+        if (!payment?.amount?.trim()) return [];
+        return [{ line_id: line.line_id, received: Number(payment.received ?? line.outstanding_payment_qty),
+          paid_minor: Math.round(Number(payment.amount) * power) }];
+      });
+      if (!lines.length || lines.some((line) => !(line.paid_minor > 0) || !(line.received > 0))) {
+        setError(new Error(t('purchase.paymentRequired')));
+        return;
+      }
+      send('menu_purchase_reconcile', { ...input, movement: enteredRef(movement), lines,
+        ...(document.uri.trim() ? { document: enteredRef(document) } : {}) });
+    } catch {
+      setError(new Error(t('purchase.checkReferences')));
+    }
+  }
+
+  function open(mode) {
+    setError(null);
+    setPayments({});
+    setDialog(mode);
+  }
+
+  function updatePayment(lineId, field, value) {
+    setPayments((current) => ({ ...current, [lineId]: { ...current[lineId], [field]: value } }));
+  }
+
   return <section className="card">
     <h2>{t('purchase.family')}</h2>
     <div className="actions">
-      <button className="btn" onClick={() => { setError(null); setDialog(true); }} disabled={busy}>{t('purchase.track')}</button>
+      <button className="btn" onClick={() => open('track')} disabled={busy}>{t('purchase.track')}</button>
+      <button className="btn" onClick={() => open('reconcile')} disabled={busy || !payable.length}>{t('purchase.reconcile')}</button>
     </div>
+    {!payable.length && !order.handoffs.some(({ operation }) => operation === 'reconcile_purchase') && <p className="small muted">{t('purchase.paymentEmpty')}</p>}
     {!dialog && <ErrorNote error={error} t={t} />}
     {order.handoffs.length > 0 && <ul className="rows">
-      {order.handoffs.map((action) => <li key={action.request_id}>
-        <span>{t('purchase.track')} · {t(`purchase.action.${action.status}`)}</span>
-        {action.result && <FamilySourceLink uri={familyReferenceHref(action.result)}>{t('purchase.openShipment')}</FamilySourceLink>}
-        {(action.status === 'pending' || action.retryable) && <button className="btn btn-small" disabled={busy}
-          onClick={() => send('menu_purchase_retry', { request_id: action.request_id })}>{t('retry')}</button>}
-      </li>)}
+      {order.handoffs.map((action) => {
+        const payment = action.operation === 'reconcile_purchase';
+        const matched = action.details?.matched_minor;
+        const remaining = action.details?.remaining_minor;
+        const money = (minor) => currencyFormat(action.currency, lang).format(minor / powerOfCurrency(action.currency));
+        return <li key={action.request_id}>
+          <div>
+            <span>{t(payment ? 'purchase.reconcile' : 'purchase.track')} · {t(`purchase.action.${action.status}`)}</span>
+            {payment && Number.isFinite(matched) && Number.isFinite(remaining) && <p className="small muted">
+              {t('purchase.paymentTotals', { matched: money(matched), remaining: money(remaining) })}
+            </p>}
+          </div>
+          {action.result && <FamilySourceLink uri={familyReferenceHref(action.result)}>{t(payment ? 'purchase.openMovement' : 'purchase.openShipment')}</FamilySourceLink>}
+          {(action.status === 'pending' || action.retryable) && <button className="btn btn-small" disabled={busy}
+            onClick={() => send('menu_purchase_retry', { request_id: action.request_id })}>{t('retry')}</button>}
+        </li>;
+      })}
     </ul>}
-    {dialog && <Modal title={t('purchase.track')} onClose={() => setDialog(false)} closeLabel={t('close')}>
-      <form className="form" onSubmit={(event) => {
-        event.preventDefault();
-        send('menu_purchase_track', { project, currency, order_ref: reference });
-      }}>
-        <ReferenceFields title={t('purchase.project')} value={project} onChange={setProject} t={t} />
+    {dialog && <Modal title={heading} onClose={() => setDialog(null)} closeLabel={t('close')}>
+      <form className="form" onSubmit={submit}>
+        {!tracking && payable.map((line) => <fieldset className="form" key={line.line_id}>
+          <legend>{line.name}</legend>
+          <div className="two">
+            <Field label={`${t('purchase.paidQuantity')} (${line.unit})`}><input type="number" step="any"
+              value={payments[line.line_id]?.received ?? line.outstanding_payment_qty}
+              onChange={(event) => updatePayment(line.line_id, 'received', event.target.value)} /></Field>
+            <Field label={t('purchase.paidAmount')}><input type="number" step="any"
+              value={payments[line.line_id]?.amount ?? ''} onChange={(event) => updatePayment(line.line_id, 'amount', event.target.value)} /></Field>
+          </div>
+        </fieldset>)}
         <div className="two">
-          <Field label={t('purchase.orderRef')}><input required value={reference} onChange={(event) => setReference(event.target.value)} /></Field>
+          {tracking && <Field label={t('purchase.orderRef')}><input required value={reference} onChange={(event) => setReference(event.target.value)} /></Field>}
           <Field label={t('purchase.currency')}><input required value={currency} onChange={(event) => setCurrency(event.target.value)} /></Field>
         </div>
+        {tracking || <ReferenceFields title={t('purchase.movement')} value={movement} onChange={setMovement} t={t} />}
+        <ReferenceFields title={t('purchase.project')} value={project} onChange={setProject} t={t} />
+        {!tracking && <details>
+          <summary>{t('purchase.document')}</summary>
+          <ReferenceFields title={t('purchase.document')} value={document} onChange={setDocument} t={t} optional />
+        </details>}
         <ErrorNote error={error} t={t} />
         <div className="actions end"><button className="btn btn-primary" disabled={busy}>{busy ? t('loading') : t('purchase.send')}</button></div>
       </form>

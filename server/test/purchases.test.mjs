@@ -89,3 +89,34 @@ test('tracking sends native order lines and recovers a confirmed shipment after 
   assert.deepEqual((await callTool('menu_purchase_get', { purchase_id: order.id })).purchase.handoffs[0].result, shipment.result);
   assert.equal(hub.log.calls.filter(({ tool }) => tool === 'track_purchase_lines').length, 1);
 });
+
+test('payment reconciliation sends received quantities and preserves the movement and exact minor amounts', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  const movement = { uri: 'hoard://ledger/tx/sample', locator: 'line:paid', revision: 'r2' };
+  const hub = fakeHub({ calls: {
+    'ledger.reconcile_purchase': ({ request_id, payload }) => {
+      const matched = payload.lines[0].paid_minor;
+      return { status: 'done', request_id, result: movement, outputs: [],
+        details: { matched_minor: matched, remaining_minor: matched === 350 ? 150 : 0 } };
+    },
+  } });
+  const order = await prepareOrder();
+  const { line_id } = order.lines[0];
+  const entry = { purchase_id: order.id, line_id };
+  const args = { purchase_id: order.id, movement, currency: 'EUR', project: { uri: 'hoard://atlas/project/sample', revision: 'r1' } };
+  await callTool('menu_purchase_receive', { ...entry, quantity: 2 });
+  const partial = { ...args, lines: [{ line_id, received: 2, paid_minor: 350 }] };
+  const first = await callTool('menu_purchase_reconcile', partial);
+  assert.deepEqual((await callTool('menu_purchase_reconcile', partial)).delivery, first.delivery);
+  assert.deepEqual(first.delivery.details, { matched_minor: 350, remaining_minor: 150 });
+  await callTool('menu_purchase_receive', { ...entry, quantity: 1 });
+  const final = await callTool('menu_purchase_reconcile', { ...args, lines: [{ line_id, received: 1, paid_minor: 150 }] });
+  assert.deepEqual(final.purchase.handoffs.at(-1).result, movement);
+  assert.equal(final.purchase.lines[0].outstanding_payment_qty, 0);
+  assert.deepEqual(hub.log.calls.filter(({ tool }) => tool === 'reconcile_purchase').map(({ args: { payload } }) => {
+    const [line] = payload.lines;
+    return [payload.currency, line.received, line.paid_minor, line.unit, line.item.locator];
+  }), [['EUR', 2, 350, 'ud', `line:${line_id}`], ['EUR', 1, 150, 'ud', `line:${line_id}`]]);
+});
