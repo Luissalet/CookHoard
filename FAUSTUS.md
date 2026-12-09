@@ -4,7 +4,7 @@ La interfaz y el puente MCP usan el mismo catálogo de herramientas. Las llamada
 
 ## Cocina
 
-- `today_overview` muestra ideas para cenar, caducidades, menú y tareas pendientes. `what_to_cook` admite tiempo máximo, raciones, dietas, alérgenos y criterios de despensa.
+- `today_overview` muestra ideas para cenar, caducidades, menú y tareas pendientes. En Hoy puedes filtrar las sugerencias por tiempo, raciones o existencias. `what_to_cook` admite tiempo máximo, raciones, dietas, alérgenos y criterios de despensa.
 - `recipe_check` calcula cantidades para una receta y `menu_shopping_preview` calcula los déficits de los días elegidos usando el menú y la despensa. La vista del menú permite copiar el resultado y abrir la lista de la compra. `add_menu_missing` propone ingredientes para el menú semanal y `shopping_mark_bought` registra compras en la despensa.
 - Las herramientas de importación aceptan enlaces, texto, vídeo, JSON-LD y tickets. Los borradores de receta se abren en Importar para revisarlos antes de guardarlos.
 

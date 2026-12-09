@@ -1,0 +1,8 @@
+.dinner-filters {
+  align-items: flex-end;
+  margin-bottom: 14px;
+}
+
+.dinner-filters .check {
+  min-height: 44px;
+}
