@@ -18,13 +18,18 @@ test('a scaled menu order distinguishes the requested, received and missing unit
   const order = await prepareOrder();
   const [line] = order.lines;
   assert.deepEqual([line.quantity, line.received, line.missing], [3, 0, 3]);
+  const preview = async () => (await callTool('menu_shopping_preview', { days: [4] })).purchase;
+  assert.deepEqual(await preview(), { id: order.id, status: 'pending' });
+  assert.equal((await callTool('menu_shopping_preview', { days: [5] })).purchase, null);
   assert.equal((await callTool('menu_purchase_prepare', { days: [4] })).purchase.id, order.id);
   const entry = { purchase_id: order.id, line_id: line.line_id };
   const partial = await callTool('menu_purchase_receive', { ...entry, quantity: 2 });
   assert.deepEqual([partial.purchase.lines[0].received, partial.purchase.lines[0].missing], [2, 1]);
+  assert.deepEqual(await preview(), { id: order.id, status: 'partial' });
   await callTool('menu_purchase_receive', { ...entry, quantity: 1 });
   const complete = await callTool('menu_purchase_get', { purchase_id: order.id });
   assert.deepEqual([complete.purchase.lines[0].received, complete.purchase.lines[0].missing], [3, 0]);
+  assert.deepEqual(await preview(), { id: order.id, status: 'received' });
   assert.equal((await callTool('pantry_list')).items[0].qty, 3);
 });
 

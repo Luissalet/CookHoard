@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { PLACES, SHOP_UNITS, addQuantities, canonicalUnit, isoDay, knownId, purchaseAmounts, setPantryItem } from '@cookhoard/core';
+import { PLACES, SHOP_UNITS, addDays, addQuantities, canonicalUnit, isoDay, knownId, purchaseAmounts, setPantryItem } from '@cookhoard/core';
 import { now, today } from '../clock.mjs';
 import { callApp } from '../hub.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
@@ -48,7 +48,8 @@ function purchaseView(state, order) {
     return { ticket_id, uri: ticketUri(ticket_id), store: ticket?.store ?? null, date: ticket?.date ?? null,
       lines: lines.length, total: ticket?.total ?? null };
   });
-  return { ...order, uri: purchaseUri(order.id), deliveries, handoffs, project, tickets, lines: order.lines.map((line) => {
+  const menu_date = addDays(order.week, order.days[0] - 1);
+  return { ...order, uri: purchaseUri(order.id), menu_date, deliveries, handoffs, project, tickets, lines: order.lines.map((line) => {
     const stock = findStock(state, line.ingredient_id);
     const available = !stock?.checked ? 0 : stock.qty == null ? null : compatibleAmount(stock.qty, stock.unit, line.unit);
     const outstanding = unpaidQuantity(order, line);
@@ -263,8 +264,7 @@ export const PURCHASE_TOOLS = [
       const state = updateKitchen((current) => {
         const preview = menuPreview(current, days, week);
         const lines = plannedLines(preview.rows, id);
-        const active = (current.menuPurchases ?? []).find((item) => item.week === week && item.days.join() === preview.days.join()
-          && item.lines.some((line) => line.received < line.quantity));
+        const active = preview.purchase && preview.purchase.status !== 'received' ? findPurchase(current, preview.purchase.id) : null;
         if (active) {
           order = active;
           return null;

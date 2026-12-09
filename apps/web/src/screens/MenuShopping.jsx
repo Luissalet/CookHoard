@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import { useCopilotRefresh } from '../copilot-hooks.js';
-import { useAsync } from '../hooks.js';
+import { useAsync, useLocal } from '../hooks.js';
 import { Badge, Empty, ErrorNote, Icon, Spinner } from '../components/ui.jsx';
 import './menu-shopping.css';
 
@@ -11,10 +11,10 @@ const labels = {
   en: { days: 'Shopping days', all: 'All', none: 'Choose at least one day.', copy: 'Copy menu shopping', add: 'Add quantities to shopping', added: 'Quantities added: {n}', skipped: 'Check the units for: {names}', list: 'Go to the shopping list', empty: 'These days have no required ingredients.', unknown: 'No quantity' },
 };
 
-export default function MenuShopping({ menu, week }) {
+export default function MenuShopping({ menu, week, weekDate }) {
   const { t, lang, go, toast, refreshCounts } = useApp();
   const copy = labels[lang] ?? labels.es;
-  const [excluded, setExcluded] = useState([]);
+  const [excluded, setExcluded] = useLocal(`cookhoard-menu-days-${weekDate}`, []);
   const [adding, setAdding] = useState(false);
   const [addError, setAddError] = useState(null);
   const [skipped, setSkipped] = useState([]);
@@ -27,7 +27,7 @@ export default function MenuShopping({ menu, week }) {
   const number = new Intl.NumberFormat(lang, { maximumSignificantDigits: 12 });
   const quantity = (amount, unit) => amount == null ? '—' : [number.format(amount), unit].filter(Boolean).join(' ');
   const status = { to_buy: 'to_buy', check_stock: 'check_stock', unknown_required_quantity: 'check_stock', covered: 'in_stock', assumed_staple: 'assumed_staple' };
-  const toggle = (day) => setExcluded((current) => current.includes(day) ? current.filter((value) => value !== day) : [...current, day]);
+  const toggle = (day) => setExcluded(excluded.includes(day) ? excluded.filter((value) => value !== day) : [...excluded, day]);
 
   async function addQuantities() {
     setAdding(true);
@@ -108,9 +108,14 @@ export default function MenuShopping({ menu, week }) {
         <button className="btn" onClick={copyPreview} disabled={!data?.text || preview.loading || !!preview.error}>
           <Icon name="copy" size={16} />{copy.copy}
         </button>
-        <button className="btn" onClick={preparePurchase} disabled={adding || preview.loading || !!preview.error || !data?.rows.some((row) => row.missing > 0)}>
+        {data?.purchase && <button className="btn" onClick={() => go('shopping', 'orders', data.purchase.id)}>
+          {t('purchase.openOrder')}
+          <Badge tone={data.purchase.status === 'received' ? 'ok' : 'info'}>{t(`purchase.orderStatus.${data.purchase.status}`)}</Badge>
+        </button>}
+        {(!data?.purchase || data.purchase.status === 'received') && <button className="btn" onClick={preparePurchase}
+          disabled={adding || preview.loading || !!preview.error || !data?.rows.some((row) => row.missing > 0)}>
           {t('purchase.prepare')}
-        </button>
+        </button>}
         <button className="btn" onClick={() => go('shopping')}>{copy.list}</button>
       </div>
     </>}

@@ -7,6 +7,16 @@ import { fail, freshWeek, menuWeek, menuWeekArg, nameOf, pantryIds, recipesOf, t
 
 const schema = z.object({ week: menuWeekArg, days: z.array(z.number().int().min(1).max(7)).optional() });
 
+function purchaseSummary(state, week, days) {
+  const key = days.join(',');
+  const orders = (state.menuPurchases ?? []).filter((order) => order.week === week && order.days.join(',') === key);
+  const awaiting = (order) => order.lines.some((line) => line.received < line.quantity);
+  const order = orders.findLast(awaiting) ?? orders.at(-1);
+  if (!order) return null;
+  const status = !awaiting(order) ? 'received' : order.lines.some((line) => line.received > 0) ? 'partial' : 'pending';
+  return { id: order.id, status };
+}
+
 export function menuPreview(state, days, week) {
   const menu = freshWeek(state, week) || fail('No hay un menú guardado para esta semana.');
   const coverage = menuIngredients(menu, recipesOf(state), pantryIds(state), days);
@@ -25,7 +35,8 @@ export function menuPreview(state, days, week) {
   const check = rows.filter((row) => row.status === 'check_stock' || row.status === 'unknown_required_quantity');
   const lines = buy.map(({ name, missing, unit }) => `[ ] ${name} · ${[quantity.format(missing), unit].filter(Boolean).join(' ')}`);
   if (check.length) lines.push('', lang === 'es' ? 'Comprobar cantidades' : 'Check quantities', ...check.map(({ name }) => `[ ] ${name}`));
-  return { days: coverage.days.map((row) => row.day), rows, text: lines.join('\n').trim() };
+  const selected = coverage.days.map((row) => row.day);
+  return { days: selected, rows, text: lines.join('\n').trim(), purchase: purchaseSummary(state, week, selected) };
 }
 
 function addMeasuredShortages(current, rows) {
@@ -72,7 +83,7 @@ export const PLANNED_SHOPPING_TOOLS = [
     name: 'menu_shopping_preview',
     readOnly: true,
     schema,
-    description: 'Build a shopping preview for selected menu days. Compra para los días elegidos.\nDays run Monday=1 to Sunday=7. Returns known deficits, stock to check and a copyable list. It does not change the pantry or the shopping list.\nSinónimos: compra del menú, comprar para unos días, cantidades que faltan',
+    description: 'Build a shopping preview for selected menu days. Compra para los días elegidos.\nDays run Monday=1 to Sunday=7. Returns known deficits, a copyable list and the matching order status when there is one. It does not change stock.\nSinónimos: compra del menú, comprar para unos días, cantidades que faltan',
     run: ({ days, week }) => menuPreview(readKitchen(), days, menuWeek(now(), week)),
   }),
   tool({

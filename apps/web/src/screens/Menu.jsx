@@ -90,7 +90,7 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date }) {
               {cost.data.budget ? <p><Badge tone={cost.data.vs_budget?.over ? 'danger' : 'ok'}>{cost.data.vs_budget?.over ? t('menu.over') : t('menu.within')}</Badge> <span className="muted">{t('menu.budget')}: {fmtMoney(cost.data.budget, lang)}</span></p> : null}
             </section>
           ) : null}
-          <MenuShopping key={state.data.week} menu={menu} week={week} />
+          <MenuShopping key={state.data.week} menu={menu} week={week} weekDate={state.data.week} />
         </>
       ) : null}
       {picking ? <PickModal picking={picking} onClose={() => setPicking(null)} onPick={(recipe, servings) => { setPicking(null); act(() => call('set_menu_day', { day: picking.day, week, recipe_id: recipe.id, ...(servings ? { servings: Number(servings) } : {}) })); }} /> : null}

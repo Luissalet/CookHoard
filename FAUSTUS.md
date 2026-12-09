@@ -21,6 +21,7 @@ La interfaz y el puente MCP usan el mismo catálogo de herramientas. Las llamada
 - `menu_purchase_reconcile` envía las cantidades recibidas y pagadas a `reconcile_purchase`, con el movimiento, su moneda y el justificante opcional. Los importes se expresan en unidades menores de esa moneda. La ficha conserva la referencia confirmada y los totales `matched_minor` y `remaining_minor`.
 - `menu_purchase_ticket_candidates` encuentra tickets importados con líneas del pedido. `menu_purchase_link_ticket` vincula cada línea una vez. Usa `already_received` si la entrega figura en el pedido. La dirección `hoard://cookhoard/ticket/<id>` abre el ticket original. Al conciliar en euros, la ficha puede reutilizar las cantidades e importes de los tickets vinculados.
 - `shopping_archive_search` busca listas en el archivo de familia. `shopping_import_document` añade las cantidades pendientes usando la dirección de un documento o de una página concreta y devuelve el enlace al original.
+- `menu_shopping_preview` devuelve el identificador y el estado del pedido para los días consultados. `menu_purchase_get` incluye la fecha del primer día, que abre el menú de origen.
 
 ## Familia
 

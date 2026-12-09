@@ -23,6 +23,7 @@ export default function MenuPurchases({ id, focusedLine }) {
       <Icon name="left" size={16} />{t(id ? 'purchase.orders' : 'shopping')}
     </button>
     <PageHeader title={t(id ? 'purchase.title' : 'purchase.orders')} sub={order ? weekLabel(order.week) : ''} arrivalRef={arrival}>
+      {order && <button className="btn" onClick={() => go('menu', 'date', order.menu_date)}>{t('purchase.openMenu')}</button>}
       {id && <button className="btn" onClick={data.reload} disabled={data.loading}>{t('purchase.refresh')}</button>}
     </PageHeader>
     <ErrorNote error={data.error} onRetry={data.reload} t={t} />
