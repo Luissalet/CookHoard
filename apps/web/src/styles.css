@@ -195,6 +195,8 @@ details > summary { cursor: pointer; color: var(--hoard-text-muted); margin-bott
 
 /* shopping */
 .shop-list { list-style: none; } .shop-list li { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--hoard-border); } .shop-list li:last-child { border-bottom: 0; } .shop-list li.picked .shop-name { text-decoration: line-through; color: var(--hoard-text-dim); }
+.shop-line-actions { display: flex; margin-inline-start: auto; }
+.shop-list .shop-name { overflow-wrap: anywhere; }
 .shop-total { text-align: right; font-size: 17px; } .print-title { display: none; }
 .floating-bar { position: sticky; bottom: 12px; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; background: var(--hoard-elevated); border: 1px solid var(--hoard-accent-line); border-radius: var(--hoard-radius-lg); box-shadow: var(--hoard-shadow); z-index: 20; }
 

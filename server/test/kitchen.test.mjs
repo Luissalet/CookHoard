@@ -182,10 +182,11 @@ test('settings: partial updates, validation, and Tantalus watching with a create
   await assert.rejects(callTool('settings_set', { settings: { media: { cookies_from_browser: 'safari' } } }), /Invalid option|cookies_from_browser/);
   const watch = await callTool('tantalus_watch_add', { url: 'https://tienda.ejemplo/aceite', label: 'Aceite 5 L' });
   assert.equal(watch.status, 'ok');
+  assert.equal(watch.uri, 'hoard://hermes/target/t_1');
   assert.equal(created[0].name, 'CookHoard');
   assert.equal(created[0].mode, 'availability');
   const add = hub.log.calls.find((c) => c.tool === 'target_add');
-  assert.deepEqual([add.args.watcher_id, add.args.url, add.args.check_now], ['w_1', 'https://tienda.ejemplo/aceite', false]);
+  assert.deepEqual([add.args.watcher_id, add.args.url, add.args.label, add.args.check_now], ['w_1', 'https://tienda.ejemplo/aceite', 'Aceite 5 L', false]);
   assert.equal((await callTool('settings_get', {})).hub.tantalus_watcher, 'w_1');
   fakeHub({ down: true });
   const down = await callTool('tantalus_watch_add', { url: 'https://tienda.ejemplo/otro', watcher_id: 'w_9' });

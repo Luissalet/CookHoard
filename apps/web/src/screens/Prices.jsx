@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import { useAsync } from '../hooks.js';
-import { Badge, Empty, ErrorNote, Field, Icon, Modal, Note, PageHeader, Spinner } from '../components/ui.jsx';
+import { Badge, Empty, ErrorNote, Field, Icon, Modal, PageHeader, Spinner } from '../components/ui.jsx';
 import { fmtDate, fmtMoney, fmtPrice } from '../format.js';
 import { useFamilyArrival } from '../family.js';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
+import PriceWatch from '../components/PriceWatch.jsx';
 
 function Spark({ history, label }) {
   const points = history.slice().reverse();
@@ -85,7 +86,7 @@ export default function Prices() {
         </ul>
       </section>
 
-      <WatchCard />
+      <PriceWatch />
       {priceId && book.data && !book.loading && !open && !book.error ? <Empty>{t('family.missing')} <button className="link" onClick={() => go('prices')}>{t('family.back')}</button></Empty> : null}
       {open ? <PriceHistory key={priceId} entry={open} onClose={() => go('prices')} /> : null}
       {adding ? <AddPrice onClose={() => setAdding(false)} onSaved={() => { setAdding(false); book.reload(); toast(t('settings.saved')); }} /> : null}
@@ -126,25 +127,5 @@ function AddPrice({ onClose, onSaved }) {
         <div className="actions end"><button type="button" className="btn" onClick={onClose}>{t('cancel')}</button><button className="btn btn-primary">{t('save')}</button></div>
       </form>
     </Modal>
-  );
-}
-
-function WatchCard() {
-  const { t } = useApp();
-  const [url, setUrl] = useState('');
-  const [label, setLabel] = useState('');
-  const [result, setResult] = useState(null);
-  const [error, setError] = useState(null);
-  useCopilotContext(() => ({ editors: url || label ? [{ kind: 'price-watch', object_id: null, dirty: true, fields: { url, label } }] : [] }));
-  const submit = async (e) => { e.preventDefault(); setError(null); setResult(null); try { setResult(await call('tantalus_watch_add', { url, ...(label ? { label } : {}) })); } catch (err) { setError(err); } };
-  return (
-    <form className="card form" onSubmit={submit}>
-      <h2>{t('prices.watch')}</h2>
-      <p className="muted small">{t('prices.watch.hint')}</p>
-      <div className="two"><Field label={t('import.url')}><input type="url" required value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" /></Field><Field label={t('pantry.name')}><input value={label} onChange={(e) => setLabel(e.target.value)} /></Field></div>
-      <ErrorNote error={error} t={t} />
-      {result ? <Note tone={result.status === 'ok' ? 'ok' : 'warn'}>{result.status === 'ok' ? t('prices.watch.ok') : result.why}</Note> : null}
-      <div className="actions"><button className="btn" disabled={!url}>{t('prices.watch.go')}</button></div>
-    </form>
   );
 }

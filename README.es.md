@@ -24,6 +24,7 @@ CookHoard es una aplicación web local (Express y React, en `http://127.0.0.1:52
 **Despensa e ingredientes**
 - Filtra los artículos por nevera, despensa o congelador. Edita cantidades, marca un artículo como abierto o consumido y fija, estima o borra su caducidad. La despensa trata como exactas las fechas que introduces. Señala las fechas estimadas con `≈` y muestra cómo se han estimado. Las raciones que sobran al registrar un cocinado se guardan en la nevera con una caducidad estimada.
 - Desde **Hoy** puedes apuntar que has comido una ración de sobras o que has terminado el plato. Las raciones restantes conservan su caducidad. `pantry_consume_leftovers` ofrece la misma operación por MCP.
+- En **Compra**, pulsa la etiqueta de precio de un artículo para vigilarlo. El formulario incluye el nombre del artículo. Añade la página del producto y usa el enlace para abrir la ficha del producto vigilado.
 - Diccionario propio de ingredientes: los desconocidos se crean al vuelo; puedes añadir ingredientes con categoría, alias y vida útil, y enseñar alias (por ejemplo una abreviatura de ticket) que valen desde entonces para recetas y tickets.
 
 **Tickets y precios**

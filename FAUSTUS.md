@@ -10,6 +10,7 @@ La interfaz y el puente MCP usan el mismo catálogo de herramientas. Las llamada
 - Las herramientas de importación aceptan enlaces, texto, vídeo, JSON-LD y tickets. `import_recipe_family_link` convierte el texto de un enlace guardado en un borrador de receta. `import_recipe_family_document` acepta la dirección de un documento o una página archivada y devuelve la del borrador con un enlace al original. Los borradores de receta se abren en Importar para revisarlos antes de guardarlos. `record_cooking` registra el plato, guarda las sobras y, con `use_pantry`, descuenta las cantidades obligatorias que puede calcular.
 - La acción **Importar receta** de **Relacionado en la familia** usa esas mismas herramientas y abre el borrador exacto. Si el resultado señala una página del documento, se conserva esa referencia.
 - `pantry_consume_leftovers` descuenta las raciones comidas de un plato guardado. Usa el `ingredient_id` de `record_cooking` o `what_to_cook`. Omite `servings` para acabar el plato. Devuelve las raciones consumidas y las que quedan.
+- `tantalus_watch_add` recibe la página y el nombre del producto y devuelve su dirección de familia cuando el vigilante entrega el identificador. Compra y Precios ofrecen ese enlace al terminar.
 
 ## Familia
 

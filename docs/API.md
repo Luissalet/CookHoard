@@ -1094,7 +1094,7 @@ Phrases: qué hay hoy, qué toca hoy, resumen de la cocina, qué caduca y qué c
 
 Watch the price of a product page with the price watcher app (Tantalus). Vigilar el precio de un producto.
 
-Uses the watcher in Ajustes or a "CookHoard" watcher it creates. Says so when Tantalus is not reachable.
+Uses the watcher in Ajustes or a "CookHoard" watcher it creates. Returns the family address of the target when the watcher gives its ID.
 
 *writes, uses the network or other apps*
 

@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import ShoppingComparison from '../components/ShoppingComparison.jsx';
+import PriceWatch from '../components/PriceWatch.jsx';
 import { FamilySourceLink, useFamilyArrival } from '../family.js';
 import { useAsync } from '../hooks.js';
-import { Badge, Empty, ErrorNote, Icon, PageHeader, Spinner } from '../components/ui.jsx';
+import { Empty, ErrorNote, Icon, Modal, PageHeader, Spinner } from '../components/ui.jsx';
 import { fmtMoney, fmtQty } from '../format.js';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 
@@ -27,6 +28,7 @@ export default function Shopping() {
   const [busy, setBusy] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [archive, setArchive] = useState(null);
+  const [watchItem, setWatchItem] = useState(null);
   const data = list.data;
   const arrival = useFamilyArrival(route.fromFamily, data ? t('shopping.title') : null, (title) => toast(t('family.arrived', { title })));
   useCopilotRefresh(() => { list.reload(); });
@@ -105,7 +107,10 @@ export default function Shopping() {
                 <label className="check big"><input type="checkbox" checked={picked.has(item.ingredient_id)} onChange={() => toggle(item.ingredient_id)} /><span className="shop-name">{item.name}</span></label>
                 <span className="muted small">{item.qty ? `${fmtQty(item.qty, lang)} ${item.unit ?? ''}` : ''}</span>
                 {item.estimate ? <span className="small price" title={`${item.estimate.basis}${item.estimate.store ? ` · ${item.estimate.store}` : ''}`}>{item.estimate.approx ? '≈ ' : ''}{fmtMoney(item.estimate.amount, lang)}</span> : <span />}
-                <button className="icon-btn no-print" onClick={() => remove(item.ingredient_id)} aria-label={t('shopping.remove')}><Icon name="trash" size={15} /></button>
+                <div className="shop-line-actions no-print">
+                  <button type="button" className="icon-btn" onClick={() => setWatchItem(item)} aria-label={t('prices.watch.item', { name: item.name })} title={t('prices.watch.item', { name: item.name })}><Icon name="prices" size={16} /></button>
+                  <button type="button" className="icon-btn" onClick={() => remove(item.ingredient_id)} aria-label={t('shopping.remove')}><Icon name="trash" size={15} /></button>
+                </div>
               </li>
             ))}
           </ul>
@@ -117,6 +122,9 @@ export default function Shopping() {
       {picked.size ? (
         <div className="floating-bar no-print"><span>{t('shopping.selected', { n: picked.size })}</span><button className="btn btn-primary" onClick={markBought} disabled={busy}><Icon name="check" size={16} />{t('shopping.markBought')}</button></div>
       ) : null}
+      {watchItem && <Modal title={t('prices.watch.item', { name: watchItem.name })} onClose={() => setWatchItem(null)} closeLabel={t('close')}>
+        <PriceWatch item={watchItem} />
+      </Modal>}
     </>
   );
 }

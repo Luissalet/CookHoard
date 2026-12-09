@@ -102,7 +102,7 @@ export const SYSTEM_TOOLS = [
     run: ({ dinners }) => todayView(readKitchen(), { dinners }) }),
 
   tool({ name: 'tantalus_watch_add', openWorld: true, schema: z.object({ url: z.url().refine((v) => /^https?:\/\//i.test(v), 'Usa un enlace HTTP o HTTPS.'), label: z.string().trim().max(200).optional(), watcher_id: z.string().max(60).optional() }),
-    description: 'Watch the price of a product page with the price watcher app (Tantalus). Vigilar el precio de un producto.\nUses the watcher in Ajustes or a "CookHoard" watcher it creates. Says so when Tantalus is not reachable.\nSinónimos: vigila el precio, avísame si baja, seguir precio, producto en oferta',
+    description: 'Watch the price of a product page with the price watcher app (Tantalus). Vigilar el precio de un producto.\nUses the watcher in Ajustes or a "CookHoard" watcher it creates. Returns the family address of the target when the watcher gives its ID.\nSinónimos: vigila el precio, avísame si baja, seguir precio, producto en oferta',
     run: async ({ url, label, watcher_id }) => {
       const settings = getSettings(readKitchen());
       const watcher = watcher_id ? { id: watcher_id } : await tantalusWatcher(settings);
@@ -110,6 +110,8 @@ export const SYSTEM_TOOLS = [
       const added = await callApp('tantalus', 'target_add', { watcher_id: watcher.id, url, ...(label ? { label } : {}), check_now: false }, { timeoutMs: 60000 });
       if (!added.ok) return { status: 'unavailable', why: added.why };
       if (!settings.hub.tantalus_watcher && !watcher_id) updateKitchen((current) => { current.settings = { ...current.settings, hub: { ...(current.settings.hub ?? {}), tantalus_watcher: watcher.id } }; return current; });
-      return { status: 'ok', watcher_id: watcher.id, target: added.result?.target ?? added.result };
+      const target = added.result?.target ?? added.result;
+      return { status: 'ok', watcher_id: watcher.id, target,
+        ...(target?.id ? { uri: `hoard://hermes/target/${encodeURIComponent(target.id)}` } : {}) };
     } }),
 ];
