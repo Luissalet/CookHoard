@@ -21,6 +21,7 @@ const CASES = [
   ['hoard://cookhoard/recipe-draft/sample', '/?family=1#/import/drafts/sample'],
   ['hoard://cookhoard/pantry-item/sample', '/?family=1#/pantry/sample'],
   ['hoard://cookhoard/price-history/sample', '/?family=1#/prices/sample'],
+  ['hoard://cookhoard/shopping/current', '/?family=1#/shopping'],
 ];
 
 const RESOLVER = `
@@ -51,11 +52,11 @@ function hubResolve(t, cases) {
 }
 
 test('the declared patterns are valid for the Hub', (t) => {
-  assert.equal(manifest['x-family'].open.length, 4);
+  assert.equal(manifest['x-family'].open.length, 5);
   const answer = hubResolve(t, []);
   if (!answer) return;
   assert.deepEqual(answer.errors, []);
-  assert.equal(answer.patterns, 4);
+  assert.equal(answer.patterns, 5);
 });
 
 test('known family item addresses open the detail page and unlisted types open the home page', (t) => {

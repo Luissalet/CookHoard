@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import ShoppingComparison from '../components/ShoppingComparison.jsx';
+import { FamilySourceLink, useFamilyArrival } from '../family.js';
 import { useAsync } from '../hooks.js';
 import { Badge, Empty, ErrorNote, Icon, PageHeader, Spinner } from '../components/ui.jsx';
 import { fmtMoney, fmtQty } from '../format.js';
@@ -18,17 +19,35 @@ function parseEntry(text) {
 }
 
 export default function Shopping() {
-  const { t, lang, toast, refreshCounts } = useApp();
+  const { t, lang, toast, refreshCounts, route } = useApp();
   const list = useAsync(() => call('shopping_list', {}), []);
   const [picked, setPicked] = useState(new Set());
   const [entry, setEntry] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [archiving, setArchiving] = useState(false);
+  const [archive, setArchive] = useState(null);
   const data = list.data;
+  const arrival = useFamilyArrival(route.fromFamily, data ? t('shopping.title') : null, (title) => toast(t('family.arrived', { title })));
   useCopilotRefresh(() => { list.reload(); });
   useCopilotContext(() => ({ view: { picked: [...picked] }, editors: entry.trim() ? [{ kind: 'shopping-entry', object_id: null, dirty: true, fields: { text: entry } }] : [] }));
 
   const copy = async (text) => { try { await navigator.clipboard.writeText(text); toast(t('copied')); } catch { toast(text, 'warn'); } };
+  async function archiveList() {
+    setArchiving(true);
+    setArchive(null);
+    setError(null);
+    try {
+      const result = await call('shopping_archive_document', {});
+      setArchive(result);
+      if (result.status !== 'filed') toast(t(result.status === 'empty' ? 'shopping.empty' : 'shopping.archiveUnavailable'), 'warn');
+    } catch (error) {
+      setError(error);
+    } finally {
+      setArchiving(false);
+    }
+  }
+
   const toggle = (id) => setPicked((set) => { const next = new Set(set); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const add = async (e) => {
     e.preventDefault(); if (!entry.trim()) return;
@@ -57,11 +76,17 @@ export default function Shopping() {
 
   return (
     <>
-      <PageHeader title={t('shopping')} sub={data ? `${data.count}` : ''}>
+      <PageHeader title={t('shopping')} sub={data ? `${data.count}` : ''} arrivalRef={route.fromFamily ? arrival : undefined}>
         <button className="btn" onClick={() => copy(data.text)} disabled={!data?.count}><Icon name="copy" size={16} />{t('shopping.copyText')}</button>
         <button className="btn" onClick={() => copy(data.markdown)} disabled={!data?.count}><Icon name="copy" size={16} />{t('shopping.copyMd')}</button>
         <button className="btn" onClick={() => window.print()} disabled={!data?.count}><Icon name="print" size={16} />{t('shopping.print')}</button>
+        <button type="button" className="btn no-print" onClick={archiveList} disabled={!data?.count || archiving}>
+          <Icon name="receipt" size={16} />{archiving ? t('loading') : t('shopping.archive')}
+        </button>
       </PageHeader>
+      {archive?.uri && <p className="small no-print" role="status">
+        <FamilySourceLink key={archive.uri} uri={archive.uri}>{t('shopping.archiveOpen')}</FamilySourceLink>
+      </p>}
       <form className="add-row" onSubmit={add}>
         <input value={entry} onChange={(e) => setEntry(e.target.value)} placeholder={t('shopping.placeholder')} aria-label={t('shopping.add')} />
         <button className="btn btn-primary" disabled={!entry.trim()}><Icon name="plus" size={16} />{t('add')}</button>

@@ -57,3 +57,18 @@ test('importing an archive page keeps its address on the draft and the saved rec
   const accepted = await callTool('recipe_draft_accept', { draft_id: imported.draft.id });
   assert.equal((await callTool('get_recipe', { recipe_id: accepted.recipe.id })).source.url, source);
 });
+
+test('archiving shopping sends the requested quantities and a link back to the current list', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  const hub = fakeHub({ calls: {
+    'kafka.doc_add_text': () => ({ created: 1, documents: [{ id: 'shopping-fixture' }] }),
+  } });
+  await callTool('add_kitchen_item', { name: 'arroz', qty: 1, unit: 'kg' });
+  const result = await callTool('shopping_archive_document');
+  assert.deepEqual(result, { status: 'filed', uri: 'hoard://kafka/document/shopping-fixture', source_uri: 'hoard://cookhoard/shopping/current' });
+  const { args } = hub.log.calls.find(({ tool }) => tool === 'doc_add_text');
+  assert.match(args.text, /arroz[^\n]*1 kg/i);
+  assert.match(args.text, /hoard:\/\/cookhoard\/shopping\/current/);
+  assert.equal((await callTool('shopping_list')).count, 1);
+});

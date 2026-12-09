@@ -118,6 +118,6 @@ export function Stars({ value = 0, onChange }) {
   );
 }
 
-export function PageHeader({ title, children, sub }) {
-  return <header className="page-header"><div><h1>{title}</h1>{sub ? <p className="sub">{sub}</p> : null}</div><div className="page-actions">{children}</div></header>;
+export function PageHeader({ title, children, sub, arrivalRef }) {
+  return <header className="page-header" ref={arrivalRef} tabIndex={arrivalRef ? -1 : undefined}><div><h1>{title}</h1>{sub ? <p className="sub">{sub}</p> : null}</div><div className="page-actions">{children}</div></header>;
 }
