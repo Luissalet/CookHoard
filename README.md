@@ -39,6 +39,7 @@ CookHoard is a local web app (Express and React, on `http://127.0.0.1:5210` by d
 - In **Menu**, enable **Show both weeks in the family calendar** to share upcoming meals as all-day entries while CookHoard is running. Each entry opens the planned day, even after the next week's plan becomes current.
 - In **Shopping**, use the price tag on a line to watch that product. The form fills the item's name. Add the product page and follow the link to the watched product.
 - Use **Paste list** in **Shopping** to add several items at once. Put one item per line, with optional quantities. In a checklist, unchecked items are added. Pasting the same list again keeps the existing quantities, and the pantry stays as it was. MCP offers `shopping_import_text`.
+- Use **Select all shopping** to select the whole list. You can still change individual selections or clear them before marking the chosen items as bought.
 - The daily routine runs from 09:00 local time, with a catch-up at startup if today's run was missed. It emits `cookhoard.pantry.expiring` on the family bus for items that are overdue or due within two days.
 
 **Interface.** Family links land directly on recipes, recipe drafts, pantry items and price histories. From a recipe, jump to related items and open them in their own app. Spanish and a dark theme by default, with English and a light theme available in Settings. The web app is installable and has a mobile layout. Screens include Today, Recipes, Import, Pantry, Menu, Shopping, Prices and Settings.

@@ -23,9 +23,11 @@ export default function Shopping() {
   const [archive, setArchive] = useState(null);
   const [watchItem, setWatchItem] = useState(null);
   const data = list.data;
+  const itemIds = data?.sections.flatMap((section) => section.items.map((item) => item.ingredient_id)) ?? [];
+  const selectedIds = itemIds.filter((id) => picked.has(id));
   const arrival = useFamilyArrival(route.fromFamily, data ? t('shopping.title') : null, (title) => toast(t('family.arrived', { title })));
   useCopilotRefresh(() => { list.reload(); });
-  useCopilotContext(() => ({ view: { picked: [...picked] }, editors: (paste ?? entry).trim() ? [{ kind: 'shopping-entry', object_id: null, dirty: true, fields: { text: paste ?? entry } }] : [] }));
+  useCopilotContext(() => ({ view: { picked: selectedIds }, editors: (paste ?? entry).trim() ? [{ kind: 'shopping-entry', object_id: null, dirty: true, fields: { text: paste ?? entry } }] : [] }));
 
   const copy = async (text) => { try { await navigator.clipboard.writeText(text); toast(t('copied')); } catch { toast(text, 'warn'); } };
   async function archiveList() {
@@ -70,7 +72,7 @@ export default function Shopping() {
   const markBought = async () => {
     setBusy(true); setError(null);
     try {
-      const out = await call('shopping_mark_bought', { items: [...picked].map((ingredient) => ({ ingredient })) });
+      const out = await call('shopping_mark_bought', { items: selectedIds.map((ingredient) => ({ ingredient })) });
       toast(t('shopping.bought', { n: out.bought.length })); setPicked(new Set()); await list.reload(); refreshCounts();
     } catch (err) { setError(err); }
     setBusy(false);
@@ -112,6 +114,12 @@ export default function Shopping() {
       {!data && list.loading ? <Spinner label={t('loading')} /> : null}
       {data && data.count === 0 ? <Empty icon="shopping">{t('shopping.empty')}</Empty> : null}
       {data?.count ? <ShoppingComparison list={data} /> : null}
+      {itemIds.length > 0 && <div className="actions no-print">
+        {selectedIds.length < itemIds.length && <button type="button" className="btn btn-small" disabled={busy}
+          onClick={() => setPicked(new Set(itemIds))}>{t('shopping.selectAll')}</button>}
+        {selectedIds.length > 0 && <button type="button" className="btn btn-small" disabled={busy}
+          onClick={() => setPicked(new Set())}>{t('shopping.clearSelected')}</button>}
+      </div>}
       <div className="print-title">{t('shopping.title')}</div>
       {data?.sections.map((section) => (
         <section key={section.id} className="card shop-section">
@@ -119,7 +127,7 @@ export default function Shopping() {
           <ul className="shop-list">
             {section.items.map((item) => (
               <li key={item.ingredient_id} className={picked.has(item.ingredient_id) ? 'picked' : ''}>
-                <label className="check big"><input type="checkbox" checked={picked.has(item.ingredient_id)} onChange={() => toggle(item.ingredient_id)} /><span className="shop-name">{item.name}</span></label>
+                <label className="check big"><input type="checkbox" checked={picked.has(item.ingredient_id)} disabled={busy} onChange={() => toggle(item.ingredient_id)} /><span className="shop-name">{item.name}</span></label>
                 <span className="muted small">{item.qty ? `${fmtQty(item.qty, lang)} ${item.unit ?? ''}` : ''}</span>
                 {item.estimate ? <span className="small price" title={`${item.estimate.basis}${item.estimate.store ? ` · ${item.estimate.store}` : ''}`}>{item.estimate.approx ? '≈ ' : ''}{fmtMoney(item.estimate.amount, lang)}</span> : <span />}
                 <div className="shop-line-actions no-print">
@@ -134,8 +142,8 @@ export default function Shopping() {
       {data?.count ? (
         <p className="shop-total">{t('shopping.estimate')}: <b>{data.estimate.unpriced >= data.count ? '—' : fmtMoney(data.estimate.total, lang)}</b>{data.estimate.unpriced ? <span className="muted"> · {t('shopping.unpriced', { n: data.estimate.unpriced })}</span> : null}</p>
       ) : null}
-      {picked.size ? (
-        <div className="floating-bar no-print"><span>{t('shopping.selected', { n: picked.size })}</span><button className="btn btn-primary" onClick={markBought} disabled={busy}><Icon name="check" size={16} />{t('shopping.markBought')}</button></div>
+      {selectedIds.length > 0 ? (
+        <div className="floating-bar no-print"><span>{t('shopping.selected', { n: selectedIds.length })}</span><button className="btn btn-primary" onClick={markBought} disabled={busy}><Icon name="check" size={16} />{t('shopping.markBought')}</button></div>
       ) : null}
       {watchItem && <Modal title={t('prices.watch.item', { name: watchItem.name })} onClose={() => setWatchItem(null)} closeLabel={t('close')}>
         <PriceWatch item={watchItem} />

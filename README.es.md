@@ -28,6 +28,7 @@ CookHoard es una aplicación web local (Express y React, en `http://127.0.0.1:52
 - En **Menú**, activa **Mostrar las dos semanas en la agenda familiar** para mostrar los próximos platos como entradas de día completo mientras CookHoard esté en marcha. Cada entrada abre el día previsto aunque la próxima semana ya haya pasado a ser la actual.
 - En **Compra**, pulsa la etiqueta de precio de un artículo para vigilarlo. El formulario incluye el nombre del artículo. Añade la página del producto y usa el enlace para abrir la ficha del producto vigilado.
 - En **Compra**, usa **Pegar lista** para añadir varios artículos de una vez. Pon uno por línea, con la cantidad si la sabes. Si la lista tiene casillas, se añaden los artículos sin marcar. Volver a pegar la misma lista conserva las cantidades y las existencias de la despensa. Disponible por MCP con `shopping_import_text`.
+- **Seleccionar toda la compra** marca todos los artículos de la lista. Puedes cambiar la selección de cada artículo o quitar la selección antes de registrar la compra.
 - Diccionario propio de ingredientes: los desconocidos se crean al vuelo; puedes añadir ingredientes con categoría, alias y vida útil, y enseñar alias (por ejemplo una abreviatura de ticket) que valen desde entonces para recetas y tickets.
 
 **Tickets y precios**

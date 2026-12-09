@@ -200,7 +200,7 @@ export const PANTRY_TOOLS = [
     } }),
 
   tool({ name: 'shopping_mark_bought', schema: z.object({ items: z.array(z.object({ ingredient: z.string().trim().min(1).max(100), qty: z.number().positive().optional(), unit: unitEnum.optional(),
-    price: z.number().positive().optional(), store: z.string().max(60).optional() })).min(1).max(100) }),
+    price: z.number().positive().optional(), store: z.string().max(60).optional() })).min(1) }),
     description: 'Mark shopping-list items as bought; they enter the pantry with an estimated expiry. Ya comprado.\nqty and unit replace the list amount; price is the total paid for that line and feeds the price book.\nSinónimos: ya he comprado, marcar como comprado, tachar de la lista, llegué del súper',
     run: ({ items }) => {
       const bought = [];
