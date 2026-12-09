@@ -3,6 +3,7 @@ import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import ShoppingComparison from '../components/ShoppingComparison.jsx';
 import PriceWatch from '../components/PriceWatch.jsx';
+import ShoppingArchiveImport from '../components/ShoppingArchiveImport.jsx';
 import MenuPurchases from './MenuPurchases.jsx';
 import { FamilySourceLink, useFamilyArrival } from '../family.js';
 import { useAsync } from '../hooks.js';
@@ -28,6 +29,7 @@ function ShoppingList() {
   const [busy, setBusy] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [archive, setArchive] = useState(null);
+  const [archiveImport, setArchiveImport] = useState(false);
   const [watchItem, setWatchItem] = useState(null);
   const data = list.data;
   const itemIds = data?.sections.flatMap((section) => section.items.map((item) => item.ingredient_id)) ?? [];
@@ -114,9 +116,15 @@ function ShoppingList() {
         <input value={entry} onChange={(e) => setEntry(e.target.value)} placeholder={t('shopping.placeholder')} aria-label={t('shopping.add')} />
         <button className="btn btn-primary" disabled={adding || !entry.trim()}><Icon name="plus" size={16} />{t('add')}</button>
       </form>
-      <button type="button" className="btn no-print" onClick={() => { setImportError(null); setPaste(''); }}>
-        <Icon name="text" size={16} />{t('shopping.paste')}
-      </button>
+      <div className="actions no-print">
+        <button type="button" className="btn" onClick={() => { setImportError(null); setPaste(''); }}>
+          <Icon name="text" size={16} />{t('shopping.paste')}
+        </button>
+        <button type="button" className="btn" onClick={() => setArchiveImport(!archiveImport)} aria-expanded={archiveImport}>
+          <Icon name="receipt" size={16} />{t('shopping.archiveImport')}
+        </button>
+      </div>
+      {archiveImport && <ShoppingArchiveImport onAdded={async () => { await list.reload(); refreshCounts(); }} />}
       {paste === null && <ErrorNote error={importError} t={t} />}
       <ErrorNote error={error || list.error} onRetry={list.reload} t={t} />
       {!data && list.loading ? <Spinner label={t('loading')} /> : null}

@@ -68,6 +68,17 @@ function queueShoppingEntries(state, entries) {
   return { added: [...added], skipped: [...skipped] };
 }
 
+export function importShoppingText(text) {
+  const entries = shoppingEntries(text);
+  if (!entries.length) return { added: [], skipped: [] };
+  let result;
+  updateKitchen((state) => {
+    result = queueShoppingEntries(state, entries);
+    return state;
+  });
+  return result;
+}
+
 export function pantryList(state, { place, expiring_within_days } = {}) {
   const items = pantryView(state, today()).filter((p) => (!place || p.location === place) && (expiring_within_days === undefined || (p.days_left !== null && p.days_left <= expiring_within_days)));
   const counts = Object.fromEntries(PLACES.map((p) => [p, items.filter((i) => i.location === p).length]));
@@ -172,16 +183,7 @@ export const PANTRY_TOOLS = [
 
   tool({ name: 'shopping_import_text', idempotent: true, schema: z.object({ text: z.string().trim() }),
     description: 'Add a pasted list to shopping in one step. Pegar lista de la compra.\nUse one item per line, optionally with a quantity and unit. In a checklist, only unchecked items are added. Keeps pantry stock and the higher of existing and requested amounts. Returns incompatible units for review.\nSinónimos: pegar compra, añadir varios artículos, importar lista, apuntar ingredientes en bloque',
-    run: ({ text }) => {
-      const entries = shoppingEntries(text);
-      if (!entries.length) return { added: [], skipped: [] };
-      let result;
-      updateKitchen((state) => {
-        result = queueShoppingEntries(state, entries);
-        return state;
-      });
-      return result;
-    } }),
+    run: ({ text }) => importShoppingText(text) }),
 
   tool({ name: 'shopping_compare_stores', readOnly: true, schema: z.object({}),
     description: 'Compare the current shopping list using recorded store prices. Comparar tiendas.\nShows the known subtotal, coverage and unpriced items at each store. Uses the latest compatible price recorded at that store.\nSinónimos: comparar supermercados, cuánto cuesta la compra por tienda, importes por tienda',

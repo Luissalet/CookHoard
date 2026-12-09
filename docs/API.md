@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 80 tools (32 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 82 tools (33 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -59,6 +59,8 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`recipe_memory_status`](#recipe_memory_status)
 - [`recipe_export_document`](#recipe_export_document)
 - [`shopping_archive_document`](#shopping_archive_document)
+- [`shopping_archive_search`](#shopping_archive_search)
+- [`shopping_import_document`](#shopping_import_document)
 - [`import_recipe_video`](#import_recipe_video)
 - [`import_recipe_text`](#import_recipe_text)
 - [`import_recipe_family_link`](#import_recipe_family_link)
@@ -554,6 +556,34 @@ Sends sections and quantities and adds a link back to the current list. Returns 
 No arguments.
 
 Phrases: archivar compra, guardar lista, enviar lista al archivo
+
+### `shopping_archive_search`
+
+Find archived shopping lists by title or search terms. Buscar listas en el archivo.
+
+With no query, searches for shopping list titles in Spanish and English. Returns each original family address.
+
+*read-only, uses the network or other apps*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `query` | string | no | `""` |
+
+Phrases: buscar lista guardada, traer compra archivada, listas del archivo
+
+### `shopping_import_document`
+
+Bring an archived checklist into the shopping list. Traer una lista de la compra del archivo.
+
+Reads a family document or page with extracted text and adds its pending quantities without changing pantry stock.
+
+*writes, idempotent, uses the network or other apps*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `uri` | string | yes |  |
+
+Phrases: importar lista archivada, traer lista al carrito, añadir lista de documento
 
 ### `import_recipe_video`
 

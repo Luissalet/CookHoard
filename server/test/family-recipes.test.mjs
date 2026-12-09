@@ -72,3 +72,26 @@ test('archiving shopping sends the requested quantities and a link back to the c
   assert.match(args.text, /hoard:\/\/cookhoard\/shopping\/current/);
   assert.equal((await callTool('shopping_list')).count, 1);
 });
+
+test('a saved checklist can be found and added from its exact archive page without changing stock', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  const hub = fakeHub({ calls: {
+    'kafka.docs_list': () => ({ documents: [{ id: 'list-fixture', title: 'Test shopping list' }] }),
+    'kafka.doc_get': () => ({ document: { title: 'Test shopping list' }, pages: [
+      { page: 2, text: 'Test shopping list\n\n- [ ] Arroz · 300 g\n- [x] Patata' },
+    ] }),
+  } });
+  const { documents } = await callTool('shopping_archive_search', { query: 'shopping' });
+  assert.equal(documents[0].uri, 'hoard://kafka/document/list-fixture');
+  await callTool('pantry_set', { ingredient: 'arroz', qty: 100, unit: 'g' });
+  const args = { uri: `${documents[0].uri}#page:2` };
+  const imported = await callTool('shopping_import_document', args);
+  assert.equal(imported.source_uri, 'hoard://kafka/document/list-fixture#page%3A2');
+  assert.deepEqual(hub.log.calls.find(({ tool }) => tool === 'doc_get').args.pages, [2]);
+  assert.deepEqual(await callTool('shopping_import_document', args), imported);
+  const list = await callTool('shopping_list');
+  assert.equal(list.count, 1);
+  assert.equal(list.sections[0].items[0].qty, 300);
+  assert.equal((await callTool('pantry_list')).items[0].qty, 100);
+});

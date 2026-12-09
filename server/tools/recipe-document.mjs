@@ -1,10 +1,11 @@
 import { getSettings } from '@cookhoard/core';
 import { today } from '../clock.mjs';
 import { callApp } from '../hub.mjs';
+import { parse as parseFamilyUri } from '../hoard-commons/fam-open.js';
 import { recipeUri } from '../related.mjs';
 import { readKitchen } from '../store.mjs';
 import { fail, nameOf, recipesOf, tool, z } from './common.mjs';
-import { shoppingView } from './pantry.mjs';
+import { importShoppingText, shoppingView } from './pantry.mjs';
 
 const SHOPPING_URI = 'hoard://cookhoard/shopping/current';
 
@@ -52,6 +53,51 @@ export const DOCUMENT_TOOLS = [
       const title = `${es ? 'Lista de la compra' : 'Shopping list'} · ${today()}`;
       const text = [title, list.text, `${es ? 'Lista actual' : 'Current list'}\n${SHOPPING_URI}`].join('\n\n');
       return { ...(await fileText(title, text)), source_uri: SHOPPING_URI };
+    },
+  }),
+  tool({
+    name: 'shopping_archive_search',
+    readOnly: true,
+    openWorld: true,
+    schema: z.object({ query: z.string().trim().default('') }),
+    description: 'Find archived shopping lists by title or search terms. Buscar listas en el archivo.\nWith no query, searches for shopping list titles in Spanish and English. Returns each original family address.\nSinónimos: buscar lista guardada, traer compra archivada, listas del archivo',
+    async run({ query }) {
+      const terms = query ? [query] : ['Lista de la compra', 'Shopping list'];
+      const replies = await Promise.all(terms.map((text) => callApp('kafka', 'docs_list', { text, limit: 20 }, { timeoutMs: 8000 })));
+      const docs = new Map();
+      for (const reply of replies) {
+        if (!reply.ok) continue;
+        for (const doc of reply.result?.documents ?? []) {
+          if (!doc.id) continue;
+          docs.set(doc.id, { uri: `hoard://kafka/document/${encodeURIComponent(doc.id)}`, title: doc.title ?? '',
+            date: doc.issue_date ?? doc.created_at ?? null });
+        }
+      }
+      const documents = [...docs.values()].sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')));
+      return { status: replies.some((reply) => reply.ok) ? 'ok' : 'unavailable', documents };
+    },
+  }),
+  tool({
+    name: 'shopping_import_document',
+    idempotent: true,
+    openWorld: true,
+    schema: z.object({ uri: z.string().trim() }),
+    description: 'Bring an archived checklist into the shopping list. Traer una lista de la compra del archivo.\nReads a family document or page with extracted text and adds its pending quantities without changing pantry stock.\nSinónimos: importar lista archivada, traer lista al carrito, añadir lista de documento',
+    async run({ uri }) {
+      const target = parseFamilyUri(uri);
+      if (target?.app !== 'kafka' || target.kind !== 'document' || !target.id) {
+        fail('Indica la dirección de un documento de familia.', { code: 'invalid_family_document' });
+      }
+      const page = /^page:(\d+)$/i.exec(target.locator ?? '');
+      const reply = await callApp('kafka', 'doc_get', { doc: target.id, include_text: true,
+        ...(page ? { pages: [Number(page[1])] } : {}) }, { timeoutMs: 12000 });
+      if (!reply.ok) return { status: 'unavailable', added: [], skipped: [] };
+      const title = reply.result?.document?.title?.trim();
+      const text = (reply.result?.pages ?? []).flatMap((entry) => (entry.text ?? '').split(/\r?\n/))
+        .filter((line) => !title || line.trim() !== title).join('\n');
+      const imported = importShoppingText(text);
+      const source_uri = target.locator ? `${target.uri}#${encodeURIComponent(target.locator)}` : target.uri;
+      return { status: imported.added.length || imported.skipped.length ? 'imported' : 'empty', source_uri, ...imported };
     },
   }),
 ];

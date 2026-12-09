@@ -45,6 +45,7 @@ CookHoard is a local web app (Express and React, on `http://127.0.0.1:5210` by d
 - **Track order** sends the original lines from the order to shipment tracking. Use the project reference, currency and merchant order reference. CookHoard keeps the returned shipment link and can recover a pending response.
 - **Reconcile payment** sends the paid quantities and amounts for received items to a selected ledger movement. Use the movement and project references. The order keeps the returned link and shows the matched and remaining amounts.
 - **Link receipt** credits matching lines from an imported receipt to an order. The stock already added by the receipt stays as it was. You can open the original receipt and reuse its amounts in payment reconciliation.
+- In **Shopping**, use **Import from archive** to find a saved list and add its items. The import links back to the source document.
 - The daily routine runs from 09:00 local time, with a catch-up at startup if today's run was missed. It emits `cookhoard.pantry.expiring` on the family bus for items that are overdue or due within two days.
 
 **Interface.** Family links land directly on recipes, recipe drafts, pantry items and price histories. From a recipe, jump to related items and open them in their own app. Spanish and a dark theme by default, with English and a light theme available in Settings. The web app is installable and has a mobile layout. Screens include Today, Recipes, Import, Pantry, Menu, Shopping, Prices and Settings.

@@ -34,6 +34,7 @@ CookHoard es una aplicación web local (Express y React, en `http://127.0.0.1:52
 - **Seguir pedido** envía las líneas originales al seguimiento de envíos. Usa la referencia del proyecto, la moneda y la referencia de pedido de la tienda. CookHoard guarda el enlace al envío y permite recuperar una respuesta pendiente.
 - **Conciliar pago** envía las cantidades e importes pagados de los artículos recibidos al movimiento de cuentas elegido. Usa las referencias del movimiento y del proyecto. El pedido guarda el enlace devuelto y muestra el importe conciliado y el pendiente.
 - **Vincular ticket** anota en el pedido las líneas de un ticket importado. Las existencias ya incorporadas se conservan. Puedes abrir el ticket original y reutilizar sus importes al conciliar el pago.
+- En **Compra**, usa **Traer del archivo** para buscar una lista guardada y añadir sus artículos. El resultado enlaza al documento de origen.
 - Diccionario propio de ingredientes: los desconocidos se crean al vuelo; puedes añadir ingredientes con categoría, alias y vida útil, y enseñar alias (por ejemplo una abreviatura de ticket) que valen desde entonces para recetas y tickets.
 
 **Tickets y precios**
