@@ -5,6 +5,7 @@ import { FamilySourceLink, familyReferenceHref } from '../family.js';
 import { ErrorNote, Field, Modal } from './ui.jsx';
 import { fmtDate, fmtMoney } from '../format.js';
 import PurchaseTracking from './PurchaseTracking.jsx';
+import PurchasePackageFields, { draftPackage } from './PurchasePackageFields.jsx';
 
 const blankRef = { uri: '', revision: '' };
 const defaultCurrency = 'EUR';
@@ -150,6 +151,7 @@ export default function PurchaseFamilyActions({ order, onUpdate, startReconcilia
     : blankRef);
   const [currency, setCurrency] = useState(defaultCurrency);
   const [reference, setReference] = useState(null);
+  const [packages, setPackages] = useState(() => (order.handoffs.findLast(({ operation }) => operation === 'track_purchase_lines')?.packages ?? []).map(draftPackage));
   const trackingReference = reference ?? order.merchant.reference;
   const [movement, setMovement] = useState(blankRef);
   const [document, setDocument] = useState(blankRef);
@@ -193,7 +195,16 @@ export default function PurchaseFamilyActions({ order, onUpdate, startReconcilia
     try {
       const input = { project: enteredRef(project), scope: project.scope, currency: currencyCode };
       if (tracking) {
-        send('menu_purchase_track', { ...input, order_ref: trackingReference });
+        const allocations = packages.filter(({ tracking_number }) => tracking_number.trim()).map((parcel) => ({
+          tracking_number: parcel.tracking_number,
+          label: parcel.label || undefined,
+          carrier: parcel.carrier || undefined,
+          lines: order.lines.flatMap(({ line_id }) => {
+            const quantity = Number(parcel.quantities[line_id]);
+            return quantity > 0 ? [{ line_id, quantity }] : [];
+          }),
+        }));
+        send('menu_purchase_track', { ...input, order_ref: trackingReference, packages: allocations.length ? allocations : undefined });
         return;
       }
       if (!scale) {
@@ -269,6 +280,7 @@ export default function PurchaseFamilyActions({ order, onUpdate, startReconcilia
             }
           }} /></Field>
         </div>
+        {tracking && <PurchasePackageFields orderLines={order.lines} packages={packages} onChange={setPackages} />}
         {!tracking && <>
           <MovementPicker key={currencyCode} initialQuery={order.merchant.name} currency={currencyCode}
             selected={movement.amount_minor != null ? movement.uri : ''}

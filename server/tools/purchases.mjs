@@ -25,6 +25,12 @@ const outbound = { purchase_id: z.string(), project: familyRef, scope: familySco
 const manualDeliveryLine = z.object({ line_id: z.string(), quantity: z.number().positive() });
 const deliveryDay = z.iso.date().optional();
 const quantityLine = z.object({ line_id: z.string(), item: familyRef, quantity: z.number().positive(), unit: z.string() });
+const shipmentPackage = z.object({
+  tracking_number: z.string().trim(),
+  label: z.string().trim().optional(),
+  carrier: z.string().trim().optional(),
+  lines: z.array(z.object({ line_id: z.string(), quantity: z.number().positive() })),
+});
 const paymentLine = z.object({ line_id: z.string(), received: z.number().positive(), paid_minor: z.number().int().positive() });
 const failed = (request_id, code, retryable = false) => ({ status: 'failed', request_id, code, retryable });
 const findDelivery = (state, id) => state.familyDeliveries?.find((delivery) => delivery.request_id === id);
@@ -61,6 +67,7 @@ function purchaseView(state, order) {
   const handoffs = (order.handoffs ?? []).map(({ operation, request, response }) => ({
     operation, request_id: request.request_id, status: response?.status ?? 'pending', currency: request.payload.currency,
     ...(request.payload.document ? { document: request.payload.document } : {}),
+    ...(request.payload.packages ? { packages: request.payload.packages } : {}),
     ...(response?.status === 'done' ? { result: response.result, details: response.details } : {}),
     ...(response?.status === 'failed' ? { code: response.code, retryable: response.retryable } : {}),
   }));
@@ -665,8 +672,8 @@ export const PURCHASE_TOOLS = [
       return { shipment, packages };
     } }),
   tool({ name: 'menu_purchase_track', idempotent: true, openWorld: true,
-    schema: z.object({ ...outbound, order_ref: z.string().trim().min(1).optional() }),
-    description: 'Send a shopping or menu order to family shipment tracking. Seguir un pedido de la compra.\nUses the saved order reference if order_ref is omitted. Saves the shipment reference returned by the destination.\nSinónimos: seguir pedido, rastrear la compra, enviar líneas de compra',
+    schema: z.object({ ...outbound, order_ref: z.string().trim().min(1).optional(), packages: z.array(shipmentPackage).optional() }),
+    description: 'Send a shopping or menu order to family shipment tracking. Seguir un pedido de la compra.\nUses the saved order reference if order_ref is omitted. Optional packages allocate line quantities by tracking number. Saves the shipment reference returned by the destination.\nSinónimos: seguir pedido, rastrear la compra, enviar líneas de compra',
     run: (input) => {
       let reference = input.order_ref;
       if (!reference) {
@@ -675,9 +682,12 @@ export const PURCHASE_TOOLS = [
         reference = purchaseMerchant(order).reference;
         if (!reference) fail('Indica la referencia de pedido de la tienda.', { code: 'purchase_order_ref' });
       }
-      return startHandoff('track_purchase_lines', input, [input.currency, reference], (order) => ({
+      const packages = input.packages?.length ? input.packages : null;
+      const key = packages ? [input.currency, reference, packages] : [input.currency, reference];
+      return startHandoff('track_purchase_lines', input, key, (order) => ({
         currency: input.currency, order_ref: reference,
         lines: order.lines.map((line) => ({ line_id: line.line_id, item: purchaseItemRef(order, line), quantity: line.quantity, unit: line.unit })),
+        ...(packages ? { packages } : {}),
       }));
     } }),
   tool({ name: 'menu_purchase_movement_candidates', readOnly: true, openWorld: true,

@@ -400,6 +400,33 @@ test('saving the merchant and reference lets shipment tracking reuse the native 
   assert.equal(calls[0].args.payload.order_ref, 'TEST-42');
 });
 
+test('tracking sends a split into two packages with the original order line and reuses an identical request', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  const result = { uri: 'hoard://hermes/shipment/sample', locator: 'purchase-lines', revision: 'r2' };
+  const hub = fakeHub({ calls: {
+    'hermes.track_purchase_lines': ({ request_id }) => ({ status: 'done', request_id, result, outputs: [], details: {} }),
+  } });
+  const order = await prepareOrder();
+  const { line_id } = order.lines[0];
+  const packages = [
+    { tracking_number: 'FIXTURE-A', label: 'Fixture A', lines: [{ line_id, quantity: 2 }] },
+    { tracking_number: 'FIXTURE-B', lines: [{ line_id, quantity: 1 }] },
+  ];
+  const input = {
+    purchase_id: order.id, currency: 'EUR', order_ref: 'FIRST',
+    project: { uri: 'hoard://atlas/project/sample', revision: 'r1' }, packages,
+  };
+  const first = await callTool('menu_purchase_track', input);
+  assert.deepEqual((await callTool('menu_purchase_track', input)).delivery, first.delivery);
+  const calls = hub.log.calls.filter(({ tool }) => tool === 'track_purchase_lines');
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].args.payload.packages, packages);
+  assert.equal(calls[0].args.payload.lines[0].line_id, line_id);
+  assert.deepEqual(first.purchase.handoffs[0].packages, packages);
+});
+
 test('package tracking reads allocations for the confirmed shipment and keeps the pantry untouched', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

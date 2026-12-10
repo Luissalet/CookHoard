@@ -1361,7 +1361,7 @@ Phrases: ver paquetes de compra, consultar entregas del seguimiento, ver reparto
 
 Send a shopping or menu order to family shipment tracking. Seguir un pedido de la compra.
 
-Uses the saved order reference if order_ref is omitted. Saves the shipment reference returned by the destination.
+Uses the saved order reference if order_ref is omitted. Optional packages allocate line quantities by tracking number. Saves the shipment reference returned by the destination.
 
 *writes, idempotent, uses the network or other apps*
 
@@ -1372,6 +1372,7 @@ Uses the saved order reference if order_ref is omitted. Saves the shipment refer
 | `scope` | object | no | `{"sphere":"personal"}` |
 | `currency` | string | yes |  |
 | `order_ref` | string | no |  |
+| `packages` | object[] | no |  |
 
 Phrases: seguir pedido, rastrear la compra, enviar líneas de compra
 
