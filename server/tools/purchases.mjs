@@ -63,7 +63,7 @@ function purchaseView(state, order) {
     ...(response?.status === 'done' ? { result: response.result, details: response.details } : {}),
     ...(response?.status === 'failed' ? { code: response.code, retryable: response.retryable } : {}),
   }));
-  const project = order.handoffs?.at(-1)?.request.project;
+  const lastRequest = order.handoffs?.at(-1)?.request;
   const tickets = (order.tickets ?? []).map(({ ticket_id, lines }) => {
     const ticket = state.tickets.find((entry) => entry.id === ticket_id);
     return { ticket_id, uri: ticketUri(ticket_id), store: ticket?.store ?? null, date: ticket?.date ?? null,
@@ -88,7 +88,8 @@ function purchaseView(state, order) {
     completed: payments.some(({ status }) => status === 'done'),
   };
   return { ...order, uri: purchaseUri(order.id), status: menuPurchaseStatus(order), merchant: purchaseMerchant(order), menu_date,
-    deliveries, receipts, handoffs, project, tickets, related_orders, lines, payment };
+    deliveries, receipts, handoffs, tickets, related_orders, lines, payment,
+    project: lastRequest?.project, project_scope: lastRequest?.scope };
 }
 
 function ticketPayment(order, line, outstanding) {
@@ -624,6 +625,21 @@ export const PURCHASE_TOOLS = [
   tool({ name: 'family_delivery_get', readOnly: true, schema: z.object({ request_id: z.string() }),
     description: 'Read the saved receipt for a family delivery request. Consultar recepción de familia.\nReturns the original result, outputs and applied lines, or status missing if it was never saved.\nSinónimos: consultar entrega, recuperar resultado de entrega, estado de recepción',
     run: ({ request_id }) => findDelivery(readKitchen(), request_id)?.response ?? { status: 'missing', request_id } }),
+  tool({ name: 'menu_purchase_project_candidates', readOnly: true, openWorld: true,
+    schema: z.object({ query: z.string().trim().optional() }),
+    description: 'Find family projects for an order handoff. Buscar proyectos para enviar un pedido.\nReturns each project reference and scope for tracking or reconciliation. Search by project name or goal.\nSinónimos: elegir proyecto de familia, buscar proyecto de pedido',
+    run: async ({ query }) => {
+      const answer = await callApp('atlas', 'atlas_projects', { query: query || undefined }, { timeoutMs: 5000 });
+      if (!answer.ok || !Array.isArray(answer.result?.projects)) {
+        fail('No se han podido consultar los proyectos de familia.', { status: 503, code: 'purchase_projects_unavailable' });
+      }
+      const projects = answer.result.projects.map(({ id, name, sphere, created }) => {
+        // Atlas uses the decimal form of its creation timestamp as the project revision.
+        const revision = typeof created === 'number' && Number.isInteger(created) ? created.toFixed(1) : String(created);
+        return { name, reference: { uri: 'hoard://atlas/project/' + encodeURIComponent(id), revision }, scope: { sphere, project: id } };
+      });
+      return { projects };
+    } }),
   tool({ name: 'menu_purchase_track', idempotent: true, openWorld: true,
     schema: z.object({ ...outbound, order_ref: z.string().trim().min(1).optional() }),
     description: 'Send a shopping or menu order to family shipment tracking. Seguir un pedido de la compra.\nUses the saved order reference if order_ref is omitted. Saves the shipment reference returned by the destination.\nSinónimos: seguir pedido, rastrear la compra, enviar líneas de compra',

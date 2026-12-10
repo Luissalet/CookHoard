@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 101 tools (37 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 102 tools (38 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -109,6 +109,7 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`menu_purchase_receive_batch`](#menu_purchase_receive_batch)
 - [`receive_delivery_lines`](#receive_delivery_lines)
 - [`family_delivery_get`](#family_delivery_get)
+- [`menu_purchase_project_candidates`](#menu_purchase_project_candidates)
 - [`menu_purchase_track`](#menu_purchase_track)
 - [`menu_purchase_movement_candidates`](#menu_purchase_movement_candidates)
 - [`menu_purchase_reconcile`](#menu_purchase_reconcile)
@@ -1324,6 +1325,20 @@ Returns the original result, outputs and applied lines, or status missing if it 
 | `request_id` | string | yes |  |
 
 Phrases: consultar entrega, recuperar resultado de entrega, estado de recepción
+
+### `menu_purchase_project_candidates`
+
+Find family projects for an order handoff. Buscar proyectos para enviar un pedido.
+
+Returns each project reference and scope for tracking or reconciliation. Search by project name or goal.
+
+*read-only, uses the network or other apps*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `query` | string | no |  |
+
+Phrases: elegir proyecto de familia, buscar proyecto de pedido
 
 ### `menu_purchase_track`
 

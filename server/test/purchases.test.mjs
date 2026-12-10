@@ -382,6 +382,32 @@ test('saving the merchant and reference lets shipment tracking reuse the native 
   assert.equal(calls[0].args.payload.order_ref, 'TEST-42');
 });
 
+test('project candidates keep the reference and scope when tracking an order', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  const project = { id: 'sample-project', name: 'Fixture Kitchen', sphere: 'work', created: 1710000000 };
+  const shipment = { uri: 'hoard://hermes/shipment/sample', revision: 'r1' };
+  const hub = fakeHub({ calls: {
+    'atlas.atlas_projects': () => ({ projects: [project] }),
+    'hermes.track_purchase_lines': ({ request_id }) => ({ status: 'done', request_id, result: shipment, outputs: [], details: {} }),
+  } });
+  const result = await callTool('menu_purchase_project_candidates', { query: 'fixture' });
+  assert.deepEqual(result.projects, [{
+    name: project.name, reference: { uri: 'hoard://atlas/project/sample-project', revision: '1710000000.0' },
+    scope: { sphere: 'work', project: 'sample-project' },
+  }]);
+  assert.equal(hub.log.calls.find(({ tool }) => tool === 'atlas_projects').args.query, 'fixture');
+  const order = await prepareOrder();
+  const [picked] = result.projects;
+  const { purchase } = await callTool('menu_purchase_track', {
+    purchase_id: order.id, currency: 'EUR', order_ref: 'SAMPLE-42', project: picked.reference, scope: picked.scope,
+  });
+  const { args } = hub.log.calls.find(({ tool }) => tool === 'track_purchase_lines');
+  assert.deepEqual([args.project, args.scope], [picked.reference, picked.scope]);
+  assert.deepEqual([purchase.project, purchase.project_scope], [picked.reference, picked.scope]);
+});
+
 test('tracking sends native order lines and recovers a confirmed shipment after a lost response', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

@@ -71,6 +71,59 @@ function ReferenceFields({ title, value, onChange, t, optional = false }) {
   </fieldset>;
 }
 
+function ProjectPicker({ value, onChange, t }) {
+  const [query, setQuery] = useState('');
+  const [projects, setProjects] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function search() {
+    setLoading(true);
+    setError(null);
+    setProjects(null);
+    try {
+      const result = await call('menu_purchase_project_candidates', { query });
+      setProjects(result.projects);
+    } catch (problem) {
+      setError(problem.code === 'purchase_projects_unavailable' ? new Error(t('purchase.projectError')) : problem);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return <div className="form">
+    <Field label={t('purchase.projectQuery')}>
+      <input type="search" value={query} disabled={loading} onChange={(event) => {
+        setQuery(event.target.value);
+        setProjects(null);
+        setError(null);
+      }} onKeyDown={(event) => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        if (!loading) search();
+      }} />
+    </Field>
+    <div className="actions">
+      <button type="button" className="btn btn-small" onClick={search} disabled={loading}>
+        {t(loading ? 'loading' : 'purchase.findProject')}
+      </button>
+    </div>
+    <ErrorNote error={error} t={t} />
+    {projects && (projects.length ? <Field label={t('purchase.projectResults')}>
+      <select value={projects.some(({ reference }) => reference.uri === value.uri) ? value.uri : ''}
+        onChange={(event) => {
+          const picked = projects.find(({ reference }) => reference.uri === event.target.value);
+          onChange(picked ? { ...picked.reference, scope: picked.scope } : blankRef);
+        }}>
+        <option value="">{t('purchase.chooseProject')}</option>
+        {projects.map(({ name, reference }) => <option key={reference.uri} value={reference.uri}>{name}</option>)}
+      </select>
+    </Field> : <p className="small muted" role="status">{t('purchase.projectEmpty')}</p>)}
+    <ReferenceFields title={t('purchase.project')} value={value}
+      onChange={({ uri, revision }) => onChange({ uri, revision, scope: uri.trim() === value.uri.trim() ? value.scope : undefined })} t={t} />
+  </div>;
+}
+
 function enteredRef(value) {
   const [uri, locator] = value.uri.trim().split('#', 2);
   return { uri, revision: value.revision.trim(), ...(locator ? { locator: decodeURIComponent(locator) } : {}) };
@@ -79,7 +132,9 @@ function enteredRef(value) {
 export default function PurchaseFamilyActions({ order, onUpdate }) {
   const { lang, t } = useApp();
   const [dialog, setDialog] = useState(null);
-  const [project, setProject] = useState(order.project ? { uri: familyReferenceHref(order.project), revision: order.project.revision } : blankRef);
+  const [project, setProject] = useState(order.project
+    ? { uri: familyReferenceHref(order.project), revision: order.project.revision, scope: order.project_scope }
+    : blankRef);
   const [currency, setCurrency] = useState('EUR');
   const [reference, setReference] = useState(null);
   const trackingReference = reference ?? order.merchant.reference;
@@ -125,7 +180,7 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
   function submit(event) {
     event.preventDefault();
     try {
-      const input = { project: enteredRef(project), currency: currencyCode };
+      const input = { project: enteredRef(project), scope: project.scope, currency: currencyCode };
       if (tracking) {
         send('menu_purchase_track', { ...input, order_ref: trackingReference });
         return;
@@ -167,6 +222,9 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
       <button className="btn" onClick={() => open('reconcile')} disabled={busy || !payable.length}>{t('purchase.reconcile')}</button>
     </div>
     {!payable.length && !order.handoffs.some(({ operation }) => operation === 'reconcile_purchase') && <p className="small muted">{t('purchase.paymentEmpty')}</p>}
+    {order.project?.uri.startsWith('hoard://') && <p className="small">
+      <FamilySourceLink uri={familyReferenceHref(order.project)}>{t('purchase.openProject')}</FamilySourceLink>
+    </p>}
     {!dialog && <ErrorNote error={error} t={t} />}
     {order.handoffs.length > 0 && <ul className="rows">
       {order.handoffs.map((action) => {
@@ -221,7 +279,7 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
               value={payments[line.line_id]?.amount ?? ''} onChange={(event) => updatePayment(line.line_id, 'amount', event.target.value)} /></Field>
           </div>
         </fieldset>)}
-        <ReferenceFields title={t('purchase.project')} value={project} onChange={setProject} t={t} />
+        <ProjectPicker value={project} onChange={setProject} t={t} />
         {!tracking && linkedTickets.length > 0 && <Field label={t('purchase.linkedReceipt')}>
           <select value={ticketId} onChange={(event) => {
             const id = event.target.value;
