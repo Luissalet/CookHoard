@@ -62,7 +62,7 @@ function receivedLines(order, lines, revision) {
   });
 }
 
-function purchaseView(state, order) {
+export function purchaseReceipts(state, order) {
   const deliveries = (state.familyDeliveries ?? []).filter((entry) => entry.purchase_ids.includes(order.id))
     .map(({ request_id, shipment, received_at, response }) => ({ request_id, shipment, received_at, result: response.result,
       reference: purchaseReceiptRef(order.id, 'family', request_id, response.result.revision),
@@ -72,6 +72,15 @@ function purchaseView(state, order) {
     reference: purchaseReceiptRef(order.id, 'manual', request_id, revision),
     lines: receivedLines(order, lines, revision),
   }));
+  const withArchive = (receipt) => {
+    const archive_uri = order.receipt_archives?.[receipt.reference.locator];
+    return archive_uri ? { ...receipt, archive_uri } : receipt;
+  };
+  return { deliveries: deliveries.map(withArchive), receipts: receipts.map(withArchive) };
+}
+
+function purchaseView(state, order) {
+  const { deliveries, receipts } = purchaseReceipts(state, order);
   const handoffs = (order.handoffs ?? []).map(({ operation, request, response }) => ({
     operation, request_id: request.request_id, status: response?.status ?? 'pending', currency: request.payload.currency,
     ...(request.payload.document ? { document: request.payload.document } : {}),

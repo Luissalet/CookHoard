@@ -1,14 +1,15 @@
 import { addDays, getSettings } from '@cookhoard/core';
-import { now, today } from '../clock.mjs';
+import { isoDay, now, today } from '../clock.mjs';
 import { callApp, emit } from '../hub.mjs';
 import { parse as parseFamilyUri } from '../hoard-commons/fam-open.js';
 import { recipeUri } from '../related.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { amountLeft, archiveMenuRevision, archiveMenuSnapshot, copyMenuDays, fail, freshWeek, ingredientRef, menuWeek, menuWeekArg, nameOf, purchaseMerchant, recipesOf, tool, z } from './common.mjs';
 import { importShoppingText, shoppingEntries, shoppingView } from './pantry.mjs';
-import { findPurchase, prepareShoppingPurchase, purchaseUri } from './purchases.mjs';
+import { findPurchase, prepareShoppingPurchase, purchaseReceipts, purchaseUri } from './purchases.mjs';
 
 const SHOPPING_URI = 'hoard://cookhoard/shopping/current';
+const referenceUri = ({ uri, locator }) => locator ? `${uri}#${encodeURIComponent(locator)}` : uri;
 
 async function fileText(title, text) {
   const answer = await callApp('kafka', 'doc_add_text', { title, text, kind: 'other' }, { timeoutMs: 20_000 });
@@ -214,6 +215,44 @@ export const DOCUMENT_TOOLS = [
         return current;
       });
       return { ...result, source_uri, revision };
+    },
+  }),
+  tool({
+    name: 'menu_purchase_archive_receipt',
+    idempotent: true,
+    openWorld: true,
+    schema: z.object({ purchase_id: z.string(), receipt_locator: z.string() }),
+    description: 'Archive one delivery from a purchase order. Archivar una recepción del pedido.\nFiles the received quantities and links to the original delivery, pantry and shipment. Returns the saved archive address on repeat.\nSinónimos: archivar recepción, guardar albarán de compra, guardar entrega',
+    async run({ purchase_id, receipt_locator }) {
+      const state = readKitchen();
+      const order = findPurchase(state, purchase_id);
+      if (!order) fail('No se encuentra el pedido.', { status: 404 });
+      const { receipts, deliveries } = purchaseReceipts(state, order);
+      const receipt = [...receipts, ...deliveries].find(({ reference }) => reference.locator === receipt_locator);
+      if (!receipt) fail('No se encuentra la recepción en este pedido.', { status: 404 });
+      const source_uri = referenceUri(receipt.reference);
+      if (receipt.archive_uri) return { status: 'filed', source_uri, uri: receipt.archive_uri };
+      const { lang } = getSettings(state);
+      const es = lang === 'es';
+      const date = receipt.received_on ?? isoDay(new Date(receipt.received_at));
+      const title = `${es ? 'Recepción de pedido' : 'Order delivery'} · ${date}`;
+      const fmt = new Intl.NumberFormat(lang, { maximumSignificantDigits: 12 });
+      const quantities = receipt.lines.map(({ name, quantity, unit, item }) =>
+        `- ${name} · ${fmt.format(quantity)} ${unit}\n${referenceUri(item)}`).join('\n');
+      const text = [
+        title, quantities, `${es ? 'Recepción original' : 'Original delivery'}\n${source_uri}`,
+        receipt.result && `${es ? 'Despensa' : 'Pantry'}\n${referenceUri(receipt.result)}`,
+        receipt.shipment && `${es ? 'Envío' : 'Shipment'}\n${referenceUri(receipt.shipment)}`,
+      ].filter(Boolean).join('\n\n');
+      const result = await fileText(title, text);
+      if (result.status !== 'filed') return result;
+      const updated = updateKitchen((current) => {
+        const saved = findPurchase(current, purchase_id);
+        if (!saved || saved.receipt_archives?.[receipt_locator]) return null;
+        (saved.receipt_archives ??= {})[receipt_locator] = result.uri;
+        return current;
+      });
+      return { status: 'filed', source_uri, uri: findPurchase(updated, purchase_id)?.receipt_archives?.[receipt_locator] ?? result.uri };
     },
   }),
   tool({

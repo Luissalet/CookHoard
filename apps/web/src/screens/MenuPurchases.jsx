@@ -162,6 +162,8 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt, star
   const requestId = useRef(null);
   const [busy, setBusy] = useState(false);
   const [receiveError, setReceiveError] = useState(null);
+  const [archivingReceipt, setArchivingReceipt] = useState(null);
+  const [archiveReceiptError, setArchiveReceiptError] = useState(null);
   const [lineError, setLineError] = useState(null);
   const [arrivalDraft, setArrivalDraft] = useState(null);
   const [arrivalError, setArrivalError] = useState(null);
@@ -190,6 +192,22 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt, star
   const receiptArrival = useFamilyArrival(Boolean(selectedReceipt),
     selectedReceipt && deliveryLabel(selectedReceipt),
     () => toast(t('purchase.receiptArrived')));
+
+  async function archiveReceipt(receipt) {
+    setArchivingReceipt(receipt.reference.locator);
+    setArchiveReceiptError(null);
+    try {
+      const result = await call('menu_purchase_archive_receipt', { purchase_id: order.id, receipt_locator: receipt.reference.locator });
+      if (result.status !== 'filed') throw new Error(t('purchase.archiveUnavailable'));
+      const { purchase } = await call('menu_purchase_get', { purchase_id: order.id });
+      onUpdate(purchase);
+      toast(t('purchase.receiptArchived'));
+    } catch (problem) {
+      setArchiveReceiptError(problem);
+    } finally {
+      setArchivingReceipt(null);
+    }
+  }
 
   async function copyReceipt(receipt) {
     const uri = familyReferenceHref(receipt.reference);
@@ -378,6 +396,7 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt, star
     {focusedReceipt && !selectedReceipt && <p className="small muted" role="status">{t('purchase.receiptMissing')}</p>}
     {deliveries.length > 0 && <section>
       <h2>{t('purchase.deliveries')}</h2>
+      <ErrorNote error={archiveReceiptError} t={t} />
       <ul className="rows">
         {deliveries.map((delivery) => <li key={delivery.reference.locator}
           ref={delivery === selectedReceipt ? receiptArrival : undefined} tabIndex={delivery === selectedReceipt ? -1 : undefined}>
@@ -394,6 +413,11 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt, star
                 {t(delivery.place ? `pantry.${delivery.place}` : 'purchase.openReceipt')}
               </FamilySourceLink>}
               <button type="button" className="link" onClick={() => copyReceipt(delivery)}>{t('purchase.copyReceipt')}</button>
+              {delivery.archive_uri
+                ? <FamilySourceLink uri={delivery.archive_uri}>{t('purchase.openReceiptArchive')}</FamilySourceLink>
+                : <button type="button" className="link" onClick={() => archiveReceipt(delivery)} disabled={Boolean(archivingReceipt)}>
+                  {t(archivingReceipt === delivery.reference.locator ? 'loading' : 'purchase.archiveReceipt')}
+                </button>}
             </div>
           </div>
         </li>)}

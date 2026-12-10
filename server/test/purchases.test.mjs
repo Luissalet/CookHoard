@@ -189,6 +189,40 @@ test('archiving a menu order keeps its exact address and reuses the saved docume
   assert.match(args.text, /Pedido: 3 ud.*Recibido: 2 ud/);
 });
 
+test('archiving a family receipt saves the exact source and retains the document on retry', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  const hub = fakeHub({ calls: {
+    'kafka.doc_add_text': () => ({ created: 1, documents: [{ id: 'fixture-delivery' }] }),
+  } });
+  const order = await prepareOrder();
+  const [line] = order.lines;
+  const shipment = { uri: 'hoard://hermes/shipment/sample', locator: 'receipt:sample-parcel', revision: 'r2' };
+  const entry = await callTool('receive_delivery_lines', {
+    v: 1, request_id: 'sample-archive', flow_id: order.id, origin: shipment, scope: { sphere: 'personal' },
+    project: { uri: 'hoard://atlas/project/sample', revision: 'r1' },
+    payload: { shipment, place: { uri: 'hoard://cookhoard/pantry-place/nevera', revision: 'r1' },
+      received_at: '2026-09-10T09:00:00+02:00',
+      lines: [{ line_id: line.line_id, quantity: 2, unit: line.unit,
+        item: { uri: 'hoard://cookhoard/pantry-item/' + line.ingredient_id, revision: 'r1' } }],
+    },
+  });
+  assert.equal(entry.status, 'done');
+  const { locator } = entry.details.receipts[0];
+  const input = { purchase_id: order.id, receipt_locator: locator };
+  const result = await callTool('menu_purchase_archive_receipt', input);
+  assert.deepEqual(result, { status: 'filed', source_uri: order.uri + '#' + encodeURIComponent(locator), uri: 'hoard://kafka/document/fixture-delivery' });
+  assert.deepEqual(await callTool('menu_purchase_archive_receipt', input), result);
+  const documents = hub.log.calls.filter(({ tool }) => tool === 'doc_add_text');
+  assert.equal(documents.length, 1);
+  assert.ok(documents[0].args.text.includes(result.source_uri));
+  assert.ok(documents[0].args.text.includes(shipment.uri + '#receipt%3Asample-parcel'));
+  assert.match(documents[0].args.text, /Manzana · 2 ud/);
+  const { purchase } = await callTool('menu_purchase_get', { purchase_id: order.id });
+  assert.equal(purchase.deliveries[0].archive_uri, result.uri);
+});
+
 test('Today links to open orders from both weeks and removes them after receipt', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

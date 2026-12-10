@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 105 tools (40 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 106 tools (40 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -67,6 +67,7 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`menu_archive_search`](#menu_archive_search)
 - [`menu_archive_import_document`](#menu_archive_import_document)
 - [`menu_purchase_archive_document`](#menu_purchase_archive_document)
+- [`menu_purchase_archive_receipt`](#menu_purchase_archive_receipt)
 - [`shopping_archive_search`](#shopping_archive_search)
 - [`shopping_purchase_from_document`](#shopping_purchase_from_document)
 - [`shopping_import_document`](#shopping_import_document)
@@ -701,6 +702,21 @@ Keeps a link to the original order in the document and saves the document addres
 | `purchase_id` | string | yes |  |
 
 Phrases: archivar pedido, enviar pedido al archivo, guardar copia del pedido
+
+### `menu_purchase_archive_receipt`
+
+Archive one delivery from a purchase order. Archivar una recepción del pedido.
+
+Files the received quantities and links to the original delivery, pantry and shipment. Returns the saved archive address on repeat.
+
+*writes, idempotent, uses the network or other apps*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `purchase_id` | string | yes |  |
+| `receipt_locator` | string | yes |  |
+
+Phrases: archivar recepción, guardar albarán de compra, guardar entrega
 
 ### `shopping_archive_search`
 
