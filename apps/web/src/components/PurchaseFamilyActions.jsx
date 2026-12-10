@@ -95,6 +95,17 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
   const tracking = dialog === 'track';
   const currencyCode = currency.trim().toUpperCase();
   const heading = t(tracking ? 'purchase.track' : 'purchase.reconcile');
+  const scale = /^[A-Z]{3}$/.test(currencyCode) ? powerOfCurrency(currencyCode) : null;
+  const lines = dialog === 'reconcile' && scale ? payable.flatMap((line) => {
+    const payment = payments[line.line_id];
+    if (!payment?.amount?.trim()) return [];
+    return [{ line_id: line.line_id, received: Number(payment.received ?? line.outstanding_payment_qty),
+      paid_minor: Math.round(Number(payment.amount) * scale) }];
+  }) : [];
+  const validPayments = lines.every(({ paid_minor, received }) => paid_minor > 0 && received > 0);
+  const totalMinor = lines.reduce((total, { paid_minor }) => total + paid_minor, 0);
+  const difference = movement.amount_minor == null ? null : movement.amount_minor - totalMinor;
+  const draftMoney = (minor) => currencyFormat(currencyCode, lang).format(minor / scale);
 
   async function send(tool, args) {
     setBusy(true);
@@ -119,14 +130,11 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
         send('menu_purchase_track', { ...input, order_ref: trackingReference });
         return;
       }
-      const power = powerOfCurrency(currencyCode);
-      const lines = payable.flatMap((line) => {
-        const payment = payments[line.line_id];
-        if (!payment?.amount?.trim()) return [];
-        return [{ line_id: line.line_id, received: Number(payment.received ?? line.outstanding_payment_qty),
-          paid_minor: Math.round(Number(payment.amount) * power) }];
-      });
-      if (!lines.length || lines.some((line) => !(line.paid_minor > 0) || !(line.received > 0))) {
+      if (!scale) {
+        setError(new Error(t('purchase.checkReferences')));
+        return;
+      }
+      if (!lines.length || !validPayments) {
         setError(new Error(t('purchase.paymentRequired')));
         return;
       }
@@ -184,23 +192,13 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
     </ul>}
     {dialog && <Modal title={heading} onClose={() => setDialog(null)} closeLabel={t('close')}>
       <form className="form" onSubmit={submit}>
-        {!tracking && payable.map((line) => <fieldset className="form" key={line.line_id}>
-          <legend>{line.name}</legend>
-          <div className="two">
-            <Field label={`${t('purchase.paidQuantity')} (${line.unit})`}><input type="number" step="any"
-              value={payments[line.line_id]?.received ?? line.outstanding_payment_qty}
-              onChange={(event) => updatePayment(line.line_id, 'received', event.target.value)} /></Field>
-            <Field label={t('purchase.paidAmount')}><input type="number" step="any"
-              value={payments[line.line_id]?.amount ?? ''} onChange={(event) => updatePayment(line.line_id, 'amount', event.target.value)} /></Field>
-          </div>
-        </fieldset>)}
         <div className="two">
           {tracking && <Field label={t('purchase.orderRef')}><input required value={trackingReference} onChange={(event) => setReference(event.target.value)} /></Field>}
           <Field label={t('purchase.currency')}><input required value={currency} onChange={(event) => {
             setCurrency(event.target.value);
-            if (!tracking) {
-              setPayments({});
-              if (movement.amount_minor != null && event.target.value.trim().toUpperCase() !== currencyCode) setMovement(blankRef);
+            if (event.target.value.trim().toUpperCase() !== currencyCode) {
+              if (!tracking) setPayments({});
+              if (movement.amount_minor != null) setMovement(blankRef);
             }
           }} /></Field>
         </div>
@@ -213,6 +211,16 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
           <ReferenceFields title={t('purchase.movement')} value={movement}
             onChange={({ uri, revision }) => setMovement({ uri, revision })} t={t} />
         </>}
+        {!tracking && payable.map((line) => <fieldset className="form" key={line.line_id}>
+          <legend>{line.name}</legend>
+          <div className="two">
+            <Field label={`${t('purchase.paidQuantity')} (${line.unit})`}><input type="number" step="any"
+              value={payments[line.line_id]?.received ?? line.outstanding_payment_qty}
+              onChange={(event) => updatePayment(line.line_id, 'received', event.target.value)} /></Field>
+            <Field label={t('purchase.paidAmount')}><input type="number" step="any"
+              value={payments[line.line_id]?.amount ?? ''} onChange={(event) => updatePayment(line.line_id, 'amount', event.target.value)} /></Field>
+          </div>
+        </fieldset>)}
         <ReferenceFields title={t('purchase.project')} value={project} onChange={setProject} t={t} />
         {!tracking && linkedTickets.length > 0 && <Field label={t('purchase.linkedReceipt')}>
           <select value={ticketId} onChange={(event) => {
@@ -233,6 +241,15 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
             if (value.uri.trim()) setTicketId('');
           }} t={t} optional />
         </details>}
+        {!tracking && scale && validPayments && <div className="note" role="status">
+          <div>
+            <b>{t('purchase.draftTotal', { amount: draftMoney(totalMinor) })}</b>
+            {difference != null && <div className="small muted">
+              {t(difference === 0 ? 'purchase.draftMatch' : difference < 0 ? 'purchase.draftAbove' : 'purchase.draftBelow',
+                { amount: draftMoney(Math.abs(difference)) })}
+            </div>}
+          </div>
+        </div>}
         <ErrorNote error={error} t={t} />
         <div className="actions end"><button className="btn btn-primary" disabled={busy}>{busy ? t('loading') : t('purchase.send')}</button></div>
       </form>
