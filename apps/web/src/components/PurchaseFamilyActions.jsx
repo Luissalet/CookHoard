@@ -6,6 +6,7 @@ import { ErrorNote, Field, Modal } from './ui.jsx';
 import { fmtDate, fmtMoney } from '../format.js';
 
 const blankRef = { uri: '', revision: '' };
+const defaultCurrency = 'EUR';
 const currencyFormat = (currency, lang) => new Intl.NumberFormat(lang, { style: 'currency', currency });
 const powerOfCurrency = (currency) => 10 ** currencyFormat(currency, 'en').resolvedOptions().maximumFractionDigits;
 
@@ -129,23 +130,32 @@ function enteredRef(value) {
   return { uri, revision: value.revision.trim(), ...(locator ? { locator: decodeURIComponent(locator) } : {}) };
 }
 
-export default function PurchaseFamilyActions({ order, onUpdate }) {
+function suggestedPayments(lines, currency) {
+  return Object.fromEntries(lines.flatMap((line) => {
+    const hint = line.ticket_payment;
+    return hint && hint.currency === currency
+      ? [[line.line_id, { received: hint.quantity, amount: String(hint.paid_minor / powerOfCurrency(hint.currency)) }]] : [];
+  }));
+}
+
+export default function PurchaseFamilyActions({ order, onUpdate, startReconciliation }) {
   const { lang, t } = useApp();
-  const [dialog, setDialog] = useState(null);
+  const payable = order.lines.filter((line) => line.outstanding_payment_qty > 0);
+  const linkedTickets = order.tickets.filter((ticket) => ticket.reference);
+  const openOnArrival = startReconciliation && payable.length > 0;
+  const [dialog, setDialog] = useState(openOnArrival ? 'reconcile' : null);
   const [project, setProject] = useState(order.project
     ? { uri: familyReferenceHref(order.project), revision: order.project.revision, scope: order.project_scope }
     : blankRef);
-  const [currency, setCurrency] = useState('EUR');
+  const [currency, setCurrency] = useState(defaultCurrency);
   const [reference, setReference] = useState(null);
   const trackingReference = reference ?? order.merchant.reference;
   const [movement, setMovement] = useState(blankRef);
   const [document, setDocument] = useState(blankRef);
-  const [ticketId, setTicketId] = useState('');
-  const [payments, setPayments] = useState({});
+  const [ticketId, setTicketId] = useState(openOnArrival && linkedTickets.length === 1 ? linkedTickets[0].ticket_id : '');
+  const [payments, setPayments] = useState(() => openOnArrival ? suggestedPayments(payable, defaultCurrency) : {});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const payable = order.lines.filter((line) => line.outstanding_payment_qty > 0);
-  const linkedTickets = order.tickets.filter((ticket) => ticket.reference);
   const selectedTicket = linkedTickets.find((ticket) => ticket.ticket_id === ticketId);
   const tracking = dialog === 'track';
   const currencyCode = currency.trim().toUpperCase();
@@ -202,11 +212,7 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
 
   function open(mode) {
     setError(null);
-    setPayments(mode === 'reconcile' ? Object.fromEntries(payable.flatMap((line) => {
-      const hint = line.ticket_payment;
-      return hint && hint.currency === currencyCode
-        ? [[line.line_id, { received: hint.quantity, amount: String(hint.paid_minor / powerOfCurrency(hint.currency)) }]] : [];
-    })) : {});
+    setPayments(mode === 'reconcile' ? suggestedPayments(payable, currencyCode) : {});
     if (mode === 'reconcile') setTicketId(linkedTickets.length === 1 && !document.uri.trim() ? linkedTickets[0].ticket_id : '');
     setDialog(mode);
   }

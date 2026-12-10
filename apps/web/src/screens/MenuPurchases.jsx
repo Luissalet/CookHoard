@@ -12,7 +12,7 @@ import PurchaseTicketLink from '../components/PurchaseTicketLink.jsx';
 import PurchaseMerchant from '../components/PurchaseMerchant.jsx';
 import PurchaseRemainder from '../components/PurchaseRemainder.jsx';
 
-export default function MenuPurchases({ id, focusedLine, focusedReceipt, status = 'all', initialQuery = '' }) {
+export default function MenuPurchases({ id, focusedLine, focusedReceipt, status = 'all', initialQuery = '', startReconciliation = false }) {
   const { go, lang, route, t, toast } = useApp();
   const [headerAction, setHeaderAction] = useState(null);
   const [headerError, setHeaderError] = useState(null);
@@ -120,7 +120,8 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
         options={['all', 'open', 'finished', 'unreconciled'].map((value) => ({ value, label: t(`purchase.filter.${value}`) }))} />
     </>}
     {!(order || orders) && (data.loading || waitingForSearch) && <Spinner label={t('loading')} />}
-    {order && <MenuPurchaseDetail key={order.id} order={order} focusedLine={focusedLine} focusedReceipt={focusedReceipt} onUpdate={(purchase) => data.setData({ purchase })} />}
+    {order && <MenuPurchaseDetail key={order.id} order={order} focusedLine={focusedLine} focusedReceipt={focusedReceipt}
+      startReconciliation={startReconciliation} onUpdate={(purchase) => data.setData({ purchase })} />}
     {orders && (orders.length ? <ul className="rows card">
       {orders.map((entry) => <li key={entry.id}>
         <div>
@@ -132,13 +133,17 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
           <div className="muted small">{entry.lines.map((line) => line.name).join(', ')}</div>
           {paymentStatus(entry) && <div className="small">{paymentStatus(entry)}</div>}
         </div>
-        <Badge tone={entry.status === 'received' ? 'ok' : entry.status === 'closed' ? 'neutral' : 'info'}>{orderStatus(entry)}</Badge>
+        <div className="purchase-list-actions">
+          <Badge tone={entry.status === 'received' ? 'ok' : entry.status === 'closed' ? 'neutral' : 'info'}>{orderStatus(entry)}</Badge>
+          {status === 'unreconciled' && <button className="btn btn-small"
+            onClick={() => go(...orderPath(status, query), entry.id, 'reconcile')}>{t('purchase.reconcile')}</button>}
+        </div>
       </li>)}
     </ul> : <Empty icon="shopping">{t(query ? 'purchase.searchEmpty' : status === 'all' ? 'purchase.empty' : `purchase.empty.${status}`)}</Empty>)}
   </>;
 }
 
-function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt }) {
+function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt, startReconciliation }) {
   const { lang, t, toast, refreshCounts } = useApp();
   const [amounts, setAmounts] = useState({});
   const [pastedDelivery, setPastedDelivery] = useState('');
@@ -374,6 +379,6 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt }) {
       </ul>
     </section>}
     </section>
-    <PurchaseFamilyActions order={order} onUpdate={onUpdate} />
+    <PurchaseFamilyActions order={order} onUpdate={onUpdate} startReconciliation={startReconciliation} />
   </div>;
 }

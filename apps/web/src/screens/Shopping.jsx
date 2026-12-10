@@ -14,11 +14,14 @@ import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 export default function Shopping() {
   const { route } = useApp();
   if (route.params[0] === 'orders') {
-    const [, id, locator, target, query, matchedId] = route.params;
+    const [, id, locator, target, query, matchedId, action] = route.params;
     if (id === 'filter') {
       const status = ['open', 'finished', 'unreconciled'].includes(locator) ? locator : 'all';
-      const filteredId = target === 'search' ? matchedId : target;
-      return <MenuPurchases key={filteredId ?? ''} id={filteredId} status={status} initialQuery={target === 'search' ? query : undefined} />;
+      const searching = target === 'search';
+      const filteredId = searching ? matchedId : target;
+      const startReconciliation = (searching ? action : query) === 'reconcile';
+      return <MenuPurchases key={startReconciliation ? filteredId + ':reconcile' : filteredId ?? ''} id={filteredId}
+        status={status} initialQuery={searching ? query : undefined} startReconciliation={startReconciliation} />;
     }
     return <MenuPurchases key={id ?? ''} id={id}
       focusedLine={locator === 'receipt' ? undefined : locator} focusedReceipt={locator === 'receipt' ? target : undefined} />;
