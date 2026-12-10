@@ -3,13 +3,14 @@ import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import { fmtDate, fmtMoney, fmtPrice } from '../format.js';
 import { useAsync } from '../hooks.js';
-import { ErrorNote, Spinner } from './ui.jsx';
+import { ErrorNote, Field, Spinner } from './ui.jsx';
 
 export default function PurchaseEstimate({ order }) {
   const { t, lang } = useApp();
   const [expanded, setExpanded] = useState(false);
-  const data = useAsync(() => expanded ? call('menu_purchase_estimate', { purchase_id: order.id }) : null,
-    [expanded, order]);
+  const [store, setStore] = useState('');
+  const data = useAsync(() => expanded ? call('menu_purchase_estimate', { purchase_id: order.id, store }) : null,
+    [expanded, order, store]);
   const estimate = data.data;
 
   return <section className="form" aria-label={t('purchase.costEstimate')}>
@@ -19,6 +20,12 @@ export default function PurchaseEstimate({ order }) {
       </button>
     </div>
     {expanded && <>
+      {estimate?.stores.length > 0 && <Field label={t('purchase.estimateStore')}>
+        <select value={store} onChange={(event) => setStore(event.target.value)}>
+          <option value="">{t('purchase.estimateDefaultStore')}</option>
+          {estimate.stores.map((name) => <option key={name}>{name}</option>)}
+        </select>
+      </Field>}
       <ErrorNote error={data.error} onRetry={data.reload} t={t} />
       {data.loading && <Spinner label={t('loading')} />}
       {!data.loading && !data.error && estimate && <>

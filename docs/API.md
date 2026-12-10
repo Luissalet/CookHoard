@@ -1162,13 +1162,14 @@ Phrases: cuánto pedí, cuánto llegó, qué falta para cocinar
 
 Estimate ordered and outstanding purchase costs. Estimar el coste del pedido.
 
-Uses the latest recorded supplier price when available and the latest recorded price otherwise. Separates priced amounts from lines with no compatible price.
+Uses the latest supplier price when available and the latest recorded price otherwise. Pass store to compare using only prices recorded at that store.
 
 *read-only*
 
 | Argument | Type | Required | Default |
 | --- | --- | --- | --- |
 | `purchase_id` | string | yes |  |
+| `store` | string | no |  |
 
 Phrases: estimar pedido, cuánto costará el pedido, coste pendiente de compra
 

@@ -496,13 +496,16 @@ export const PURCHASE_TOOLS = [
       if (!order) fail('No se encuentra el pedido.', { status: 404 });
       return { purchase: purchaseView(state, order) };
     } }),
-  tool({ name: 'menu_purchase_estimate', readOnly: true, schema: z.object({ purchase_id: z.string() }),
-    description: 'Estimate ordered and outstanding purchase costs. Estimar el coste del pedido.\nUses the latest recorded supplier price when available and the latest recorded price otherwise. Separates priced amounts from lines with no compatible price.\nSinónimos: estimar pedido, cuánto costará el pedido, coste pendiente de compra',
-    run: ({ purchase_id }) => {
+  tool({ name: 'menu_purchase_estimate', readOnly: true, schema: z.object({ purchase_id: z.string(), store: z.string().trim().optional() }),
+    description: 'Estimate ordered and outstanding purchase costs. Estimar el coste del pedido.\nUses the latest supplier price when available and the latest recorded price otherwise. Pass store to compare using only prices recorded at that store.\nSinónimos: estimar pedido, cuánto costará el pedido, coste pendiente de compra',
+    run: ({ purchase_id, store: selectedStore }) => {
       const state = readKitchen();
       const order = findPurchase(state, purchase_id);
       if (!order) fail('No se encuentra el pedido.', { status: 404 });
-      const { name: store } = purchaseMerchant(order);
+      const store = selectedStore || purchaseMerchant(order).name;
+      const ingredients = new Set(order.lines.map(({ ingredient_id }) => ingredient_id));
+      const stores = [...new Set(state.priceBook.filter(({ ingredientId }) => ingredients.has(ingredientId))
+        .map((point) => point.store))].sort((a, b) => a.localeCompare(b));
       const day = today();
       const lex = lexOf(state);
       const lines = order.lines.map((line) => {
@@ -510,13 +513,13 @@ export const PURCHASE_TOOLS = [
         const pending = menuPurchaseLinePending(line);
         const price = priceFor(state, ingredient_id, day, { store, mode: 'last' });
         const weight = ingredientInfo(ingredient_id, lex).unitWeightG;
-        const quoted = price && lineCost(quantity, unit, price, weight);
+        const quoted = price && (!selectedStore || price.basis === 'store_last') && lineCost(quantity, unit, price, weight);
         const remaining = pending > 0 && quoted ? lineCost(pending, unit, price, weight) : null;
         return { line_id, name, quantity, unit, pending, price: quoted ? price : null,
           cost: quoted ? round2(quoted.cost) : null, pending_cost: remaining ? round2(remaining.cost) : null,
           approximate: quoted?.approx ?? false };
       });
-      return { store, currency: 'EUR', lines, ordered: estimatedSubtotal(lines.map(({ cost }) => cost)),
+      return { store, stores, currency: 'EUR', lines, ordered: estimatedSubtotal(lines.map(({ cost }) => cost)),
         pending: estimatedSubtotal(lines.filter(({ pending }) => pending > 0).map(({ pending_cost }) => pending_cost)) };
     } }),
   tool({ name: 'menu_purchase_remainder', readOnly: true, schema: z.object({ purchase_id: z.string() }),

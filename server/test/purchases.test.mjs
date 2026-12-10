@@ -31,6 +31,26 @@ test('an order estimate uses the supplier price, only open quantities for the re
   assert.deepEqual((await callTool('menu_purchase_estimate', input)).pending, { subtotal: null, missing: 1 });
 });
 
+test('a selected store estimate keeps unpriced lines separate and preserves the order supplier', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const order = await prepareOrder([{ name: 'manzana', quantity: 1.5, unit: 'ud' }, { name: 'arroz', quantity: 150, unit: 'g' }]);
+  const purchase_id = order.id;
+  await callTool('menu_purchase_set_merchant', { purchase_id, merchant_name: 'Fixture Produce' });
+  await callTool('price_add', { ingredient: 'manzana', unit_price: 1.4, price_unit: 'ud', store: 'Fixture Produce' });
+  await callTool('price_add', { ingredient: 'arroz', unit_price: 2, price_unit: 'kg', store: 'Fixture Produce' });
+  await callTool('price_add', { ingredient: 'manzana', unit_price: 2.5, price_unit: 'ud', store: 'Fixture Market' });
+  const result = await callTool('menu_purchase_estimate', { purchase_id, store: 'Fixture Market' });
+  assert.deepEqual(result.stores, ['Fixture Market', 'Fixture Produce']);
+  assert.deepEqual(result.ordered, { subtotal: 7.5, missing: 1 });
+  assert.equal(result.lines.find(({ name }) => name === 'Arroz').price, null);
+  const own = await callTool('menu_purchase_estimate', { purchase_id });
+  assert.deepEqual(own.ordered, { subtotal: 4.8, missing: 0 });
+  assert.equal((await callTool('menu_purchase_get', { purchase_id })).purchase.merchant.name, 'Fixture Produce');
+});
+
 test('a scaled menu order distinguishes the requested, received and missing units', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());
