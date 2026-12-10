@@ -49,7 +49,7 @@ CookHoard es una aplicación web local (Express y React, en `http://127.0.0.1:52
 - Si cambian los platos o las raciones, el pedido muestra las necesidades actuales y las entregas pendientes de esos días. **Preparar pedido adicional** crea un pedido vinculado con la cantidad que sigue faltando.
 - **Archivar pedido** guarda las cantidades pedidas y recibidas en un documento de familia con un enlace de vuelta. El pedido conserva el enlace a la copia y admite archivar una nueva versión tras una entrega.
 - Usa **Dejar de esperar** en una línea si la cantidad restante no va a llegar. Se conserva en el pedido original y vuelve a estar disponible para pedirla. Usa **Volver a esperar** si se reanuda la entrega.
-- **Pedidos** permite filtrar los que están en curso o terminados. En la ficha puedes indicar o quitar la **Llegada prevista**. **Hoy** muestra las entregas pendientes de esta semana y la próxima y las atrasadas, con enlace directo al pedido.
+- **Pedidos** permite filtrar los que están en curso o terminados. En la ficha puedes indicar o quitar la **Llegada prevista**. **Hoy** muestra las entregas pendientes de esta semana y la próxima y las atrasadas, con enlace directo al pedido. La agenda familiar muestra las entregas pendientes con fecha prevista mientras CookHoard está en marcha. Cada entrada abre el pedido exacto.
 - Diccionario propio de ingredientes: los desconocidos se crean al vuelo; puedes añadir ingredientes con categoría, alias y vida útil, y enseñar alias (por ejemplo una abreviatura de ticket) que valen desde entonces para recetas y tickets.
 
 **Tickets y precios**

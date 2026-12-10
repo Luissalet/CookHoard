@@ -186,6 +186,9 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
         {t('purchase.clearDeliveryDate')}
       </button>}
     </form>
+    {order.expected_on && ['pending', 'partial'].includes(order.status) && <p className="small muted">
+      {t('purchase.deliveryOnAgenda')}
+    </p>}
     <ErrorNote error={lineError} t={t} />
     <div className="table-wrap">
       <table className="table purchase-lines">

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { callTool } from '../tools/index.mjs';
+import { createApp } from '../app.mjs';
 import { fakeHub, fixedClock, scratch } from './helpers.mjs';
 
 async function prepareOrder(ingredients = [{ name: 'manzana', quantity: 1.5, unit: 'ud' }]) {
@@ -181,6 +182,32 @@ test('an expected delivery appears in Today after its menu week and can be clear
   assert.deepEqual([delivery.id, delivery.date, delivery.overdue], [order.id, input.expected_on, true]);
   await callTool('menu_purchase_set_expected_delivery', { ...input, expected_on: null });
   assert.equal((await callTool('today_overview')).orders_pending.count, 0);
+});
+
+test('an open order exposes one family calendar entry that follows its date and disappears after receipt', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  await callTool('settings_set', { settings: { lang: 'es', agendaMenu: false } });
+  const order = await prepareOrder();
+  const purchase_id = order.id;
+  await callTool('menu_purchase_set_merchant', { purchase_id, merchant_name: 'Fixture grove', order_ref: 'TEST-42' });
+  await callTool('menu_purchase_set_expected_delivery', { purchase_id, expected_on: '2026-09-11' });
+
+  const server = createApp({ serveStatic: false }).app.listen(0, 'localhost');
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  if (!server.listening) await new Promise((resolve) => server.once('listening', resolve));
+  const agenda = `http://localhost:${server.address().port}/api/family/agenda?from=2026-09-10&to=2026-09-17`;
+  const events = async () => (await (await fetch(agenda)).json()).items;
+  const [delivery] = await events();
+  assert.deepEqual([delivery.title, delivery.start, delivery.url, delivery.detail],
+    ['Entrega de Fixture grove', '2026-09-11', order.uri, 'TEST-42']);
+  await callTool('menu_purchase_set_expected_delivery', { purchase_id, expected_on: '2026-09-12' });
+  const [rescheduled] = await events();
+  assert.deepEqual([rescheduled.id, rescheduled.start], [delivery.id, '2026-09-12']);
+  await callTool('menu_purchase_receive', { purchase_id, line_id: order.lines[0].line_id, quantity: 3 });
+  assert.deepEqual(await events(), []);
 });
 
 test('listing menu orders separates pending and partial orders from received and closed ones', async (t) => {
