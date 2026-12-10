@@ -4,7 +4,7 @@ import { now, nowIso, today } from '../clock.mjs';
 import { callApp } from '../hub.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { parse as parseFamilyUri } from '../hoard-commons/fam-open.js';
-import { related } from '../hoard-commons/fam-related.js';
+import * as famRelated from '../hoard-commons/fam-related.js';
 import { amountLeft, cleanAmount, fail, freshWeek, lexOf, menuPurchaseLinePending, menuPurchaseOpen, menuPurchaseStatus, menuWeek, menuWeekArg, nameOf, purchaseMerchant, tool, z } from './common.mjs';
 import { menuPreview } from './menu-shopping.mjs';
 import { shoppingEntries } from './pantry.mjs';
@@ -16,7 +16,7 @@ export const purchaseUri = (id) => `hoard://cookhoard/menu-purchase/${encodeURIC
 export function purchaseRelatedQuery(order) {
   const names = [...new Set(order.lines.map(({ name }) => name).filter(Boolean))].slice(0, 6);
   return { uri: purchaseUri(order.id), title: purchaseMerchant(order).reference || null, text: names.join(', ') || null,
-    scope: order.handoffs?.at(-1)?.request.scope ?? { sphere: 'personal' } };
+    scope: famRelated.ALL_SCOPE ?? order.handoffs?.at(-1)?.request.scope ?? { sphere: 'personal' } };
 }
 
 const pantryItemUri = (id) => `hoard://cookhoard/pantry-item/${encodeURIComponent(id)}`;
@@ -534,7 +534,7 @@ export const PURCHASE_TOOLS = [
     run: ({ purchase_id }) => {
       const order = findPurchase(readKitchen(), purchase_id);
       if (!order) fail('No se encuentra el pedido.', { status: 404 });
-      return related({ ...purchaseRelatedQuery(order), excludeApp: 'cookhoard', timeoutS: 4 });
+      return famRelated.related({ ...purchaseRelatedQuery(order), excludeApp: 'cookhoard', timeoutS: 4 });
     } }),
   tool({ name: 'menu_purchase_remainder', readOnly: true, schema: z.object({ purchase_id: z.string() }),
     description: 'Compare a saved order with the current menu and pantry. Recalcular lo que falta del menú.\nShows shortages and outstanding compatible amounts in orders for the same dates.\nSinónimos: faltante actualizado, cantidades en camino, revisar raciones del pedido',

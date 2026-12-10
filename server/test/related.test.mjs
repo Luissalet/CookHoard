@@ -11,13 +11,15 @@ import { createApp } from '../app.mjs';
 import { callTool } from '../tools/index.mjs';
 import { readKitchen } from '../store.mjs';
 import { OWNERS } from '../hoard-commons/fam-services.js';
-import { forget } from '../hoard-commons/fam-related.js';
+import * as famRelated from '../hoard-commons/fam-related.js';
 import { forget as forgetOpen } from '../hoard-commons/fam-open.js';
 import { relatedQuery, recipeUri, RELATED_SCOPE } from '../related.mjs';
 import { FamilyRelated, FamilyLinks, familyRecipeSource, relatedAttributes, recipeUri as pageRecipeUri } from '../../apps/web/src/family.js';
 import { scratch, fakeHub, fixedClock } from './helpers.mjs';
 
 const RECALL = `${OWNERS.know}.mopple_recall`;
+const { forget } = famRelated;
+const allScopes = Object.hasOwn(famRelated, 'ALL_SCOPE');
 const SECRETS = ['Descripcion reservada', 'Nota de cocina reservada', 'recetas.example', 'Paso reservado', 'Autora Inventada'];
 const hit = (uri, title, extra = {}) => ({ uri, title, kind: 'note', snippet: `${title} con quimbombo`, scope: { sphere: 'personal' }, ...extra });
 
@@ -39,7 +41,7 @@ async function serve(t, hubOptions = {}) {
   return { base, hub, recipe, get, recalls, port: server.address().port };
 }
 
-test('the question about a recipe is only its URI, title, main ingredient names and the personal sphere', () => {
+test('the question about a recipe is only its URI, title, main ingredient names and the server scope', () => {
   const recipe = { id: 'r 1', title: ' Guiso Zebraquark ', description: 'Descripcion reservada', sourceUrl: 'https://recetas.example/guiso',
     source: { kind: 'url', uploader: 'Autora Inventada' }, steps: [{ text: 'Paso reservado' }],
     ingredients: [{ ingredientId: 'arroz' }, { ingredientId: 'ajo', optional: true }, { ingredientId: 'arroz' }] };
@@ -47,13 +49,13 @@ test('the question about a recipe is only its URI, title, main ingredient names 
   assert.deepEqual(Object.keys(q).sort(), ['scope', 'text', 'title', 'uri']);
   assert.equal(q.uri, 'hoard://cookhoard/recipe/r%201');
   assert.equal(q.title, 'Guiso Zebraquark');
-  assert.deepEqual(q.scope, { sphere: 'personal' });
+  assert.deepEqual(q.scope, RELATED_SCOPE);
   assert.ok(q.text && !/ajo/i.test(q.text), `optional ingredients stay out: ${q.text}`);
   assert.equal(q.text.split(', ').length, 1, 'a repeated ingredient is named once');
   for (const secret of SECRETS) assert.ok(!JSON.stringify(q).includes(secret), secret);
   assert.equal(relatedQuery({ id: 'x', title: 'Solo titulo', ingredients: [] }).text, null);
   assert.equal(pageRecipeUri("a b/c'd"), recipeUri("a b/c'd"));
-  assert.deepEqual({ ...RELATED_SCOPE }, { sphere: 'personal' });
+  assert.deepEqual(RELATED_SCOPE, allScopes ? 'all' : { sphere: 'personal' });
 });
 
 test('GET /api/family/related asks the memory with the title and ingredients only, in the imposed scope, and groups by app', async (t) => {
@@ -76,12 +78,18 @@ test('GET /api/family/related asks the memory with the title and ingredients onl
   assert.match(args.query, /^Guiso Zebraquark\b/);
   assert.match(args.query, /quimbombo/i);
   assert.ok(!/perejil/i.test(args.query), 'an optional ingredient left the app');
-  assert.deepEqual(args.scope, { sphere: 'personal' });
+  if (allScopes) {
+    assert.equal(args.scope_mode, 'all');
+    assert.equal(args.scope, undefined);
+  } else {
+    assert.deepEqual(args.scope, { sphere: 'personal' });
+  }
   const sent = JSON.stringify(s.hub.log.calls);
   for (const secret of SECRETS) assert.ok(!sent.includes(secret), `sent ${secret}`);
   assert.ok(!/reservad|https?:|20 minutos/i.test(sent), 'a description, a step, a note or an address left the app');
-  assert.deepEqual(r.body.items.map((i) => i.uri), ['hoard://links/link/7', 'hoard://links/link/8']);
-  assert.deepEqual(r.body.apps.map((a) => [a.app, a.count]), [['links', 2]]);
+  assert.deepEqual(r.body.items.map((i) => i.uri), ['hoard://links/link/7', 'hoard://links/link/8', ...(allScopes ? ['hoard://kafka/document/5'] : [])]);
+  if (allScopes) assert.equal(r.body.items.at(-1).scope.sphere, 'work');
+  assert.deepEqual(r.body.apps.map((a) => [a.app, a.count]), [['links', 2], ...(allScopes ? [['kafka', 1]] : [])]);
 });
 
 test('an order finds family results from its saved reference and ingredients', async (t) => {
@@ -97,7 +105,12 @@ test('an order finds family results from its saved reference and ingredients', a
   assert.match(args.query, /^FIXTURE-22/);
   assert.match(args.query, /arroz/i);
   assert.doesNotMatch(args.query, /Fixture Market|page text/);
-  assert.deepEqual(args.scope, { sphere: 'personal' });
+  if (allScopes) {
+    assert.equal(args.scope_mode, 'all');
+    assert.equal(args.scope, undefined);
+  } else {
+    assert.deepEqual(args.scope, { sphere: 'personal' });
+  }
 });
 
 test('no recipe, an unknown recipe or a URI of another app asks nothing', async (t) => {

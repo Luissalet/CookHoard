@@ -1,16 +1,15 @@
 // «Related across the family» queries use the stored recipe or purchase selected by the page.
 // Recipes use their title and main ingredients. Purchases use their reference and ingredients.
-// The server selects the scope for each record.
-import {
-  related, openTarget, relatedScript, RELATED_PATH, OPEN_SUFFIX, SCRIPT_PATH, DEFAULT_LIMIT, MAX_LIMIT,
-} from './hoard-commons/fam-related.js';
+// The server queries all spheres with the current shared client.
+import * as famRelated from './hoard-commons/fam-related.js';
 import { readKitchen } from './store.mjs';
 import { parse as parseFamilyUri } from './hoard-commons/fam-open.js';
 import { findPurchase, purchaseRelatedQuery } from './tools/purchases.mjs';
 import { recipesOf, nameOf } from './tools/common.mjs';
 
+const { related, openTarget, relatedScript, RELATED_PATH, OPEN_SUFFIX, SCRIPT_PATH, DEFAULT_LIMIT, MAX_LIMIT } = famRelated;
 export { RELATED_PATH, OPEN_SUFFIX, SCRIPT_PATH };
-export const RELATED_SCOPE = Object.freeze({ sphere: 'personal' });
+export const RELATED_SCOPE = famRelated.ALL_SCOPE ?? Object.freeze({ sphere: 'personal' });
 export const MAX_INGREDIENTS = 6;
 const PREFIX = 'hoard://cookhoard/recipe/';
 
@@ -34,7 +33,7 @@ export function relatedQuery(recipe, state = { userIngredients: [], learnedAlias
   const lines = (recipe.ingredients || []).filter((line) => !line.optional);
   const core = lines.filter((line) => line.isCore);
   const names = [...new Set((core.length ? core : lines).map((line) => String(nameOf(state, line.ingredientId) || '').trim()).filter(Boolean))].slice(0, MAX_INGREDIENTS);
-  return { uri: recipeUri(recipe.id), title: String(recipe.title || '').trim(), text: names.join(', ') || null, scope: { ...RELATED_SCOPE } };
+  return { uri: recipeUri(recipe.id), title: String(recipe.title || '').trim(), text: names.join(', ') || null, scope: RELATED_SCOPE };
 }
 
 /** The recipe a request is about: `uri` (hoard://cookhoard/recipe/<id>) or `recipe` (<id>); null when it names none. */
