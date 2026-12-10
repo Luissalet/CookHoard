@@ -118,6 +118,7 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt }) {
   const [amounts, setAmounts] = useState({});
   const [pastedDelivery, setPastedDelivery] = useState('');
   const [pasteResult, setPasteResult] = useState(null);
+  const [showAllLines, setShowAllLines] = useState(false);
   const [place, setPlace] = useState('');
   const requestId = useRef(null);
   const [busy, setBusy] = useState(false);
@@ -131,6 +132,11 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt }) {
     const quantity = Number(amounts[line_id]);
     return quantity > 0 ? [{ line_id, quantity }] : [];
   });
+  const hasPending = order.lines.some((line) => line.pending > 0);
+  const canFilterLines = hasPending && order.lines.some((line) => !line.pending);
+  const visibleLines = canFilterLines && !showAllLines
+    ? order.lines.filter((line) => line.pending > 0 || Number(amounts[line.line_id]) > 0)
+    : order.lines;
   const deliveries = [...order.deliveries, ...order.receipts].sort((a, b) => Date.parse(b.received_at) - Date.parse(a.received_at));
   const deliveryDate = new Intl.DateTimeFormat(lang === 'es' ? 'es-ES' : 'en-GB', {
     day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
@@ -290,8 +296,12 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt }) {
           </p>}
         </div>
       </details>
+      {canFilterLines && <button type="button" className="btn btn-small" disabled={busy}
+        onClick={() => setShowAllLines((value) => !value)}>
+        {t(showAllLines ? 'purchase.showPendingLines' : 'purchase.showAllLines')}
+      </button>}
       <div className="two">
-        {order.lines.map((line) => <Field key={line.line_id} label={`${line.name} (${line.unit})`}>
+        {visibleLines.map((line) => <Field key={line.line_id} label={`${line.name} (${line.unit})`}>
           <input type="number" min="0" step="any" placeholder="0" disabled={busy}
             value={amounts[line.line_id] ?? ''} onChange={(event) => changeAmounts({ ...amounts, [line.line_id]: event.target.value })} />
         </Field>)}
@@ -303,7 +313,7 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt }) {
         </select>
       </Field>
       <div className="actions">
-        {order.lines.some((line) => line.pending > 0) && <button type="button" className="btn" disabled={busy}
+        {hasPending && <button type="button" className="btn" disabled={busy}
           onClick={() => changeAmounts({ ...amounts, ...Object.fromEntries(order.lines.filter((line) => line.pending > 0).map((line) => [line.line_id, line.pending])) })}>
           {t('purchase.fillPending')}
         </button>}
