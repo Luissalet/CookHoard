@@ -454,6 +454,42 @@ test('package tracking reads allocations for the confirmed shipment and keeps th
   assert.equal((await callTool('pantry_list')).total, 0);
 });
 
+test('bringing in a tracked package uses the native delivery and reopens its confirmed receipt on retry', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  const shipment = { uri: 'hoard://hermes/shipment/sample', locator: 'purchase-lines', revision: 'r2' };
+  let envelope;
+  const hub = fakeHub({ calls: {
+    'hermes.track_purchase_lines': ({ request_id }) => ({ status: 'done', request_id, result: shipment, outputs: [], details: {} }),
+    'hermes.shipment_send_receipts_inventory': async ({ shipment: shipmentId, package: packageId, place }) => {
+      assert.equal(shipmentId, 'sample');
+      assert.equal(packageId, 'sample parcel');
+      assert.equal(place.uri, 'hoard://cookhoard/pantry-place/nevera');
+      assert.ok(place.revision);
+      const { args } = hub.log.calls.find(({ tool }) => tool === 'track_purchase_lines');
+      const [line] = args.payload.lines;
+      envelope ??= { ...args, origin: shipment, request_id: 'sample-parcel-delivered',
+        payload: { shipment, place, received_at: '2026-09-10T09:00:00+02:00', lines: [{ ...line, quantity: 2 }] } };
+      const response = await callTool('receive_delivery_lines', envelope);
+      assert.equal(response.status, 'done');
+      return { counts: { done: 1, pending: 0, skipped: 0, failed: 0 }, items: [{ receipt: 'sample-parcel', ...response }] };
+    },
+  } });
+  const order = await prepareOrder();
+  const purchase_id = order.id;
+  await callTool('menu_purchase_track', { purchase_id, currency: 'EUR', order_ref: 'FIRST',
+    project: { uri: 'hoard://atlas/project/sample', revision: 'r1' } });
+  const input = { purchase_id, package_uri: 'hoard://hermes/shipment/sample%20parcel', place: 'nevera' };
+  const received = await callTool('menu_purchase_import_tracked_receipts', input);
+  assert.deepEqual(received.counts, { done: 1, pending: 0, skipped: 0, failed: 0 });
+  assert.equal(received.purchase.lines[0].received, 2);
+  assert.deepEqual(received.items[0].details.receipts, [received.purchase.deliveries[0].reference]);
+  assert.deepEqual((await callTool('menu_purchase_import_tracked_receipts', input)).items, received.items);
+  const [stock] = (await callTool('pantry_list')).items;
+  assert.deepEqual([stock.qty, stock.location], [2, 'nevera']);
+});
+
 test('project candidates keep the reference and scope when tracking an order', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

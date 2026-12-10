@@ -329,6 +329,11 @@ function receiveDelivery(input) {
   return response;
 }
 
+function trackedShipment(order) {
+  return order.handoffs?.findLast(({ operation, response }) =>
+    operation === 'track_purchase_lines' && response?.status === 'done')?.response.result;
+}
+
 function findHandoff(order, requestId) {
   return order.handoffs?.find((entry) => entry.request.request_id === requestId);
 }
@@ -655,8 +660,7 @@ export const PURCHASE_TOOLS = [
     run: async ({ purchase_id }) => {
       const order = findPurchase(readKitchen(), purchase_id);
       if (!order) fail('No se encuentra el pedido.', { status: 404 });
-      const shipment = order.handoffs?.findLast(({ operation, response }) =>
-        operation === 'track_purchase_lines' && response?.status === 'done')?.response.result;
+      const shipment = trackedShipment(order);
       const target = parseFamilyUri(shipment?.uri);
       if (target?.kind !== 'shipment' || !target.id) return { shipment: null, packages: [] };
       const answer = await callApp('hermes', 'shipment_purchase_lines', { shipment: target.id }, { timeoutMs: 5000 });
@@ -670,6 +674,31 @@ export const PURCHASE_TOOLS = [
           ({ line_id, name: names.get(line_id) ?? title, quantity, unit, received, remaining })),
       }));
       return { shipment, packages };
+    } }),
+  tool({ name: 'menu_purchase_import_tracked_receipts', idempotent: true, openWorld: true,
+    schema: z.object({ purchase_id: z.string(), place: z.enum(PLACES), package_uri: z.string().optional() }),
+    description: 'Bring tracked delivery receipts into the pantry. Traer recepciones a la despensa.\nAsks shipment tracking to send its recorded receipts to the chosen pantry location. Pass package_uri to send only that package. Returns the order and transfer counts.\nSinónimos: traer entregas del seguimiento, importar paquete recibido, enviar al inventario',
+    run: async ({ purchase_id, place, package_uri }) => {
+      const state = readKitchen();
+      const order = findPurchase(state, purchase_id);
+      if (!order) fail('No se encuentra el pedido.', { status: 404 });
+      const shipment = parseFamilyUri(trackedShipment(order)?.uri);
+      if (shipment?.kind !== 'shipment' || !shipment.id) fail('El pedido aún no tiene seguimiento.', { code: 'purchase_tracking_missing' });
+      const parcel = parseFamilyUri(package_uri);
+      if (package_uri && (parcel?.kind !== 'shipment' || !parcel.id)) fail('Indica la dirección de un paquete.', { code: 'purchase_package_missing' });
+      const stock = state.shopping.flatMap((item) => {
+        const record = state.pantry[item.ingredientId];
+        return item.checked && record?.location === place ? [[item, record]] : [];
+      });
+      const result = await callApp('hermes', 'shipment_send_receipts_inventory', {
+        shipment: shipment.id, package: parcel?.id,
+        place: { uri: pantryPlaceUri(place), revision: digest([place, stock]) },
+      });
+      if (!result.ok || !result.result?.counts || !Array.isArray(result.result.items)) {
+        fail('No se han podido traer las recepciones del seguimiento.', { status: 503, code: 'purchase_receipt_import_unavailable' });
+      }
+      const updated = readKitchen();
+      return { ...result.result, purchase: purchaseView(updated, findPurchase(updated, purchase_id)) };
     } }),
   tool({ name: 'menu_purchase_track', idempotent: true, openWorld: true,
     schema: z.object({ ...outbound, order_ref: z.string().trim().min(1).optional(), packages: z.array(shipmentPackage).optional() }),

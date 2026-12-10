@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 103 tools (39 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 104 tools (39 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -111,6 +111,7 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`family_delivery_get`](#family_delivery_get)
 - [`menu_purchase_project_candidates`](#menu_purchase_project_candidates)
 - [`menu_purchase_tracking_packages`](#menu_purchase_tracking_packages)
+- [`menu_purchase_import_tracked_receipts`](#menu_purchase_import_tracked_receipts)
 - [`menu_purchase_track`](#menu_purchase_track)
 - [`menu_purchase_movement_candidates`](#menu_purchase_movement_candidates)
 - [`menu_purchase_reconcile`](#menu_purchase_reconcile)
@@ -1356,6 +1357,22 @@ Returns linked packages and the planned, received and outstanding quantities rep
 | `purchase_id` | string | yes |  |
 
 Phrases: ver paquetes de compra, consultar entregas del seguimiento, ver reparto por envío
+
+### `menu_purchase_import_tracked_receipts`
+
+Bring tracked delivery receipts into the pantry. Traer recepciones a la despensa.
+
+Asks shipment tracking to send its recorded receipts to the chosen pantry location. Pass package_uri to send only that package. Returns the order and transfer counts.
+
+*writes, idempotent, uses the network or other apps*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `purchase_id` | string | yes |  |
+| `place` | "nevera" \| "despensa" \| "congelador" | yes |  |
+| `package_uri` | string | no |  |
+
+Phrases: traer entregas del seguimiento, importar paquete recibido, enviar al inventario
 
 ### `menu_purchase_track`
 

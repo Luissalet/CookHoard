@@ -267,7 +267,7 @@ export default function PurchaseFamilyActions({ order, onUpdate, startReconcilia
       })}
     </ul>}
     {order.handoffs.some(({ operation, status }) => operation === 'track_purchase_lines' && status === 'done')
-      && <PurchaseTracking purchaseId={order.id} />}
+      && <PurchaseTracking purchaseId={order.id} onUpdate={onUpdate} />}
     {dialog && <Modal title={heading} onClose={() => setDialog(null)} closeLabel={t('close')}>
       <form className="form" onSubmit={submit}>
         <div className="two">
