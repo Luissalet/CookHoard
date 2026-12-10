@@ -10,6 +10,7 @@ import { Badge, Empty, ErrorNote, Field, Icon, PageHeader, Segmented, Spinner } 
 import PurchaseFamilyActions from '../components/PurchaseFamilyActions.jsx';
 import PurchaseTicketLink from '../components/PurchaseTicketLink.jsx';
 import PurchaseTracking from '../components/PurchaseTracking.jsx';
+import PurchaseEstimate from '../components/PurchaseEstimate.jsx';
 import PurchaseMerchant from '../components/PurchaseMerchant.jsx';
 import PurchaseRemainder from '../components/PurchaseRemainder.jsx';
 
@@ -105,6 +106,7 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
     </PageHeader>
     {order?.handoffs.some(({ operation, status }) => operation === 'track_purchase_lines' && status === 'done')
       && <PurchaseTracking purchaseId={order.id} onUpdate={updateOrder} />}
+    {order && <PurchaseEstimate order={order} />}
     {order?.source?.uri && <p className="small">
       <FamilySourceLink key={order.source.uri} uri={order.source.uri}>{t(order.source.kind === 'repeat' ? 'purchase.openSourceOrder' : 'shopping.archiveSource')}</FamilySourceLink>
     </p>}

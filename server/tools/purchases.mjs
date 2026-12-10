@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { PLACES, SHOP_UNITS, addDays, addQuantities, canonicalUnit, fold, isoDay, isShoppingPending, knownId, purchaseAmounts, resolveName, setPantryItem } from '@cookhoard/core';
+import { PLACES, SHOP_UNITS, addDays, addQuantities, canonicalUnit, fold, isoDay, isShoppingPending, knownId, ingredientInfo, lineCost, priceFor, round2, purchaseAmounts, resolveName, setPantryItem } from '@cookhoard/core';
 import { now, nowIso, today } from '../clock.mjs';
 import { callApp } from '../hub.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
@@ -45,6 +45,14 @@ const deliveryResponse = z.discriminatedUnion('status', [
   z.object({ status: z.literal('pending'), request_id: z.string(), job_id: z.string() }),
   z.object({ status: z.literal('failed'), request_id: z.string(), code: z.string(), retryable: z.boolean() }),
 ]);
+
+function estimatedSubtotal(costs) {
+  const priced = costs.filter(Number.isFinite);
+  return {
+    subtotal: costs.length && !priced.length ? null : round2(priced.reduce((total, cost) => total + cost, 0)),
+    missing: costs.length - priced.length,
+  };
+}
 
 function receivedLines(order, lines, revision) {
   return lines.flatMap(({ line_id, quantity, unit }) => {
@@ -478,6 +486,29 @@ export const PURCHASE_TOOLS = [
       const order = findPurchase(state, purchase_id);
       if (!order) fail('No se encuentra el pedido.', { status: 404 });
       return { purchase: purchaseView(state, order) };
+    } }),
+  tool({ name: 'menu_purchase_estimate', readOnly: true, schema: z.object({ purchase_id: z.string() }),
+    description: 'Estimate ordered and outstanding purchase costs. Estimar el coste del pedido.\nUses the latest recorded supplier price when available and the latest recorded price otherwise. Separates priced amounts from lines with no compatible price.\nSinónimos: estimar pedido, cuánto costará el pedido, coste pendiente de compra',
+    run: ({ purchase_id }) => {
+      const state = readKitchen();
+      const order = findPurchase(state, purchase_id);
+      if (!order) fail('No se encuentra el pedido.', { status: 404 });
+      const { name: store } = purchaseMerchant(order);
+      const day = today();
+      const lex = lexOf(state);
+      const lines = order.lines.map((line) => {
+        const { line_id, ingredient_id, name, quantity, unit } = line;
+        const pending = menuPurchaseLinePending(line);
+        const price = priceFor(state, ingredient_id, day, { store, mode: 'last' });
+        const weight = ingredientInfo(ingredient_id, lex).unitWeightG;
+        const quoted = price && lineCost(quantity, unit, price, weight);
+        const remaining = pending > 0 && quoted ? lineCost(pending, unit, price, weight) : null;
+        return { line_id, name, quantity, unit, pending, price: quoted ? price : null,
+          cost: quoted ? round2(quoted.cost) : null, pending_cost: remaining ? round2(remaining.cost) : null,
+          approximate: quoted?.approx ?? false };
+      });
+      return { store, currency: 'EUR', lines, ordered: estimatedSubtotal(lines.map(({ cost }) => cost)),
+        pending: estimatedSubtotal(lines.filter(({ pending }) => pending > 0).map(({ pending_cost }) => pending_cost)) };
     } }),
   tool({ name: 'menu_purchase_remainder', readOnly: true, schema: z.object({ purchase_id: z.string() }),
     description: 'Compare a saved order with the current menu and pantry. Recalcular lo que falta del menú.\nShows shortages and outstanding compatible amounts in orders for the same dates.\nSinónimos: faltante actualizado, cantidades en camino, revisar raciones del pedido',
