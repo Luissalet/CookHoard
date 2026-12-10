@@ -142,9 +142,11 @@ function plannedLines(rows, purchaseId) {
   return [...grouped.values()].filter((line) => line && line.quantity > 0);
 }
 
-function pendingFor(order, { ingredient_id, unit }) {
+function committedFor(order, { ingredient_id, unit }, includeReceived) {
   const match = order.lines.find((line) => line.ingredient_id === ingredient_id);
-  return match ? compatibleAmount(menuPurchaseLinePending(match), match.unit, unit) ?? 0 : 0;
+  if (!match) return 0;
+  const quantity = menuPurchaseLinePending(match) + (includeReceived ? match.received : 0);
+  return compatibleAmount(quantity, match.unit, unit) ?? 0;
 }
 
 export function prepareShoppingPurchase(source, rowsOf) {
@@ -163,14 +165,16 @@ export function prepareShoppingPurchase(source, rowsOf) {
     if (!requested.length) return null;
     const active = (current.menuPurchases ?? []).filter((entry) => entry.source?.kind === source.kind
       && entry.source.uri === source.uri && menuPurchaseOpen(menuPurchaseStatus(entry)));
+    // The live list already subtracts receipts. Archived quantities remain fixed.
+    const includeReceived = source.kind === 'document';
     const lines = requested.flatMap((line) => {
-      const coveredAmount = active.reduce((total, entry) => total + pendingFor(entry, line), 0);
+      const coveredAmount = active.reduce((total, entry) => total + committedFor(entry, line, includeReceived), 0);
       const quantity = amountLeft(line.quantity, coveredAmount);
       return quantity ? [{ ...line, quantity }] : [];
     });
     if (!lines.length) {
       covered = true;
-      order = active.findLast((entry) => requested.every((line) => !amountLeft(line.quantity, pendingFor(entry, line))));
+      order = active.findLast((entry) => requested.every((line) => !amountLeft(line.quantity, committedFor(entry, line, includeReceived))));
       return null;
     }
     order = { id, revision: 1, week: menuWeek(date), days: [], source: { ...source, date: isoDay(date) }, lines };

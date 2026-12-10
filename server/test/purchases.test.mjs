@@ -76,6 +76,10 @@ test('an archived checklist prepares its unchecked lines and keeps the original 
   assert.deepEqual(await callTool('shopping_list'), shopping);
   assert.equal((await callTool('shopping_purchase_from_document', input)).purchase.id, purchase.id);
   assert.deepEqual(hub.log.calls.filter(({ tool }) => tool === 'doc_get')[0].args.pages, [2]);
+  await callTool('menu_purchase_receive', { purchase_id: purchase.id, line_id: purchase.lines[0].line_id, quantity: 300 });
+  const resumed = await callTool('shopping_purchase_from_document', input);
+  assert.equal(resumed.purchase.id, purchase.id);
+  assert.equal(resumed.purchase.lines[0].pending, 500);
 });
 
 test('closing a delivery remainder sends it back to the menu shortage until it is reopened', async (t) => {
