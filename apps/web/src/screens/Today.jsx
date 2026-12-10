@@ -52,9 +52,10 @@ export default function Today() {
     {pending.length === 0 ? <Empty icon="check">{t('today.allclear')}</Empty> : (
       <ul className="rows">{pending.map((item) => <li key={item.key ?? item.text}>
         <button className="link" onClick={() => go(...item.to)}>{item.text}</button>
-        {item.status ? <div className="meta">
+        {item.status ? <div className="purchase-list-actions">
           <Badge tone={item.status === 'partial' ? 'info' : 'neutral'}>{t(`purchase.orderStatus.${item.status}`)}</Badge>
           {item.overdue && <Badge tone="warn">{t('today.overdueDelivery')}</Badge>}
+          <button className="btn btn-small" onClick={() => go(...item.to, 'receive')}>{t('purchase.record')}</button>
         </div> : <Icon name="right" size={16} />}
       </li>)}</ul>
     )}

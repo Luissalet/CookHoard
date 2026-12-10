@@ -88,7 +88,8 @@ function purchaseView(state, order) {
     in_progress: payments.some(({ status, retryable }) => status === 'pending' || status === 'failed' && retryable),
     completed: payments.some(({ status }) => status === 'done'),
   };
-  return { ...order, uri: purchaseUri(order.id), status: menuPurchaseStatus(order), merchant: purchaseMerchant(order), menu_date,
+  const uri = purchaseUri(order.id);
+  return { ...order, uri, receiving_uri: `${uri}#receive`, status: menuPurchaseStatus(order), merchant: purchaseMerchant(order), menu_date,
     deliveries, receipts, handoffs, tickets, related_orders, lines, payment,
     project: lastRequest?.project, project_scope: lastRequest?.scope };
 }
@@ -459,7 +460,7 @@ export const PURCHASE_TOOLS = [
       return { purchases: status === 'unreconciled' ? purchases.filter(({ payment }) => payment.unassigned_lines > 0) : purchases };
     } }),
   tool({ name: 'menu_purchase_get', readOnly: true, schema: z.object({ purchase_id: z.string() }),
-    description: 'Read a menu order with ordered, received and missing quantities. Ver pedido de cocina.\nMenu deficits use current pantry stock. Shopping orders show the quantity still to arrive.\nSinónimos: cuánto pedí, cuánto llegó, qué falta para cocinar',
+    description: 'Read a menu order with ordered, received and missing quantities. Ver pedido de cocina.\nMenu deficits use current pantry stock. Shopping orders show the quantity still to arrive. Use receiving_uri to open the form for recording a delivery.\nSinónimos: cuánto pedí, cuánto llegó, qué falta para cocinar',
     run: ({ purchase_id }) => {
       const state = readKitchen();
       const order = findPurchase(state, purchase_id);

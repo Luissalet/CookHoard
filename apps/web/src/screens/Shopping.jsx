@@ -19,12 +19,15 @@ export default function Shopping() {
       const status = ['open', 'finished', 'unreconciled'].includes(locator) ? locator : 'all';
       const searching = target === 'search';
       const filteredId = searching ? matchedId : target;
-      const startReconciliation = (searching ? action : query) === 'reconcile';
+      const orderAction = searching ? action : query;
+      const startReconciliation = orderAction === 'reconcile';
       return <MenuPurchases key={startReconciliation ? filteredId + ':reconcile' : filteredId ?? ''} id={filteredId}
-        status={status} initialQuery={searching ? query : undefined} startReconciliation={startReconciliation} />;
+        status={status} initialQuery={searching ? query : undefined} startReconciliation={startReconciliation}
+        focusReceive={orderAction === 'receive'} />;
     }
     return <MenuPurchases key={id ?? ''} id={id}
-      focusedLine={locator === 'receipt' ? undefined : locator} focusedReceipt={locator === 'receipt' ? target : undefined} />;
+      focusedLine={locator === 'receipt' || locator === 'receive' ? undefined : locator}
+      focusedReceipt={locator === 'receipt' ? target : undefined} focusReceive={locator === 'receive'} />;
   }
   return <ShoppingList />;
 }

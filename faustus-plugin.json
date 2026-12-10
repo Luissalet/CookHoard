@@ -152,6 +152,11 @@
       },
       {
         "uri": "hoard://cookhoard/menu-purchase/{id}",
+        "locator": "receive",
+        "path": "/?family=1#/shopping/orders/{id}/receive"
+      },
+      {
+        "uri": "hoard://cookhoard/menu-purchase/{id}",
         "locator": "line:{line}",
         "path": "/?family=1#/shopping/orders/{id}/{line}"
       },

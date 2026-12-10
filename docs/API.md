@@ -1130,7 +1130,7 @@ Phrases: ver pedidos de cocina, buscar compras pedidas, pedidos pendientes
 
 Read a menu order with ordered, received and missing quantities. Ver pedido de cocina.
 
-Menu deficits use current pantry stock. Shopping orders show the quantity still to arrive.
+Menu deficits use current pantry stock. Shopping orders show the quantity still to arrive. Use receiving_uri to open the form for recording a delivery.
 
 *read-only*
 

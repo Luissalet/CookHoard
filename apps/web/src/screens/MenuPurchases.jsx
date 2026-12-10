@@ -12,7 +12,7 @@ import PurchaseTicketLink from '../components/PurchaseTicketLink.jsx';
 import PurchaseMerchant from '../components/PurchaseMerchant.jsx';
 import PurchaseRemainder from '../components/PurchaseRemainder.jsx';
 
-export default function MenuPurchases({ id, focusedLine, focusedReceipt, status = 'all', initialQuery = '', startReconciliation = false }) {
+export default function MenuPurchases({ id, focusedLine, focusedReceipt, status = 'all', initialQuery = '', startReconciliation = false, focusReceive = false }) {
   const { go, lang, route, t, toast } = useApp();
   const [headerAction, setHeaderAction] = useState(null);
   const [headerError, setHeaderError] = useState(null);
@@ -53,7 +53,7 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
     const date = entry.source ? fmtDate(entry.source.date, lang) : weekLabel(entry.week);
     return [name, date, entry.merchant.reference].filter(Boolean).join(' · ');
   };
-  const arrival = useFamilyArrival(route.fromFamily && Boolean(id) && !focusedLine && !focusedReceipt, order && purchaseLabel(order), (title) => toast(t('family.arrived', { title })));
+  const arrival = useFamilyArrival(route.fromFamily && Boolean(id) && !focusedLine && !focusedReceipt && !focusReceive, order && purchaseLabel(order), (title) => toast(t('family.arrived', { title })));
   const archiveIsCurrent = order?.archive && order.archive.revision === order.revision;
 
   async function archive() {
@@ -121,7 +121,7 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
     </>}
     {!(order || orders) && (data.loading || waitingForSearch) && <Spinner label={t('loading')} />}
     {order && <MenuPurchaseDetail key={order.id} order={order} focusedLine={focusedLine} focusedReceipt={focusedReceipt}
-      startReconciliation={startReconciliation} onUpdate={(purchase) => data.setData({ purchase })} />}
+      startReconciliation={startReconciliation} focusReceive={focusReceive} onUpdate={(purchase) => data.setData({ purchase })} />}
     {orders && (orders.length ? <ul className="rows card">
       {orders.map((entry) => <li key={entry.id}>
         <div>
@@ -135,6 +135,8 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
         </div>
         <div className="purchase-list-actions">
           <Badge tone={entry.status === 'received' ? 'ok' : entry.status === 'closed' ? 'neutral' : 'info'}>{orderStatus(entry)}</Badge>
+          {status === 'open' && <button className="btn btn-small"
+            onClick={() => go(...orderPath(status, query), entry.id, 'receive')}>{t('purchase.record')}</button>}
           {status === 'unreconciled' && <button className="btn btn-small"
             onClick={() => go(...orderPath(status, query), entry.id, 'reconcile')}>{t('purchase.reconcile')}</button>}
         </div>
@@ -143,7 +145,7 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
   </>;
 }
 
-function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt, startReconciliation }) {
+function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt, startReconciliation, focusReceive }) {
   const { lang, t, toast, refreshCounts } = useApp();
   const [amounts, setAmounts] = useState({});
   const [pastedDelivery, setPastedDelivery] = useState('');
@@ -178,6 +180,7 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt, star
     ? fmtDate(received_on, lang, { day: 'numeric', month: 'short', year: 'numeric' })
     : deliveryDate.format(new Date(received_at));
   const selectedReceipt = deliveries.find(({ reference }) => reference.locator === `receipt:${focusedReceipt}`);
+  const receiveArrival = useFamilyArrival(focusReceive, t('purchase.record'), () => {});
   const receiptArrival = useFamilyArrival(Boolean(selectedReceipt),
     selectedReceipt && deliveryLabel(selectedReceipt),
     () => toast(t('purchase.receiptArrived')));
@@ -310,8 +313,9 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt, star
         </tr>)}</tbody>
       </table>
     </div>
-    <form className="form" onSubmit={receive}>
-      <h2>{t('purchase.record')}</h2>
+    <form className="form" onSubmit={receive} aria-labelledby="order-receive-title"
+      ref={focusReceive ? receiveArrival : undefined} tabIndex={focusReceive ? -1 : undefined}>
+      <h2 id="order-receive-title">{t('purchase.record')}</h2>
       <ErrorNote error={receiveError} t={t} />
       <details>
         <summary>{t('purchase.pasteDelivery')}</summary>
