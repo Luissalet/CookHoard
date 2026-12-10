@@ -323,6 +323,7 @@ test('family deliveries apply two and one units once and preserve the exact save
   assert.equal(first.result.uri, 'hoard://cookhoard/pantry-place/nevera');
   assert.equal(first.result.locator, `item:${line.ingredient_id}`);
   assert.equal(first.outputs[0].revision, first.result.revision);
+  assert.deepEqual(first.details.receipts, [{ uri: order.uri, locator: 'receipt:family:sample-receipt-a', revision: first.result.revision }]);
   assert.deepEqual(await callTool('receive_delivery_lines', input), first);
   assert.deepEqual(await callTool('family_delivery_get', { request_id: input.request_id }), first);
 
@@ -335,6 +336,7 @@ test('family deliveries apply two and one units once and preserve the exact save
   const { purchase } = await callTool('menu_purchase_get', { purchase_id: order.id });
   assert.deepEqual([purchase.lines[0].received, purchase.lines[0].missing, purchase.deliveries.length], [3, 0, 2]);
   assert.deepEqual(purchase.deliveries[0].lines.map(({ item }) => item), first.outputs);
+  assert.deepEqual(purchase.deliveries[0].reference, first.details.receipts[0]);
   const [stock] = (await callTool('pantry_list')).items;
   assert.deepEqual([stock.location, stock.qty], ['nevera', 3]);
 });

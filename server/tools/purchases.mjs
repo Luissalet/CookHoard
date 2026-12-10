@@ -29,6 +29,9 @@ const failed = (request_id, code, retryable = false) => ({ status: 'failed', req
 const findDelivery = (state, id) => state.familyDeliveries?.find((delivery) => delivery.request_id === id);
 const purchaseRef = (order, locator) => ({ uri: purchaseUri(order.id), ...(locator ? { locator } : {}), revision: String(order.revision) });
 const purchaseItemRef = (order, line) => purchaseRef(order, `line:${line.line_id}`);
+const purchaseReceiptRef = (id, kind, requestId, revision) => ({
+  uri: purchaseUri(id), locator: `receipt:${kind}:${requestId}`, revision,
+});
 const destinations = { track_purchase_lines: 'hermes', reconcile_purchase: 'ledger' };
 const deliveryResponse = z.discriminatedUnion('status', [
   z.object({ status: z.literal('done'), request_id: z.string(), result: familyRef, outputs: z.array(familyRef), details: z.record(z.string(), z.unknown()) }),
@@ -47,9 +50,11 @@ function receivedLines(order, lines, revision) {
 function purchaseView(state, order) {
   const deliveries = (state.familyDeliveries ?? []).filter((entry) => entry.purchase_ids.includes(order.id))
     .map(({ request_id, shipment, received_at, response }) => ({ request_id, shipment, received_at, result: response.result,
+      reference: purchaseReceiptRef(order.id, 'family', request_id, response.result.revision),
       lines: receivedLines(order, response.details.applied, response.result.revision) }));
   const receipts = (order.receipts ?? []).map(({ request_id, received_at, revision, place, lines }) => ({
     request_id, received_at, place, result: place ? { uri: pantryPlaceUri(place), revision } : null,
+    reference: purchaseReceiptRef(order.id, 'manual', request_id, revision),
     lines: receivedLines(order, lines, revision),
   }));
   const handoffs = (order.handoffs ?? []).map(({ operation, request, response }) => ({
@@ -293,7 +298,8 @@ function receiveDelivery(input) {
       const revision = randomUUID();
       const [first] = items;
       response = { status: 'done', request_id, result: { uri: pantryPlaceUri(target.id), ...(items.size === 1 ? { locator: `item:${first}` } : {}), revision },
-        outputs: [...items].map((id) => ({ uri: pantryItemUri(id), revision })), details: { applied: lines } };
+        outputs: [...items].map((id) => ({ uri: pantryItemUri(id), revision })),
+        details: { applied: lines, receipts: [...purchaseIds].map((id) => purchaseReceiptRef(id, 'family', request_id, revision)) } };
       const { flow_id, origin, project, scope } = context;
       (state.familyDeliveries ??= []).push({ request_id, fingerprint, purchase_ids: [...purchaseIds], shipment, origin, project, flow_id, scope, received_at, response });
       return state;
@@ -580,7 +586,7 @@ export const PURCHASE_TOOLS = [
     ...envelope, payload: z.object({ shipment: familyRef, lines: z.array(quantityLine).min(1),
       received_at: z.iso.datetime({ offset: true }), place: familyRef }),
   }),
-    description: 'Apply delivered quantities to a pantry location. Recibir líneas de un envío.\nUse the original line_id, item and unit. Repeating the same request returns the saved receipt without adding stock again.\nSinónimos: recibir entrega parcial, pasar envío a despensa, recepción de compra',
+    description: 'Apply delivered quantities to a pantry location. Recibir líneas de un envío.\nUse the original line_id, item and unit. Returns the pantry result and links to the order receipts in details.receipts. Repeats return the saved result.\nSinónimos: recibir entrega parcial, pasar envío a despensa, recepción de compra',
     run: receiveDelivery }),
   tool({ name: 'family_delivery_get', readOnly: true, schema: z.object({ request_id: z.string() }),
     description: 'Read the saved receipt for a family delivery request. Consultar recepción de familia.\nReturns the original result, outputs and applied lines, or status missing if it was never saved.\nSinónimos: consultar entrega, recuperar resultado de entrega, estado de recepción',

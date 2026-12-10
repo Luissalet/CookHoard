@@ -12,7 +12,7 @@ import PurchaseTicketLink from '../components/PurchaseTicketLink.jsx';
 import PurchaseMerchant from '../components/PurchaseMerchant.jsx';
 import PurchaseRemainder from '../components/PurchaseRemainder.jsx';
 
-export default function MenuPurchases({ id, focusedLine, status = 'all', initialQuery = '' }) {
+export default function MenuPurchases({ id, focusedLine, focusedReceipt, status = 'all', initialQuery = '' }) {
   const { go, lang, route, t, toast } = useApp();
   const [archiving, setArchiving] = useState(false);
   const [archiveError, setArchiveError] = useState(null);
@@ -46,7 +46,7 @@ export default function MenuPurchases({ id, focusedLine, status = 'all', initial
     const date = entry.source ? fmtDate(entry.source.date, lang) : weekLabel(entry.week);
     return [name, date, entry.merchant.reference].filter(Boolean).join(' · ');
   };
-  const arrival = useFamilyArrival(route.fromFamily && Boolean(id) && !focusedLine, order && purchaseLabel(order), (title) => toast(t('family.arrived', { title })));
+  const arrival = useFamilyArrival(route.fromFamily && Boolean(id) && !focusedLine && !focusedReceipt, order && purchaseLabel(order), (title) => toast(t('family.arrived', { title })));
   const archiveIsCurrent = order?.archive && order.archive.revision === order.revision;
 
   async function archive() {
@@ -96,7 +96,7 @@ export default function MenuPurchases({ id, focusedLine, status = 'all', initial
         options={['all', 'open', 'finished'].map((value) => ({ value, label: t(`purchase.filter.${value}`) }))} />
     </>}
     {!(order || orders) && (data.loading || waitingForSearch) && <Spinner label={t('loading')} />}
-    {order && <MenuPurchaseDetail key={order.id} order={order} focusedLine={focusedLine} onUpdate={(purchase) => data.setData({ purchase })} />}
+    {order && <MenuPurchaseDetail key={order.id} order={order} focusedLine={focusedLine} focusedReceipt={focusedReceipt} onUpdate={(purchase) => data.setData({ purchase })} />}
     {orders && (orders.length ? <ul className="rows card">
       {orders.map((entry) => <li key={entry.id}>
         <div>
@@ -113,7 +113,7 @@ export default function MenuPurchases({ id, focusedLine, status = 'all', initial
   </>;
 }
 
-function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
+function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt }) {
   const { lang, t, toast, refreshCounts } = useApp();
   const [amounts, setAmounts] = useState({});
   const [pastedDelivery, setPastedDelivery] = useState('');
@@ -135,6 +135,21 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
   const deliveryDate = new Intl.DateTimeFormat(lang === 'es' ? 'es-ES' : 'en-GB', {
     day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
   });
+
+  const selectedReceipt = deliveries.find(({ reference }) => reference.locator === `receipt:${focusedReceipt}`);
+  const receiptArrival = useFamilyArrival(Boolean(selectedReceipt),
+    selectedReceipt && deliveryDate.format(new Date(selectedReceipt.received_at)),
+    () => toast(t('purchase.receiptArrived')));
+
+  async function copyReceipt(receipt) {
+    const uri = familyReferenceHref(receipt.reference);
+    try {
+      await navigator.clipboard.writeText(uri);
+      toast(t('copied'));
+    } catch {
+      toast(uri);
+    }
+  }
 
   function changeAmounts(next) {
     requestId.current = null;
@@ -299,10 +314,12 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
     </form>
     {!order.source && <PurchaseRemainder order={order} />}
     <PurchaseTicketLink order={order} onUpdate={onUpdate} />
+    {focusedReceipt && !selectedReceipt && <p className="small muted" role="status">{t('purchase.receiptMissing')}</p>}
     {deliveries.length > 0 && <section>
       <h2>{t('purchase.deliveries')}</h2>
       <ul className="rows">
-        {deliveries.map((delivery) => <li key={`${delivery.shipment ? 'shipment' : 'order'}:${delivery.request_id}`}>
+        {deliveries.map((delivery) => <li key={delivery.reference.locator}
+          ref={delivery === selectedReceipt ? receiptArrival : undefined} tabIndex={delivery === selectedReceipt ? -1 : undefined}>
           <div>
             <b>{deliveryDate.format(new Date(delivery.received_at))}</b>
             <div className="meta">
@@ -315,6 +332,7 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
               {delivery.result && <FamilySourceLink uri={familyReferenceHref(delivery.result)}>
                 {t(delivery.place ? `pantry.${delivery.place}` : 'purchase.openReceipt')}
               </FamilySourceLink>}
+              <button type="button" className="link" onClick={() => copyReceipt(delivery)}>{t('purchase.copyReceipt')}</button>
             </div>
           </div>
         </li>)}

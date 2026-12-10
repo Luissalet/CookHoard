@@ -147,6 +147,11 @@
       },
       {
         "uri": "hoard://cookhoard/menu-purchase/{id}",
+        "locator": "receipt:{receipt}",
+        "path": "/?family=1#/shopping/orders/{id}/receipt/{receipt}"
+      },
+      {
+        "uri": "hoard://cookhoard/menu-purchase/{id}",
         "locator": "line:{line}",
         "path": "/?family=1#/shopping/orders/{id}/{line}"
       },

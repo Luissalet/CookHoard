@@ -20,7 +20,8 @@ export default function Shopping() {
       const filteredId = target === 'search' ? matchedId : target;
       return <MenuPurchases key={filteredId ?? ''} id={filteredId} status={status} initialQuery={target === 'search' ? query : undefined} />;
     }
-    return <MenuPurchases key={id ?? ''} id={id} focusedLine={locator} />;
+    return <MenuPurchases key={id ?? ''} id={id}
+      focusedLine={locator === 'receipt' ? undefined : locator} focusedReceipt={locator === 'receipt' ? target : undefined} />;
   }
   return <ShoppingList />;
 }

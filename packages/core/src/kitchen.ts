@@ -182,7 +182,7 @@ export interface KitchenDelivery {
     request_id: string;
     result: KitchenFamilyRef;
     outputs: KitchenFamilyRef[];
-    details: { applied: { line_id: string; item: KitchenFamilyRef; quantity: number; unit: string }[] };
+    details: { applied: { line_id: string; item: KitchenFamilyRef; quantity: number; unit: string }[]; receipts?: KitchenFamilyRef[] };
   };
 }
 

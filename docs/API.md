@@ -1279,7 +1279,7 @@ Phrases: recibir pedido de una vez, recepción de varios artículos, entrada en 
 
 Apply delivered quantities to a pantry location. Recibir líneas de un envío.
 
-Use the original line_id, item and unit. Repeating the same request returns the saved receipt without adding stock again.
+Use the original line_id, item and unit. Returns the pantry result and links to the order receipts in details.receipts. Repeats return the saved result.
 
 *writes, idempotent*
 
