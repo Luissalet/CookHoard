@@ -18,7 +18,7 @@ const unit = '(kg|g|ml|l|ud|uds|unidades?|raci[oó]n(?:es)?|servings?)';
 const amountLast = new RegExp(`^(.+?)[,;·]\\s*${amount}\\s*${unit}?$`, 'i');
 const amountFirst = new RegExp(`^${amount}\\s*${unit}?\\s+(?:de\\s+)?(.+)$`, 'i');
 
-function shoppingEntries(text) {
+export function shoppingEntries(text) {
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const checklist = lines.some((line) => checkbox.test(line));
   return lines.flatMap((line) => {

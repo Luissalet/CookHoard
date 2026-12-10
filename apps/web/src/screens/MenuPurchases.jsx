@@ -54,12 +54,15 @@ export default function MenuPurchases({ id, focusedLine, status = 'all' }) {
     <PageHeader title={t(id ? (order?.source ? 'purchase.listOrder' : 'purchase.title') : 'purchase.orders')}
       sub={order ? `${purchaseLabel(order)} · ${orderStatus(order)}` : ''} arrivalRef={arrival}>
       {order?.menu_date && <button className="btn" onClick={() => go('menu', 'date', order.menu_date)}>{t('purchase.openMenu')}</button>}
-      {order?.source && <button className="btn" onClick={() => go('shopping')}>{t('purchase.openList')}</button>}
+      {order?.source?.kind === 'shopping' && <button className="btn" onClick={() => go('shopping')}>{t('purchase.openList')}</button>}
       {id && <button className="btn" onClick={data.reload} disabled={data.loading}>{t('purchase.refresh')}</button>}
       {order && !archiveIsCurrent && <button className="btn" onClick={archive} disabled={archiving}>
         <Icon name="receipt" size={16} />{t(archiving ? 'loading' : order.archive ? 'purchase.archiveUpdate' : 'purchase.archive')}
       </button>}
     </PageHeader>
+    {order?.source?.uri && <p className="small">
+      <FamilySourceLink key={order.source.uri} uri={order.source.uri}>{t('shopping.archiveSource')}</FamilySourceLink>
+    </p>}
     {order?.archive && <p className="small">
       <FamilySourceLink key={order.archive.uri} uri={order.archive.uri}>{t('purchase.archiveOpen')}</FamilySourceLink>
       {!archiveIsCurrent && <span className="muted"> · {t('purchase.archiveEarlier')}</span>}

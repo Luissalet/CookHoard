@@ -4,9 +4,9 @@ import { callApp, emit } from '../hub.mjs';
 import { parse as parseFamilyUri } from '../hoard-commons/fam-open.js';
 import { recipeUri } from '../related.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
-import { amountLeft, archiveMenuRevision, archiveMenuSnapshot, copyMenuDays, fail, freshWeek, menuWeek, menuWeekArg, nameOf, recipesOf, tool, z } from './common.mjs';
-import { importShoppingText, shoppingView } from './pantry.mjs';
-import { findPurchase, purchaseUri } from './purchases.mjs';
+import { amountLeft, archiveMenuRevision, archiveMenuSnapshot, copyMenuDays, fail, freshWeek, ingredientRef, menuWeek, menuWeekArg, nameOf, recipesOf, tool, z } from './common.mjs';
+import { importShoppingText, shoppingEntries, shoppingView } from './pantry.mjs';
+import { findPurchase, prepareShoppingPurchase, purchaseUri } from './purchases.mjs';
 
 const SHOPPING_URI = 'hoard://cookhoard/shopping/current';
 
@@ -196,7 +196,9 @@ export const DOCUMENT_TOOLS = [
           (closed ? ` · ${es ? 'No llegará' : 'Not coming'}: ${amount(closed)}` : '');
       });
       const store = order.source?.store;
-      const text = [title, `${labels[0]}: ${dates}`, ...(store ? [store] : []), rows.join('\n'), `${labels[1]}\n${source_uri}`].join('\n\n');
+      const origin = order.source?.uri;
+      const text = [title, `${labels[0]}: ${dates}`, ...(store ? [store] : []), rows.join('\n'),
+        ...(origin ? [`${es ? 'Lista de origen' : 'Source list'}\n${origin}`] : []), `${labels[1]}\n${source_uri}`].join('\n\n');
       const result = await fileText(title, text);
       if (result.status !== 'filed') return result;
       const revision = order.revision;
@@ -216,6 +218,27 @@ export const DOCUMENT_TOOLS = [
     schema: z.object({ query: z.string().trim().default('') }),
     description: 'Find archived shopping lists by title or search terms. Buscar listas en el archivo.\nWith no query, searches for shopping list titles in Spanish and English. Returns each original family address.\nSinónimos: buscar lista guardada, traer compra archivada, listas del archivo',
     run: ({ query }) => findArchivedDocuments(query ? [query] : ['Lista de la compra', 'Shopping list']),
+  }),
+  tool({
+    name: 'shopping_purchase_from_document',
+    idempotent: true,
+    openWorld: true,
+    schema: z.object({ uri: z.string().trim() }),
+    description: 'Prepare an order from an archived shopping list. Preparar pedido de una lista archivada.\nOrders the measured unchecked lines, preserves the current list and stores the original document link.\nSinónimos: pedir compra archivada, preparar pedido de documento, tramitar lista archivada',
+    async run({ uri }) {
+      const document = await readArchivedDocument(uri);
+      if (!document) return { status: 'unavailable' };
+      const entries = shoppingEntries(document.text);
+      return prepareShoppingPurchase({ kind: 'document', uri: document.source_uri }, (state, skipped) =>
+        entries.flatMap(({ name, qty, unit }) => {
+          if (!(qty > 0) || !unit) {
+            skipped.add(name);
+            return [];
+          }
+          const ingredient_id = ingredientRef(state, name, { create: true });
+          return [{ ingredient_id, name: nameOf(state, ingredient_id), unit, required: qty, missing: qty }];
+        }));
+    },
   }),
   tool({
     name: 'shopping_import_document',

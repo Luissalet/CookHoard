@@ -57,6 +57,27 @@ test('a shopping order keeps the selected store and avoids preparing quantities 
   assert.equal((await callTool('shopping_purchase_prepare', selection)).purchase.id, purchase.id);
 });
 
+test('an archived checklist prepares its unchecked lines and keeps the original page separate from the shopping list', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  const hub = fakeHub({ calls: {
+    'kafka.doc_get': () => ({ document: { title: 'Archived shopping' }, pages: [
+      { page: 2, text: 'Archived shopping\n[ ] Arroz · 800 g\n[x] Patata · 2 kg\n[ ] Cebolla' },
+    ] }),
+  } });
+  await callTool('shopping_import_text', { text: '2 kg patata' });
+  const shopping = await callTool('shopping_list');
+  const input = { uri: 'hoard://kafka/document/sample-shopping#page:2' };
+  const { purchase, skipped } = await callTool('shopping_purchase_from_document', input);
+  assert.deepEqual(purchase.lines.map(({ name, quantity, unit }) => [name, quantity, unit]), [['Arroz', 800, 'g']]);
+  assert.equal(purchase.source.uri, 'hoard://kafka/document/sample-shopping#page%3A2');
+  assert.deepEqual(skipped, ['Cebolla']);
+  assert.deepEqual(await callTool('shopping_list'), shopping);
+  assert.equal((await callTool('shopping_purchase_from_document', input)).purchase.id, purchase.id);
+  assert.deepEqual(hub.log.calls.filter(({ tool }) => tool === 'doc_get')[0].args.pages, [2]);
+});
+
 test('closing a delivery remainder sends it back to the menu shortage until it is reopened', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

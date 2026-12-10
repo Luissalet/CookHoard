@@ -7,7 +7,7 @@ import { useAsync } from '../hooks.js';
 import { ErrorNote, Field, Spinner } from './ui.jsx';
 
 export default function ShoppingArchiveImport({ onAdded }) {
-  const { t, lang } = useApp();
+  const { t, lang, go, toast } = useApp();
   const [text, setText] = useState('');
   const [query, setQuery] = useState('');
   const [importing, setImporting] = useState('');
@@ -16,15 +16,21 @@ export default function ShoppingArchiveImport({ onAdded }) {
   const search = useAsync(() => call('shopping_archive_search', { query }), [query]);
   const documents = search.data?.documents ?? [];
 
-  async function add(document) {
+  async function useDocument(document, order = false) {
     setImporting(document.uri);
     setError(null);
     setResult(null);
     try {
-      const imported = await call('shopping_import_document', { uri: document.uri });
+      const imported = await call(order ? 'shopping_purchase_from_document' : 'shopping_import_document', { uri: document.uri });
       if (imported.status === 'unavailable') throw new Error(t('shopping.archiveReadError'));
-      setResult(imported);
-      if (imported.added.length) await onAdded();
+      if (order) {
+        if (imported.skipped.length) toast(t('shopping.orderSkipped', { names: imported.skipped.join(', ') }), 'warn');
+        if (imported.purchase) go('shopping', 'orders', imported.purchase.id);
+        else if (!imported.skipped.length) toast(t(imported.covered ? 'shopping.orderCovered' : 'purchase.none'));
+      } else {
+        setResult(imported);
+        if (imported.added.length) await onAdded();
+      }
     } catch (problem) {
       setError(problem);
     } finally {
@@ -42,7 +48,7 @@ export default function ShoppingArchiveImport({ onAdded }) {
       <Field label={t('shopping.archiveSearch')}><input type="search" value={text} onChange={(event) => setText(event.target.value)} /></Field>
       <button className="btn" type="submit">{t('search')}</button>
     </form>
-    {search.loading && <Spinner label={t('loading')} />}
+    {(search.loading || importing) && <Spinner label={t('loading')} />}
     <ErrorNote error={search.error ?? (search.data?.status === 'unavailable' ? new Error(t('shopping.archiveReadError')) : null)} onRetry={search.reload} t={t} />
     <ErrorNote error={error} t={t} />
     {!search.loading && search.data?.status === 'ok' && !documents.length && <p className="muted small">{t('shopping.archiveEmpty')}</p>}
@@ -54,7 +60,9 @@ export default function ShoppingArchiveImport({ onAdded }) {
         return <li key={document.uri}>
           <div>{title}{document.date && <small className="muted"> · {fmtDate(document.date, lang)}</small>}</div>
           <button type="button" className="btn btn-small" aria-label={t('shopping.archiveAdd', { title })}
-            disabled={Boolean(importing)} onClick={() => add(document)}>{importing === document.uri ? t('loading') : t('add')}</button>
+            disabled={Boolean(importing)} onClick={() => useDocument(document)}>{t('add')}</button>
+          <button type="button" className="btn btn-small" aria-label={t('shopping.archiveOrder', { title })}
+            disabled={Boolean(importing)} onClick={() => useDocument(document, true)}>{t('purchase.prepare')}</button>
         </li>;
       })}
     </ul>}
