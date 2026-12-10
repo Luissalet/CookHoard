@@ -40,6 +40,13 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
     return filter === 'all' ? ['shopping', 'orders'] : ['shopping', 'orders', 'filter', filter];
   };
   const orderStatus = (entry) => t(`purchase.orderStatus.${entry.status}`);
+  const paymentStatus = ({ payment }) => {
+    const labels = [];
+    if (payment.unassigned_lines) labels.push(t('purchase.paymentUnassigned', { count: payment.unassigned_lines }));
+    if (payment.in_progress) labels.push(t('purchase.paymentSent'));
+    if (!labels.length && payment.completed) labels.push(t('purchase.paymentSettled'));
+    return labels.join(' · ');
+  };
   const weekLabel = (week) => t('menu.week', { date: fmtDate(week, lang) });
   const purchaseLabel = (entry, includeType = true) => {
     const name = entry.merchant.name || (entry.source && includeType ? t('purchase.listOrder') : '');
@@ -69,7 +76,7 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
       <Icon name="left" size={16} />{t(id ? 'purchase.orders' : 'shopping')}
     </button>
     <PageHeader title={t(id ? (order?.source ? 'purchase.listOrder' : 'purchase.title') : 'purchase.orders')}
-      sub={order ? `${purchaseLabel(order, false)} · ${orderStatus(order)}` : ''} arrivalRef={arrival}>
+      sub={order ? [purchaseLabel(order, false), orderStatus(order), paymentStatus(order)].filter(Boolean).join(' · ') : ''} arrivalRef={arrival}>
       {order?.menu_date && <button className="btn" onClick={() => go('menu', 'date', order.menu_date)}>{t('purchase.openMenu')}</button>}
       {order?.source?.kind === 'shopping' && <button className="btn" onClick={() => go('shopping')}>{t('purchase.openList')}</button>}
       {id && <button className="btn" onClick={data.reload} disabled={data.loading}>{t('purchase.refresh')}</button>}
@@ -93,7 +100,7 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
         </Field>
       </div>
       <Segmented label={t('purchase.orders')} value={status} onChange={(filter) => go(...orderPath(filter, search.trim()))}
-        options={['all', 'open', 'finished'].map((value) => ({ value, label: t(`purchase.filter.${value}`) }))} />
+        options={['all', 'open', 'finished', 'unreconciled'].map((value) => ({ value, label: t(`purchase.filter.${value}`) }))} />
     </>}
     {!(order || orders) && (data.loading || waitingForSearch) && <Spinner label={t('loading')} />}
     {order && <MenuPurchaseDetail key={order.id} order={order} focusedLine={focusedLine} focusedReceipt={focusedReceipt} onUpdate={(purchase) => data.setData({ purchase })} />}
@@ -106,6 +113,7 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
             {entry.parent_id && ` · ${t('purchase.additional')}`}
           </button>
           <div className="muted small">{entry.lines.map((line) => line.name).join(', ')}</div>
+          {paymentStatus(entry) && <div className="small">{paymentStatus(entry)}</div>}
         </div>
         <Badge tone={entry.status === 'received' ? 'ok' : entry.status === 'closed' ? 'neutral' : 'info'}>{orderStatus(entry)}</Badge>
       </li>)}

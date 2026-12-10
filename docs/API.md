@@ -1097,13 +1097,13 @@ Phrases: pedir la lista, preparar pedido de una tienda, comprar por pedido
 
 List orders prepared from the menu or shopping list. Consultar pedidos.
 
-Filter open or finished orders and find them by merchant, reference or ingredient.
+Filter open, finished or unreconciled orders and find them by merchant, reference or ingredient.
 
 *read-only*
 
 | Argument | Type | Required | Default |
 | --- | --- | --- | --- |
-| `status` | "open" \| "finished" | no |  |
+| `status` | "open" \| "finished" \| "unreconciled" | no |  |
 | `query` | string | no |  |
 
 Phrases: ver pedidos de cocina, buscar compras pedidas, pedidos pendientes

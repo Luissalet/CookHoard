@@ -16,7 +16,7 @@ export default function Shopping() {
   if (route.params[0] === 'orders') {
     const [, id, locator, target, query, matchedId] = route.params;
     if (id === 'filter') {
-      const status = ['open', 'finished'].includes(locator) ? locator : 'all';
+      const status = ['open', 'finished', 'unreconciled'].includes(locator) ? locator : 'all';
       const filteredId = target === 'search' ? matchedId : target;
       return <MenuPurchases key={filteredId ?? ''} id={filteredId} status={status} initialQuery={target === 'search' ? query : undefined} />;
     }

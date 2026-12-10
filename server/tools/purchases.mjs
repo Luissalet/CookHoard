@@ -73,14 +73,22 @@ function purchaseView(state, order) {
   const rootId = order.parent_id ?? order.id;
   const related_orders = (state.menuPurchases ?? []).filter((entry) => entry.id !== order.id && (entry.id === rootId || entry.parent_id === rootId))
     .map((entry) => ({ id: entry.id, original: entry.id === rootId, status: menuPurchaseStatus(entry) }));
-  return { ...order, uri: purchaseUri(order.id), status: menuPurchaseStatus(order), merchant: purchaseMerchant(order), menu_date, deliveries, receipts, handoffs, project, tickets, related_orders, lines: order.lines.map((line) => {
+  const lines = order.lines.map((line) => {
     const stock = findStock(state, line.ingredient_id);
     const available = !stock?.checked ? 0 : stock.qty == null ? null : compatibleAmount(stock.qty, stock.unit, line.unit);
     const outstanding = unpaidQuantity(order, line);
     return { ...line, pending: menuPurchaseLinePending(line), closed: line.closed_pending ? amountLeft(line.quantity, line.received) : 0,
       outstanding_payment_qty: outstanding, ticket_payment: ticketPayment(order, line, outstanding),
       missing: order.source ? menuPurchaseLinePending(line) : available === null ? null : amountLeft(line.required, available) };
-  }) };
+  });
+  const payments = handoffs.filter(({ operation }) => operation === 'reconcile_purchase');
+  const payment = {
+    unassigned_lines: lines.filter(({ outstanding_payment_qty }) => outstanding_payment_qty > 0).length,
+    in_progress: payments.some(({ status, retryable }) => status === 'pending' || status === 'failed' && retryable),
+    completed: payments.some(({ status }) => status === 'done'),
+  };
+  return { ...order, uri: purchaseUri(order.id), status: menuPurchaseStatus(order), merchant: purchaseMerchant(order), menu_date,
+    deliveries, receipts, handoffs, project, tickets, related_orders, lines, payment };
 }
 
 function ticketPayment(order, line, outstanding) {
@@ -408,20 +416,21 @@ export const PURCHASE_TOOLS = [
     }) }),
 
   tool({ name: 'menu_purchase_list', readOnly: true,
-    schema: z.object({ status: z.enum(['open', 'finished']).optional(), query: z.string().trim().optional() }),
-    description: 'List orders prepared from the menu or shopping list. Consultar pedidos.\nFilter open or finished orders and find them by merchant, reference or ingredient.\nSinónimos: ver pedidos de cocina, buscar compras pedidas, pedidos pendientes',
+    schema: z.object({ status: z.enum(['open', 'finished', 'unreconciled']).optional(), query: z.string().trim().optional() }),
+    description: 'List orders prepared from the menu or shopping list. Consultar pedidos.\nFilter open, finished or unreconciled orders and find them by merchant, reference or ingredient.\nSinónimos: ver pedidos de cocina, buscar compras pedidas, pedidos pendientes',
     run: ({ status, query }) => {
       const state = readKitchen();
       const terms = fold(query).split(' ').filter(Boolean);
       const visible = (state.menuPurchases ?? []).toReversed().filter((order) => {
-        if (status && menuPurchaseOpen(menuPurchaseStatus(order)) !== (status === 'open')) return false;
+        if ((status === 'open' || status === 'finished') && menuPurchaseOpen(menuPurchaseStatus(order)) !== (status === 'open')) return false;
         if (!terms.length) return true;
         const { name, reference } = purchaseMerchant(order);
         const searchable = fold([name, reference, order.week, order.source?.date, order.expected_on,
           ...order.lines.map((line) => line.name)].join(' '));
         return terms.every((term) => searchable.includes(term));
       });
-      return { purchases: visible.map((order) => purchaseView(state, order)) };
+      const purchases = visible.map((order) => purchaseView(state, order));
+      return { purchases: status === 'unreconciled' ? purchases.filter(({ payment }) => payment.unassigned_lines > 0) : purchases };
     } }),
   tool({ name: 'menu_purchase_get', readOnly: true, schema: z.object({ purchase_id: z.string() }),
     description: 'Read a menu order with ordered, received and missing quantities. Ver pedido de cocina.\nMenu deficits use current pantry stock. Shopping orders show the quantity still to arrive.\nSinónimos: cuánto pedí, cuánto llegó, qué falta para cocinar',

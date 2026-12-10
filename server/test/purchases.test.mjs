@@ -417,6 +417,35 @@ test('payment reconciliation attaches the versioned linked receipt and keeps its
   assert.deepEqual(first.purchase.handoffs[0].document, linked.reference);
 });
 
+test('the reconciliation queue lists unassigned receipts and leaves in-flight payments out', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  const movement = { uri: 'hoard://ledger/tx/sample', revision: 'r2' };
+  fakeHub({ calls: {
+    'ledger.reconcile_purchase': ({ request_id }) => ({ status: 'pending', request_id, job_id: 'sample-job' }),
+    'ledger.family_delivery_get': ({ request_id }) => ({ status: 'done', request_id, result: movement, outputs: [],
+      details: { matched_minor: 350, remaining_minor: 0 } }),
+  } });
+  const order = await prepareOrder();
+  const { line_id } = order.lines[0];
+  const queue = () => callTool('menu_purchase_list', { status: 'unreconciled', query: 'manzana' });
+  assert.deepEqual((await queue()).purchases, []);
+  await callTool('menu_purchase_receive', { purchase_id: order.id, line_id, quantity: 2 });
+  assert.deepEqual((await queue()).purchases.map(({ id, payment }) => [id, payment]),
+    [[order.id, { unassigned_lines: 1, in_progress: false, completed: false }]]);
+  const { purchase, delivery } = await callTool('menu_purchase_reconcile', {
+    purchase_id: order.id, movement, currency: 'EUR', project: { uri: 'hoard://atlas/project/sample', revision: 'r1' },
+    lines: [{ line_id, received: 2, paid_minor: 350 }],
+  });
+  assert.deepEqual(purchase.payment, { unassigned_lines: 0, in_progress: true, completed: false });
+  assert.deepEqual((await queue()).purchases, []);
+  const confirmed = await callTool('menu_purchase_retry', { purchase_id: order.id, request_id: delivery.request_id });
+  assert.deepEqual(confirmed.purchase.payment, { unassigned_lines: 0, in_progress: false, completed: true });
+  await callTool('menu_purchase_receive', { purchase_id: order.id, line_id, quantity: 1 });
+  assert.deepEqual((await queue()).purchases[0].payment, { unassigned_lines: 1, in_progress: false, completed: true });
+});
+
 test('payment reconciliation sends received quantities and preserves the movement and exact minor amounts', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());
