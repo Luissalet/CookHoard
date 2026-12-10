@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import { useAsync } from '../hooks.js';
-import { Badge, Empty, ErrorNote, Field, Icon, Modal, PageHeader, Spinner } from '../components/ui.jsx';
+import { Badge, Empty, ErrorNote, Icon, Modal, PageHeader, Spinner } from '../components/ui.jsx';
 import { fmtDate, fmtMoney, fmtPrice, fmtQty } from '../format.js';
 import { FamilySourceLink, useFamilyArrival } from '../family.js';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
+import AddPrice from '../components/AddPrice.jsx';
 import PriceWatch from '../components/PriceWatch.jsx';
 
 function Spark({ history, label }) {
@@ -133,27 +134,5 @@ function PriceHistory({ entry: open, onClose }) {
           <h3>{t('prices.store')}</h3>
           <ul className="rows">{open.stores.map((st) => <li key={st.store}><span>{st.store}</span><b>{fmtPrice(st.unit_price, open.price_unit, lang)}</b></li>)}</ul>
         </Modal>
-  );
-}
-
-function AddPrice({ onClose, onSaved }) {
-  const { t } = useApp();
-  const [f, setF] = useState({ ingredient: '', unit_price: '', price_unit: 'kg', store: '' });
-  const [error, setError] = useState(null);
-  useCopilotContext(() => ({ editors: [{ kind: 'price-new', object_id: null, dirty: !!(f.ingredient || f.unit_price || f.store), fields: f }] }));
-  const submit = async (e) => { e.preventDefault(); setError(null); try { await call('price_add', { ...f, unit_price: Number(String(f.unit_price).replace(',', '.')) }); onSaved(); } catch (err) { setError(err); } };
-  return (
-    <Modal title={t('prices.add')} onClose={onClose}>
-      <form className="form" onSubmit={submit}>
-        <Field label={t('pantry.name')}><input required value={f.ingredient} onChange={(e) => setF({ ...f, ingredient: e.target.value })} /></Field>
-        <div className="two">
-          <Field label={t('prices.price')}><input required inputMode="decimal" value={f.unit_price} onChange={(e) => setF({ ...f, unit_price: e.target.value })} /></Field>
-          <Field label={t('prices.per')}><select value={f.price_unit} onChange={(e) => setF({ ...f, price_unit: e.target.value })}><option value="kg">€/kg</option><option value="L">€/L</option><option value="ud">€/ud</option></select></Field>
-        </div>
-        <Field label={t('prices.store')}><input required value={f.store} onChange={(e) => setF({ ...f, store: e.target.value })} /></Field>
-        <ErrorNote error={error} t={t} />
-        <div className="actions end"><button type="button" className="btn" onClick={onClose}>{t('cancel')}</button><button className="btn btn-primary">{t('save')}</button></div>
-      </form>
-    </Modal>
   );
 }

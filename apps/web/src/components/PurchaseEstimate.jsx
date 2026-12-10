@@ -1,17 +1,25 @@
 import React, { useState } from 'react';
+import { unitInfo } from '@cookhoard/core';
 import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import { fmtDate, fmtMoney, fmtPrice } from '../format.js';
 import { useAsync } from '../hooks.js';
 import { ErrorNote, Field, Spinner } from './ui.jsx';
+import AddPrice from './AddPrice.jsx';
 
 export default function PurchaseEstimate({ order }) {
   const { t, lang } = useApp();
   const [expanded, setExpanded] = useState(false);
   const [store, setStore] = useState('');
+  const [editingPrice, setEditingPrice] = useState(null);
   const data = useAsync(() => expanded ? call('menu_purchase_estimate', { purchase_id: order.id, store }) : null,
     [expanded, order, store]);
   const estimate = data.data;
+
+  function recordPrice(line) {
+    const family = unitInfo(line.unit)?.family;
+    setEditingPrice({ ingredient: line.name, price_unit: family === 'mass' ? 'kg' : family === 'volume' ? 'L' : 'ud', store: estimate.store });
+  }
 
   return <section className="form" aria-label={t('purchase.costEstimate')}>
     <div className="actions">
@@ -47,9 +55,14 @@ export default function PurchaseEstimate({ order }) {
               {line.approximate && '≈ '}{fmtMoney(line.cost, lang)}
               {line.pending > 0 && <div className="muted">{t('purchase.estimatedPending')} · {fmtMoney(line.pending_cost, lang)}</div>}
             </div>}
+            {line.cost == null && <button type="button" className="btn btn-small" onClick={() => recordPrice(line)}>{t('prices.add')}</button>}
           </li>)}
         </ul>
       </>}
     </>}
+    {editingPrice && <AddPrice initial={editingPrice} onClose={() => setEditingPrice(null)} onSaved={() => {
+      setEditingPrice(null);
+      data.reload();
+    }} />}
   </section>;
 }
