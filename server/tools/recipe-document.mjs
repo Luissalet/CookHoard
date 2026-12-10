@@ -185,8 +185,9 @@ export const DOCUMENT_TOOLS = [
       const { lang } = getSettings(state);
       const es = lang === 'es';
       const fmt = new Intl.NumberFormat(lang, { maximumSignificantDigits: 12 });
-      const title = `${es ? 'Pedido del menú' : 'Menu order'} · ${order.week}`;
-      const dates = order.days.map((day) => addDays(order.week, day - 1)).join(', ');
+      const orderTitle = order.source ? (es ? 'Pedido de compra' : 'Shopping order') : (es ? 'Pedido del menú' : 'Menu order');
+      const title = `${orderTitle} · ${order.source?.date ?? order.week}`;
+      const dates = order.source?.date ?? order.days.map((day) => addDays(order.week, day - 1)).join(', ');
       const labels = es ? ['Días', 'Pedido original', 'Pedido', 'Recibido'] : ['Days', 'Original order', 'Ordered', 'Received'];
       const rows = order.lines.map((line) => {
         const amount = (quantity) => `${fmt.format(quantity)} ${line.unit}`;
@@ -194,7 +195,8 @@ export const DOCUMENT_TOOLS = [
         return `- ${line.name} · ${labels[2]}: ${amount(line.quantity)} · ${labels[3]}: ${amount(line.received)}` +
           (closed ? ` · ${es ? 'No llegará' : 'Not coming'}: ${amount(closed)}` : '');
       });
-      const text = [title, `${labels[0]}: ${dates}`, rows.join('\n'), `${labels[1]}\n${source_uri}`].join('\n\n');
+      const store = order.source?.store;
+      const text = [title, `${labels[0]}: ${dates}`, ...(store ? [store] : []), rows.join('\n'), `${labels[1]}\n${source_uri}`].join('\n\n');
       const result = await fileText(title, text);
       if (result.status !== 'filed') return result;
       const revision = order.revision;

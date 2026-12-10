@@ -26,7 +26,10 @@ export default function MenuPurchases({ id, focusedLine, status = 'all' }) {
   const orderPath = (filter) => filter === 'all' ? ['shopping', 'orders'] : ['shopping', 'orders', 'filter', filter];
   const orderStatus = (entry) => t(`purchase.orderStatus.${entry.status}`);
   const weekLabel = (week) => t('menu.week', { date: fmtDate(week, lang) });
-  const arrival = useFamilyArrival(route.fromFamily && Boolean(id) && !focusedLine, order && weekLabel(order.week), (title) => toast(t('family.arrived', { title })));
+  const purchaseLabel = (entry) => entry.source
+    ? [entry.source.store || t('purchase.listOrder'), fmtDate(entry.source.date, lang)].join(' · ')
+    : weekLabel(entry.week);
+  const arrival = useFamilyArrival(route.fromFamily && Boolean(id) && !focusedLine, order && purchaseLabel(order), (title) => toast(t('family.arrived', { title })));
   const archiveIsCurrent = order?.archive && order.archive.revision === order.revision;
 
   async function archive() {
@@ -48,8 +51,10 @@ export default function MenuPurchases({ id, focusedLine, status = 'all' }) {
     <button className="link back" onClick={() => id ? go(...orderPath(status)) : go('shopping')}>
       <Icon name="left" size={16} />{t(id ? 'purchase.orders' : 'shopping')}
     </button>
-    <PageHeader title={t(id ? 'purchase.title' : 'purchase.orders')} sub={order ? `${weekLabel(order.week)} · ${orderStatus(order)}` : ''} arrivalRef={arrival}>
-      {order && <button className="btn" onClick={() => go('menu', 'date', order.menu_date)}>{t('purchase.openMenu')}</button>}
+    <PageHeader title={t(id ? (order?.source ? 'purchase.listOrder' : 'purchase.title') : 'purchase.orders')}
+      sub={order ? `${purchaseLabel(order)} · ${orderStatus(order)}` : ''} arrivalRef={arrival}>
+      {order?.menu_date && <button className="btn" onClick={() => go('menu', 'date', order.menu_date)}>{t('purchase.openMenu')}</button>}
+      {order?.source && <button className="btn" onClick={() => go('shopping')}>{t('purchase.openList')}</button>}
       {id && <button className="btn" onClick={data.reload} disabled={data.loading}>{t('purchase.refresh')}</button>}
       {order && !archiveIsCurrent && <button className="btn" onClick={archive} disabled={archiving}>
         <Icon name="receipt" size={16} />{t(archiving ? 'loading' : order.archive ? 'purchase.archiveUpdate' : 'purchase.archive')}
@@ -69,7 +74,8 @@ export default function MenuPurchases({ id, focusedLine, status = 'all' }) {
       {orders.map((entry) => <li key={entry.id}>
         <div>
           <button className="link" onClick={() => go(...orderPath(status), entry.id)}>
-            {weekLabel(entry.week)} · {entry.days.map((day) => t(`day.${day}`)).join(', ')}
+            {purchaseLabel(entry)}
+            {!entry.source && ` · ${entry.days.map((day) => t(`day.${day}`)).join(', ')}`}
             {entry.parent_id && ` · ${t('purchase.additional')}`}
           </button>
           <div className="muted small">{entry.lines.map((line) => line.name).join(', ')}</div>
@@ -146,7 +152,7 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
     <ErrorNote error={lineError} t={t} />
     <div className="table-wrap">
       <table className="table purchase-lines">
-        <thead><tr><th>{t('pantry.name')}</th><th>{t('purchase.ordered')}</th><th>{t('purchase.received')}</th><th>{t('purchase.originalMissing')}</th></tr></thead>
+        <thead><tr><th>{t('pantry.name')}</th><th>{t('purchase.ordered')}</th><th>{t('purchase.received')}</th><th>{t(order.source ? 'purchase.pendingAmount' : 'purchase.originalMissing')}</th></tr></thead>
         <tbody>{order.lines.map((entry) => <tr key={entry.line_id}
           ref={entry === arrivalLine ? arrival : null} tabIndex={entry === arrivalLine ? -1 : undefined}>
           <th scope="row">
@@ -189,7 +195,7 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
         </button>
       </div>
     </form>
-    <PurchaseRemainder order={order} />
+    {!order.source && <PurchaseRemainder order={order} />}
     <PurchaseTicketLink order={order} onUpdate={onUpdate} />
     {deliveries.length > 0 && <section>
       <h2>{t('purchase.deliveries')}</h2>

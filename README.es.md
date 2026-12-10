@@ -36,7 +36,8 @@ CookHoard es una aplicación web local (Express y React, en `http://127.0.0.1:52
 - En **Compra**, pulsa la etiqueta de precio de un artículo para vigilarlo. El formulario incluye el nombre del artículo. Añade la página del producto y usa el enlace para abrir la ficha del producto vigilado.
 - En **Compra**, usa **Pegar lista** para añadir varios artículos de una vez. Pon uno por línea, con la cantidad si la sabes. Si la lista tiene casillas, se añaden los artículos sin marcar. Volver a pegar la misma lista conserva las cantidades y las existencias de la despensa. Disponible por MCP con `shopping_import_text`.
 - **Seleccionar toda la compra** marca todos los artículos de la lista. Puedes cambiar la selección de cada artículo o quitar la selección antes de registrar la compra.
-- Usa **Preparar pedido** para las cantidades que faltan en los días de menú elegidos. En **Compra → Pedidos del menú**, registra cada entrega y consulta la cantidad pedida, la recibida y la que aún falta para cocinar.
+- Usa **Preparar pedido** para las cantidades que faltan en los días de menú elegidos. En **Compra → Pedidos**, registra cada entrega y consulta la cantidad pedida, la recibida y la que aún falta para cocinar.
+- En **Compra**, pulsa **Preparar pedido** en el reparto por tienda o con los artículos que hayas seleccionado. Guarda la tienda y las cantidades que aún quedan por encargar. La lista se actualiza al recibirlas.
 - **Registrar entrega** permite anotar varias líneas a la vez. Escribe las cantidades que han llegado o usa **Rellenar pendientes**, elige dónde guardarlas y registra la entrega. Cada recepción enlaza con sus ingredientes en la despensa.
 - Una entrega de la familia puede enviar las cantidades recibidas directamente a una ubicación de la despensa. El pedido enlaza al envío y a los ingredientes recibidos para ese pedido. Al reenviar una recepción con la misma clave se devuelve el resultado guardado.
 - **Seguir pedido** envía las líneas originales al seguimiento de envíos. Usa la referencia del proyecto, la moneda y la referencia de pedido de la tienda. CookHoard guarda el enlace al envío y permite recuperar una respuesta pendiente.
@@ -47,7 +48,7 @@ CookHoard es una aplicación web local (Express y React, en `http://127.0.0.1:52
 - Si cambian los platos o las raciones, el pedido muestra las necesidades actuales y las entregas pendientes de esos días. **Preparar pedido adicional** crea un pedido vinculado con la cantidad que sigue faltando.
 - **Archivar pedido** guarda las cantidades pedidas y recibidas en un documento de familia con un enlace de vuelta. El pedido conserva el enlace a la copia y admite archivar una nueva versión tras una entrega.
 - Usa **Dejar de esperar** en una línea si la cantidad restante no va a llegar. Se conserva en el pedido original y vuelve a estar disponible para pedirla. Usa **Volver a esperar** si se reanuda la entrega.
-- **Pedidos del menú** muestra el estado de cada pedido y permite filtrar los que están en curso o terminados. **Hoy** abre los pedidos pendientes de esta semana y la próxima y enlaza al listado de pedidos en curso.
+- **Pedidos** muestra el estado de cada pedido y permite filtrar los que están en curso o terminados. **Hoy** abre los pedidos pendientes de esta semana y la próxima y enlaza al listado de pedidos en curso.
 - Diccionario propio de ingredientes: los desconocidos se crean al vuelo; puedes añadir ingredientes con categoría, alias y vida útil, y enseñar alias (por ejemplo una abreviatura de ticket) que valen desde entonces para recetas y tickets.
 
 **Tickets y precios**

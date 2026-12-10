@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 94 tools (35 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 95 tools (35 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -92,6 +92,7 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`menu_shopping_add`](#menu_shopping_add)
 - [`recipe_shopping_add`](#recipe_shopping_add)
 - [`menu_purchase_prepare`](#menu_purchase_prepare)
+- [`shopping_purchase_prepare`](#shopping_purchase_prepare)
 - [`menu_purchase_list`](#menu_purchase_list)
 - [`menu_purchase_get`](#menu_purchase_get)
 - [`menu_purchase_remainder`](#menu_purchase_remainder)
@@ -1059,9 +1060,24 @@ Keeps the days, scaled amounts and units. Reopens an unfinished order for the sa
 
 Phrases: pedir la compra, pedido del menú, preparar pedido
 
+### `shopping_purchase_prepare`
+
+Prepare an order from selected shopping-list items. Preparar pedido de la lista.
+
+Keeps shopping and stock unchanged. Subtracts open quantities already ordered from the list and keeps the optional store.
+
+*writes, idempotent*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `ingredient_ids` | string[] | no |  |
+| `store` | string | no |  |
+
+Phrases: pedir la lista, preparar pedido de una tienda, comprar por pedido
+
 ### `menu_purchase_list`
 
-List orders prepared from the weekly menu. Pedidos del menú.
+List orders prepared from the menu or shopping list. Consultar pedidos.
 
 Filter open or finished orders by status and see ordered, received and missing quantities.
 
@@ -1077,7 +1093,7 @@ Phrases: ver pedidos de cocina, compras pedidas, pedidos pendientes
 
 Read a menu order with ordered, received and missing quantities. Ver pedido de cocina.
 
-The cooking deficit uses current pantry stock, whereas received is the total registered on this order.
+Menu deficits use current pantry stock. Shopping orders show the quantity still to arrive.
 
 *read-only*
 

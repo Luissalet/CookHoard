@@ -33,6 +33,30 @@ test('a scaled menu order distinguishes the requested, received and missing unit
   assert.equal((await callTool('pantry_list')).items[0].qty, 3);
 });
 
+test('a shopping order keeps the selected store and avoids preparing quantities already on the way', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  await callTool('pantry_set', { ingredient: 'arroz', qty: 0.5, unit: 'kg' });
+  await callTool('shopping_import_text', { text: '1 kg arroz\n2 kg patata' });
+  const shopping = await callTool('shopping_list');
+  const rice = shopping.sections.flatMap(({ items }) => items).find(({ name }) => name === 'Arroz');
+  const selection = { store: 'Fixture shop', ingredient_ids: [rice.ingredient_id] };
+  const { purchase } = await callTool('shopping_purchase_prepare', selection);
+  assert.deepEqual(purchase.source, { kind: 'shopping', store: 'Fixture shop', date: '2026-09-10' });
+  assert.equal(purchase.menu_date, null);
+  assert.deepEqual(purchase.lines.map(({ name, quantity }) => [name, quantity]), [['Arroz', 1]]);
+  assert.deepEqual(await callTool('shopping_list'), shopping);
+  assert.equal((await callTool('shopping_purchase_prepare', selection)).purchase.id, purchase.id);
+
+  await callTool('menu_purchase_receive', { purchase_id: purchase.id, line_id: purchase.lines[0].line_id, quantity: 0.25 });
+  const pending = (await callTool('shopping_list')).sections.flatMap(({ items }) => items).find(({ name }) => name === 'Arroz');
+  assert.equal(pending.qty, 0.75);
+  assert.equal((await callTool('pantry_list')).items[0].qty, 0.75);
+  assert.equal((await callTool('shopping_purchase_prepare', selection)).purchase.id, purchase.id);
+});
+
 test('closing a delivery remainder sends it back to the menu shortage until it is reopened', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

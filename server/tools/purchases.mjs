@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { PLACES, SHOP_UNITS, addDays, addQuantities, canonicalUnit, isoDay, knownId, purchaseAmounts, setPantryItem } from '@cookhoard/core';
+import { PLACES, SHOP_UNITS, addDays, addQuantities, canonicalUnit, isoDay, isShoppingPending, knownId, purchaseAmounts, setPantryItem } from '@cookhoard/core';
 import { now, nowIso, today } from '../clock.mjs';
 import { callApp } from '../hub.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { parse as parseFamilyUri } from '../hoard-commons/fam-open.js';
-import { amountLeft, cleanAmount, fail, freshWeek, lexOf, menuPurchaseLinePending, menuPurchaseOpen, menuPurchaseStatus, menuWeek, menuWeekArg, tool, z } from './common.mjs';
+import { amountLeft, cleanAmount, fail, freshWeek, lexOf, menuPurchaseLinePending, menuPurchaseOpen, menuPurchaseStatus, menuWeek, menuWeekArg, nameOf, tool, z } from './common.mjs';
 import { menuPreview } from './menu-shopping.mjs';
 
 const compatibleAmount = (quantity, from, to) => addQuantities({ quantity: 0, unit: to }, { quantity, unit: from })?.quantity ?? null;
@@ -63,7 +63,7 @@ function purchaseView(state, order) {
     return { ticket_id, uri: ticketUri(ticket_id), store: ticket?.store ?? null, date: ticket?.date ?? null,
       lines: lines.length, total: ticket?.total ?? null, ...(ticket ? { reference: ticketRef(ticket) } : {}) };
   });
-  const menu_date = addDays(order.week, order.days[0] - 1);
+  const menu_date = order.source ? null : addDays(order.week, order.days[0] - 1);
   const rootId = order.parent_id ?? order.id;
   const related_orders = (state.menuPurchases ?? []).filter((entry) => entry.id !== order.id && (entry.id === rootId || entry.parent_id === rootId))
     .map((entry) => ({ id: entry.id, original: entry.id === rootId, status: menuPurchaseStatus(entry) }));
@@ -73,7 +73,7 @@ function purchaseView(state, order) {
     const outstanding = unpaidQuantity(order, line);
     return { ...line, pending: menuPurchaseLinePending(line), closed: line.closed_pending ? amountLeft(line.quantity, line.received) : 0,
       outstanding_payment_qty: outstanding, ticket_payment: ticketPayment(order, line, outstanding),
-      missing: available === null ? null : amountLeft(line.required, available) };
+      missing: order.source ? menuPurchaseLinePending(line) : available === null ? null : amountLeft(line.required, available) };
   }) };
 }
 
@@ -142,10 +142,48 @@ function plannedLines(rows, purchaseId) {
   return [...grouped.values()].filter((line) => line && line.quantity > 0);
 }
 
+function pendingFor(order, { ingredient_id, unit }) {
+  const match = order.lines.find((line) => line.ingredient_id === ingredient_id);
+  return match ? compatibleAmount(menuPurchaseLinePending(match), match.unit, unit) ?? 0 : 0;
+}
+
+export function prepareShoppingPurchase(source, rowsOf) {
+  const date = now();
+  const id = randomUUID();
+  const skipped = new Set();
+  let order;
+  let covered = false;
+  const state = updateKitchen((current) => {
+    const rows = rowsOf(current, skipped);
+    const requested = plannedLines(rows, id);
+    const included = new Set(requested.map((line) => line.ingredient_id));
+    for (const row of rows) {
+      if (!included.has(row.ingredient_id)) skipped.add(row.name);
+    }
+    if (!requested.length) return null;
+    const active = (current.menuPurchases ?? []).filter((entry) => entry.source?.kind === source.kind
+      && entry.source.uri === source.uri && menuPurchaseOpen(menuPurchaseStatus(entry)));
+    const lines = requested.flatMap((line) => {
+      const coveredAmount = active.reduce((total, entry) => total + pendingFor(entry, line), 0);
+      const quantity = amountLeft(line.quantity, coveredAmount);
+      return quantity ? [{ ...line, quantity }] : [];
+    });
+    if (!lines.length) {
+      covered = true;
+      order = active.findLast((entry) => requested.every((line) => !amountLeft(line.quantity, pendingFor(entry, line))));
+      return null;
+    }
+    order = { id, revision: 1, week: menuWeek(date), days: [], source: { ...source, date: isoDay(date) }, lines };
+    (current.menuPurchases ??= []).push(order);
+    return current;
+  });
+  return { purchase: order ? purchaseView(state, order) : null, skipped: [...skipped], covered };
+}
+
 function purchaseRemainder(state, order) {
   const date = now();
   const selectable = ['current', 'next'].some((week) => menuWeek(date, week) === order.week);
-  if (!selectable || !freshWeek(state, order.week)) return { status: 'unavailable', rows: [], check: [] };
+  if (order.source || !selectable || !freshWeek(state, order.week)) return { status: 'unavailable', rows: [], check: [] };
   const preview = menuPreview(state, order.days, order.week);
   const deficits = plannedLines(preview.rows, order.id);
   const measuredIds = new Set(deficits.map(({ ingredient_id }) => ingredient_id));
@@ -342,8 +380,24 @@ export const PURCHASE_TOOLS = [
       });
       return { purchase: order ? purchaseView(state, order) : null };
     } }),
+  tool({ name: 'shopping_purchase_prepare', idempotent: true,
+    schema: z.object({ ingredient_ids: z.array(z.string()).optional(), store: z.string().trim().optional() }),
+    description: 'Prepare an order from selected shopping-list items. Preparar pedido de la lista.\nKeeps shopping and stock unchanged. Subtracts open quantities already ordered from the list and keeps the optional store.\nSinónimos: pedir la lista, preparar pedido de una tienda, comprar por pedido',
+    run: ({ ingredient_ids, store }) => prepareShoppingPurchase({ kind: 'shopping', ...(store ? { store } : {}) }, (state, skipped) => {
+      const selected = ingredient_ids && new Set(ingredient_ids);
+      return state.shopping.filter((item) => isShoppingPending(item) && (!selected || selected.has(item.ingredientId))).flatMap((item) => {
+        const { qty, unit } = item.toBuy ?? item;
+        const name = item.name || nameOf(state, item.ingredientId);
+        if (!(qty > 0) || !unit) {
+          skipped.add(name);
+          return [];
+        }
+        return [{ ingredient_id: item.ingredientId, name, unit, required: qty, missing: qty }];
+      });
+    }) }),
+
   tool({ name: 'menu_purchase_list', readOnly: true, schema: z.object({ status: z.enum(['open', 'finished']).optional() }),
-    description: 'List orders prepared from the weekly menu. Pedidos del menú.\nFilter open or finished orders by status and see ordered, received and missing quantities.\nSinónimos: ver pedidos de cocina, compras pedidas, pedidos pendientes',
+    description: 'List orders prepared from the menu or shopping list. Consultar pedidos.\nFilter open or finished orders by status and see ordered, received and missing quantities.\nSinónimos: ver pedidos de cocina, compras pedidas, pedidos pendientes',
     run: ({ status }) => {
       const state = readKitchen();
       const orders = (state.menuPurchases ?? []).toReversed();
@@ -351,7 +405,7 @@ export const PURCHASE_TOOLS = [
       return { purchases: visible.map((order) => purchaseView(state, order)) };
     } }),
   tool({ name: 'menu_purchase_get', readOnly: true, schema: z.object({ purchase_id: z.string() }),
-    description: 'Read a menu order with ordered, received and missing quantities. Ver pedido de cocina.\nThe cooking deficit uses current pantry stock, whereas received is the total registered on this order.\nSinónimos: cuánto pedí, cuánto llegó, qué falta para cocinar',
+    description: 'Read a menu order with ordered, received and missing quantities. Ver pedido de cocina.\nMenu deficits use current pantry stock. Shopping orders show the quantity still to arrive.\nSinónimos: cuánto pedí, cuánto llegó, qué falta para cocinar',
     run: ({ purchase_id }) => {
       const state = readKitchen();
       const order = findPurchase(state, purchase_id);

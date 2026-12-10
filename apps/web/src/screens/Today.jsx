@@ -37,7 +37,8 @@ export default function Today() {
   const orders = v?.orders_pending?.orders ?? [];
   const pending = v ? [
     ...orders.map((order) => ({ key: order.id,
-      text: t(order.additional ? 'today.additionalOrder' : 'today.order', { date: fmtDate(order.date, lang) }),
+      text: order.source?.store ? t('today.storeOrder', { store: order.source.store })
+        : t(order.source ? 'today.shoppingOrder' : order.additional ? 'today.additionalOrder' : 'today.order', { date: fmtDate(order.date, lang) }),
       to: ['shopping', 'orders', order.id], status: order.status })),
     v.orders_pending?.count > orders.length ? { text: t('today.openOrders'), to: ['shopping', 'orders', 'filter', 'open'] } : null,
     v.drafts_pending ? { text: t('today.drafts', { n: v.drafts_pending }), to: ['import', 'drafts'] } : null,

@@ -85,6 +85,21 @@ function ShoppingList() {
       setAdding(false);
     }
   }
+  async function prepareOrder(ingredientIds, store) {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await call('shopping_purchase_prepare', { ingredient_ids: ingredientIds, ...(store ? { store } : {}) });
+      if (result.skipped.length) toast(t('shopping.orderSkipped', { names: result.skipped.join(', ') }), 'warn');
+      if (result.purchase) go('shopping', 'orders', result.purchase.id);
+      else if (!result.skipped.length) toast(t(result.covered ? 'shopping.orderCovered' : 'purchase.none'));
+    } catch (problem) {
+      setError(problem);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const markBought = async () => {
     setBusy(true); setError(null);
     try {
@@ -136,12 +151,14 @@ function ShoppingList() {
       <ErrorNote error={error || list.error} onRetry={list.reload} t={t} />
       {!data && list.loading ? <Spinner label={t('loading')} /> : null}
       {data && data.count === 0 ? <Empty icon="shopping">{t('shopping.empty')}</Empty> : null}
-      {data?.count ? <ShoppingComparison list={data} onSelect={(ids) => setPicked(new Set(ids))} /> : null}
+      {data?.count ? <ShoppingComparison list={data} onSelect={(ids) => setPicked(new Set(ids))} onOrder={prepareOrder} busy={busy} /> : null}
       {itemIds.length > 0 && <div className="actions no-print">
         {selectedIds.length < itemIds.length && <button type="button" className="btn btn-small" disabled={busy}
           onClick={() => setPicked(new Set(itemIds))}>{t('shopping.selectAll')}</button>}
         {selectedIds.length > 0 && <button type="button" className="btn btn-small" disabled={busy}
           onClick={() => setPicked(new Set())}>{t('shopping.clearSelected')}</button>}
+        {selectedIds.length > 0 && <button type="button" className="btn btn-small" disabled={busy}
+          onClick={() => prepareOrder(selectedIds)}>{t('purchase.prepare')}</button>}
       </div>}
       <div className="print-title">{t('shopping.title')}</div>
       {data?.sections.map((section) => (

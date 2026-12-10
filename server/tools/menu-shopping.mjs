@@ -9,7 +9,7 @@ const schema = z.object({ week: menuWeekArg, days: z.array(z.number().int().min(
 
 function purchaseSummary(state, week, days) {
   const key = days.join(',');
-  const orders = (state.menuPurchases ?? []).filter((order) => order.week === week && order.days.join(',') === key);
+  const orders = (state.menuPurchases ?? []).filter((order) => !order.source && order.week === week && order.days.join(',') === key);
   const order = orders.findLast((entry) => menuPurchaseOpen(menuPurchaseStatus(entry))) ?? orders.at(-1);
   if (!order) return null;
   return { id: order.id, status: menuPurchaseStatus(order) };

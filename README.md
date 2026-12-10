@@ -47,7 +47,8 @@ CookHoard is a local web app (Express and React, on `http://127.0.0.1:5210` by d
 - In **Shopping**, use the price tag on a line to watch that product. The form fills the item's name. Add the product page and follow the link to the watched product.
 - Use **Paste list** in **Shopping** to add several items at once. Put one item per line, with optional quantities. In a checklist, unchecked items are added. Pasting the same list again keeps the existing quantities, and the pantry stays as it was. MCP offers `shopping_import_text`.
 - Use **Select all shopping** to select the whole list. You can still change individual selections or clear them before marking the chosen items as bought.
-- Use **Prepare order** for the measured shortages of selected menu days. In **Shopping → Menu orders**, record each delivery and see the original order, what you received and what you still need to cook.
+- Use **Prepare order** for the measured shortages of selected menu days. In **Shopping → Orders**, record each delivery and see the original order, what you received and what you still need to cook.
+- In **Shopping**, use **Prepare order** for a store group or the selected items. The order keeps the store and the quantities still to order. The shopping list updates when you receive them.
 - **Record delivery** accepts several lines at once. Fill the quantities that arrived or use **Fill pending quantities**, choose where to store the ingredients and register the delivery. Each receipt links to its ingredients in the pantry.
 - A family shipment can send delivered quantities directly to a pantry location. The order links to the shipment and the ingredients received for that order. Resending a receipt with its original request ID returns the saved receipt.
 - **Track order** sends the original lines from the order to shipment tracking. Use the project reference, currency and merchant order reference. CookHoard keeps the returned shipment link and can recover a pending response.
@@ -58,7 +59,7 @@ CookHoard is a local web app (Express and React, on `http://127.0.0.1:5210` by d
 - If dishes or servings change, the order shows the current menu needs and outstanding deliveries for those dates. **Prepare additional order** creates a linked order for any quantity still uncovered.
 - **Archive order** saves the ordered and received quantities in a family document with a link back to the order. The order keeps the document link and can archive a new version after a delivery.
 - Use **Stop expecting** on an order line when its remaining quantity will not arrive. It remains on the original order and is available to order again. Use **Expect again** if the delivery resumes.
-- **Menu orders** shows each order's delivery status and filters orders in progress or finished. **Today** opens individual outstanding orders for this week and next week and links to the list of orders in progress.
+- **Orders** shows each order's delivery status and filters orders in progress or finished. **Today** opens individual outstanding orders for this week and next week and links to the list of orders in progress.
 - The daily routine runs from 09:00 local time, with a catch-up at startup if today's run was missed. It emits `cookhoard.pantry.expiring` on the family bus for items that are overdue or due within two days.
 
 **Interface.** Family links land directly on recipes, recipe drafts, pantry items and price histories. From a recipe, jump to related items and open them in their own app. Spanish and a dark theme by default, with English and a light theme available in Settings. The web app is installable and has a mobile layout. Screens include Today, Recipes, Import, Pantry, Menu, Shopping, Prices and Settings.

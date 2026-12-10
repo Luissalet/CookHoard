@@ -6,7 +6,7 @@ import { useCopilotRefresh } from '../copilot-hooks.js';
 import { useAsync } from '../hooks.js';
 import { Empty, ErrorNote, Spinner } from '../components/ui.jsx';
 
-export default function ShoppingComparison({ list, onSelect }) {
+export default function ShoppingComparison({ list, onSelect, onOrder, busy }) {
   const { t, lang } = useApp();
   const [open, setOpen] = useState(false);
   const comparison = useAsync(() => open ? call('shopping_compare_stores') : null, [open, list]);
@@ -30,8 +30,12 @@ export default function ShoppingComparison({ list, onSelect }) {
               <b>{group.store} · {group.approx ? '≈ ' : ''}{fmtMoney(group.total, lang)}</b>
               <p className="small muted">{group.items.map(itemLabel).join(', ')}</p>
             </div>
-            <button type="button" className="btn btn-small" aria-label={t('shopping.selectStore', { store: group.store })}
-              onClick={() => onSelect(group.items.map((item) => item.ingredient_id))}>{t('shopping.selectGroup')}</button>
+            <div className="actions end">
+              <button type="button" className="btn btn-small" aria-label={t('shopping.selectStore', { store: group.store })} disabled={busy}
+                onClick={() => onSelect(group.items.map((item) => item.ingredient_id))}>{t('shopping.selectGroup')}</button>
+              <button type="button" className="btn btn-small" aria-label={t('shopping.orderStore', { store: group.store })} disabled={busy}
+                onClick={() => onOrder(group.items.map((item) => item.ingredient_id), group.store)}>{t('purchase.prepare')}</button>
+            </div>
           </li>)}
         </ul>
         {split.unpriced.length > 0 && <p className="small">{t('shopping.compareMissing', { names: split.unpriced.map(itemLabel).join(', ') })}</p>}
