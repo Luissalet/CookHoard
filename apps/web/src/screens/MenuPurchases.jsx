@@ -9,6 +9,7 @@ import { useAsync } from '../hooks.js';
 import { Badge, Empty, ErrorNote, Field, Icon, PageHeader, Segmented, Spinner } from '../components/ui.jsx';
 import PurchaseFamilyActions from '../components/PurchaseFamilyActions.jsx';
 import PurchaseTicketLink from '../components/PurchaseTicketLink.jsx';
+import PurchaseTracking from '../components/PurchaseTracking.jsx';
 import PurchaseMerchant from '../components/PurchaseMerchant.jsx';
 import PurchaseRemainder from '../components/PurchaseRemainder.jsx';
 
@@ -33,6 +34,7 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
   }, [id, query, status]);
   useCopilotRefresh(data.reload);
   const order = data.data?.purchase;
+  const updateOrder = (purchase) => data.setData({ purchase });
   const waitingForSearch = search.trim() !== query;
   const orders = !waitingForSearch && data.data?.status === status && data.data.query === query ? data.data.purchases : null;
   const orderPath = (filter, term = '') => {
@@ -101,6 +103,8 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
         <Icon name="receipt" size={16} />{t(headerAction === 'archive' ? 'loading' : order.archive ? 'purchase.archiveUpdate' : 'purchase.archive')}
       </button>}
     </PageHeader>
+    {order?.handoffs.some(({ operation, status }) => operation === 'track_purchase_lines' && status === 'done')
+      && <PurchaseTracking purchaseId={order.id} onUpdate={updateOrder} />}
     {order?.source?.uri && <p className="small">
       <FamilySourceLink key={order.source.uri} uri={order.source.uri}>{t(order.source.kind === 'repeat' ? 'purchase.openSourceOrder' : 'shopping.archiveSource')}</FamilySourceLink>
     </p>}
@@ -121,7 +125,7 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
     </>}
     {!(order || orders) && (data.loading || waitingForSearch) && <Spinner label={t('loading')} />}
     {order && <MenuPurchaseDetail key={order.id} order={order} focusedLine={focusedLine} focusedReceipt={focusedReceipt}
-      startReconciliation={startReconciliation} focusReceive={focusReceive} onUpdate={(purchase) => data.setData({ purchase })} />}
+      startReconciliation={startReconciliation} focusReceive={focusReceive} onUpdate={updateOrder} />}
     {orders && (orders.length ? <ul className="rows card">
       {orders.map((entry) => <li key={entry.id}>
         <div>

@@ -38,7 +38,7 @@ export default function PurchaseTracking({ purchaseId, onUpdate }) {
   }
 
   const receipts = result?.items.flatMap((item) => item.status === 'done' ? item.details?.receipts ?? [] : []) ?? [];
-  return <div className="form">
+  return <section className="form" aria-label={t('purchase.packageTracking')}>
     <div className="actions">
       <button className="btn btn-small" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
         {t(expanded ? 'purchase.hidePackages' : 'purchase.checkPackages')}
@@ -95,5 +95,5 @@ export default function PurchaseTracking({ purchaseId, onUpdate }) {
         </ul> : <p className="small muted" role="status">{t('purchase.packageEmpty')}</p>}
       </>}
     </>}
-  </div>;
+  </section>;
 }
