@@ -150,6 +150,7 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt, star
   const [pasteResult, setPasteResult] = useState(null);
   const [showAllLines, setShowAllLines] = useState(false);
   const [place, setPlace] = useState('');
+  const [receivedOn, setReceivedOn] = useState('');
   const requestId = useRef(null);
   const [busy, setBusy] = useState(false);
   const [receiveError, setReceiveError] = useState(null);
@@ -167,14 +168,18 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt, star
   const visibleLines = canFilterLines && !showAllLines
     ? order.lines.filter((line) => line.pending > 0 || Number(amounts[line.line_id]) > 0)
     : order.lines;
-  const deliveries = [...order.deliveries, ...order.receipts].sort((a, b) => Date.parse(b.received_at) - Date.parse(a.received_at));
+  const deliveryTime = ({ received_on, received_at }) => Date.parse(received_on ? `${received_on}T00:00:00` : received_at);
+  const deliveries = [...order.deliveries, ...order.receipts].sort((a, b) => deliveryTime(b) - deliveryTime(a));
   const deliveryDate = new Intl.DateTimeFormat(lang === 'es' ? 'es-ES' : 'en-GB', {
     day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
   });
 
+  const deliveryLabel = ({ received_on, received_at }) => received_on
+    ? fmtDate(received_on, lang, { day: 'numeric', month: 'short', year: 'numeric' })
+    : deliveryDate.format(new Date(received_at));
   const selectedReceipt = deliveries.find(({ reference }) => reference.locator === `receipt:${focusedReceipt}`);
   const receiptArrival = useFamilyArrival(Boolean(selectedReceipt),
-    selectedReceipt && deliveryDate.format(new Date(selectedReceipt.received_at)),
+    selectedReceipt && deliveryLabel(selectedReceipt),
     () => toast(t('purchase.receiptArrived')));
 
   async function copyReceipt(receipt) {
@@ -201,10 +206,12 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt, star
     try {
       requestId.current ??= Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
       const { purchase } = await call('menu_purchase_receive_batch', {
-        purchase_id: order.id, lines: quantities, place: place || undefined, request_id: requestId.current,
+        purchase_id: order.id, lines: quantities, place: place || undefined,
+        received_on: receivedOn || undefined, request_id: requestId.current,
       });
       onUpdate(purchase);
       changeAmounts({});
+      setReceivedOn('');
       setPasteResult(null);
       refreshCounts();
       toast(t('purchase.receivedOk'));
@@ -336,6 +343,10 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt, star
             value={amounts[line.line_id] ?? ''} onChange={(event) => changeAmounts({ ...amounts, [line.line_id]: event.target.value })} />
         </Field>)}
       </div>
+      <Field label={t('purchase.receivedOn')} hint={t('purchase.receivedOnHint')}>
+        <input type="date" value={receivedOn} disabled={busy}
+          onChange={(event) => { setReceivedOn(event.target.value); requestId.current = null; }} />
+      </Field>
       <Field label={t('purchase.deliveryPlace')} hint={place ? t('purchase.deliveryPlaceHint') : null}>
         <select value={place} disabled={busy} onChange={(event) => { setPlace(event.target.value); requestId.current = null; }}>
           <option value="">{t('purchase.usualPlace')}</option>
@@ -361,7 +372,7 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt, star
         {deliveries.map((delivery) => <li key={delivery.reference.locator}
           ref={delivery === selectedReceipt ? receiptArrival : undefined} tabIndex={delivery === selectedReceipt ? -1 : undefined}>
           <div>
-            <b>{deliveryDate.format(new Date(delivery.received_at))}</b>
+            <b>{deliveryLabel(delivery)}</b>
             <div className="meta">
               {delivery.lines.map((entry, index) => <FamilySourceLink key={`${entry.line_id}:${index}`} uri={familyReferenceHref(entry.item)}>
                 {entry.name} · {shown(entry.quantity, entry.unit)}

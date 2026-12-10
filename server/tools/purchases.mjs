@@ -23,6 +23,7 @@ const envelope = { v: z.literal(1), request_id: z.string(), flow_id: z.string(),
 const currency = z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/);
 const outbound = { purchase_id: z.string(), project: familyRef, scope: familyScope.default({ sphere: 'personal' }), currency };
 const manualDeliveryLine = z.object({ line_id: z.string(), quantity: z.number().positive() });
+const deliveryDay = z.iso.date().optional();
 const quantityLine = z.object({ line_id: z.string(), item: familyRef, quantity: z.number().positive(), unit: z.string() });
 const paymentLine = z.object({ line_id: z.string(), received: z.number().positive(), paid_minor: z.number().int().positive() });
 const failed = (request_id, code, retryable = false) => ({ status: 'failed', request_id, code, retryable });
@@ -52,8 +53,8 @@ function purchaseView(state, order) {
     .map(({ request_id, shipment, received_at, response }) => ({ request_id, shipment, received_at, result: response.result,
       reference: purchaseReceiptRef(order.id, 'family', request_id, response.result.revision),
       lines: receivedLines(order, response.details.applied, response.result.revision) }));
-  const receipts = (order.receipts ?? []).map(({ request_id, received_at, revision, place, lines }) => ({
-    request_id, received_at, place, result: place ? { uri: pantryPlaceUri(place), revision } : null,
+  const receipts = (order.receipts ?? []).map(({ request_id, received_at, received_on, revision, place, lines }) => ({
+    request_id, received_at, ...(received_on ? { received_on } : {}), place, result: place ? { uri: pantryPlaceUri(place), revision } : null,
     reference: purchaseReceiptRef(order.id, 'manual', request_id, revision),
     lines: receivedLines(order, lines, revision),
   }));
@@ -253,19 +254,19 @@ function receivePurchaseLine(state, order, line, quantity, unit, date, place) {
   order.revision += 1;
 }
 
-function recordManualDelivery({ purchase_id, request_id = randomUUID(), lines, place }) {
+function recordManualDelivery({ purchase_id, request_id = randomUUID(), lines, place, received_on }) {
   const state = updateKitchen((current) => {
     const order = findPurchase(current, purchase_id);
     if (!order) fail('No se encuentra el pedido.', { status: 404 });
     if (order.receipts?.some((receipt) => receipt.request_id === request_id)) return null;
-    const date = today();
+    const date = received_on ?? today();
     for (const { line_id, quantity } of lines) {
       const line = order.lines.find((entry) => entry.line_id === line_id);
       if (!line) fail('No se encuentra la línea del pedido.', { status: 404 });
       receivePurchaseLine(current, order, line, quantity, line.unit, date, place);
     }
     const revision = String(order.revision);
-    (order.receipts ??= []).push({ request_id, received_at: nowIso(), revision, place, lines });
+    (order.receipts ??= []).push({ request_id, received_at: nowIso(), received_on, revision, place, lines });
     return current;
   });
   const purchase = purchaseView(state, findPurchase(state, purchase_id));
@@ -586,9 +587,9 @@ export const PURCHASE_TOOLS = [
       });
       return { purchase: purchaseView(state, findPurchase(state, purchase_id)) };
     } }),
-  tool({ name: 'menu_purchase_receive', schema: manualDeliveryLine.extend({ purchase_id: z.string() }),
-    description: 'Record a full or partial delivery for one order line. Registrar una entrega del pedido.\nAdds only the received quantity to the pantry in the original unit and updates the order.\nSinónimos: recibir parte del pedido, apuntar entrega, llegaron unidades',
-    run: ({ purchase_id, ...line }) => ({ purchase: recordManualDelivery({ purchase_id, lines: [line] }).purchase }) }),
+  tool({ name: 'menu_purchase_receive', schema: manualDeliveryLine.extend({ purchase_id: z.string(), received_on: deliveryDay }),
+    description: 'Record a full or partial delivery for one order line. Registrar una entrega del pedido.\nAdds the received quantity in the original unit and updates the order. Use received_on to record an earlier delivery date.\nSinónimos: recibir parte del pedido, apuntar entrega, llegaron unidades',
+    run: ({ purchase_id, received_on, ...line }) => ({ purchase: recordManualDelivery({ purchase_id, received_on, lines: [line] }).purchase }) }),
   tool({ name: 'menu_purchase_preview_delivery_text', readOnly: true,
     schema: z.object({ purchase_id: z.string(), text: z.string() }),
     description: 'Match pasted delivery quantities to an order. Leer las cantidades de un albarán pegado.\nReturns lines in the order units and names to review. Pass the lines to menu_purchase_receive_batch to record the delivery.\nSinónimos: pegar entrega, leer albarán, rellenar recepción desde texto',
@@ -613,8 +614,8 @@ export const PURCHASE_TOOLS = [
       return { lines: [...quantities].map(([line_id, quantity]) => ({ line_id, quantity })), skipped: [...skipped] };
     } }),
   tool({ name: 'menu_purchase_receive_batch',
-    schema: z.object({ purchase_id: z.string(), lines: z.array(manualDeliveryLine).min(1), place: z.enum(PLACES).optional(), request_id: z.string().optional() }),
-    description: 'Record several received order lines together. Registrar varias líneas de una entrega.\nUpdates stock in the selected or usual pantry location and returns the receipt with links. Reuse request_id to recover a saved receipt.\nSinónimos: recibir pedido de una vez, recepción de varios artículos, entrada en despensa',
+    schema: z.object({ purchase_id: z.string(), lines: z.array(manualDeliveryLine).min(1), place: z.enum(PLACES).optional(), received_on: deliveryDay, request_id: z.string().optional() }),
+    description: 'Record several received order lines together. Registrar varias líneas de una entrega.\nUpdates stock and returns the receipt with links. Set received_on to use the delivery date for the inventory and history. Reuse request_id to recover the saved receipt.\nSinónimos: recibir pedido de una vez, recepción de varios artículos, entrada en despensa',
     run: recordManualDelivery }),
   tool({ name: 'receive_delivery_lines', idempotent: true, schema: z.object({
     ...envelope, payload: z.object({ shipment: familyRef, lines: z.array(quantityLine).min(1),

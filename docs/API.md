@@ -1248,7 +1248,7 @@ Phrases: dejar de esperar, reabrir línea del pedido, entrega cancelada
 
 Record a full or partial delivery for one order line. Registrar una entrega del pedido.
 
-Adds only the received quantity to the pantry in the original unit and updates the order.
+Adds the received quantity in the original unit and updates the order. Use received_on to record an earlier delivery date.
 
 *writes*
 
@@ -1257,6 +1257,7 @@ Adds only the received quantity to the pantry in the original unit and updates t
 | `line_id` | string | yes |  |
 | `quantity` | number | yes |  |
 | `purchase_id` | string | yes |  |
+| `received_on` | string | no |  |
 
 Phrases: recibir parte del pedido, apuntar entrega, llegaron unidades
 
@@ -1279,7 +1280,7 @@ Phrases: pegar entrega, leer albarán, rellenar recepción desde texto
 
 Record several received order lines together. Registrar varias líneas de una entrega.
 
-Updates stock in the selected or usual pantry location and returns the receipt with links. Reuse request_id to recover a saved receipt.
+Updates stock and returns the receipt with links. Set received_on to use the delivery date for the inventory and history. Reuse request_id to recover the saved receipt.
 
 *writes*
 
@@ -1288,6 +1289,7 @@ Updates stock in the selected or usual pantry location and returns the receipt w
 | `purchase_id` | string | yes |  |
 | `lines` | object[] | yes |  |
 | `place` | "nevera" \| "despensa" \| "congelador" | no |  |
+| `received_on` | string | no |  |
 | `request_id` | string | no |  |
 
 Phrases: recibir pedido de una vez, recepción de varios artículos, entrada en despensa

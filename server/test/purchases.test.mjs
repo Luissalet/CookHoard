@@ -308,6 +308,24 @@ test('a pasted delivery fills matching order quantities in their units without r
   assert.equal((await callTool('pantry_list')).total, 0);
 });
 
+test('a dated delivery shows the arrival day and dates new pantry stock without changing its recording time', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const order = await prepareOrder();
+  const input = {
+    purchase_id: order.id, request_id: 'sample-dated-delivery', received_on: '2026-09-07', place: 'nevera',
+    lines: [{ line_id: order.lines[0].line_id, quantity: 2 }],
+  };
+  const { receipt } = await callTool('menu_purchase_receive_batch', input);
+  assert.equal(receipt.received_on, input.received_on);
+  assert.equal(receipt.received_at.slice(0, 10), '2026-09-10');
+  assert.deepEqual((await callTool('menu_purchase_receive_batch', input)).receipt, receipt);
+  const [stock] = (await callTool('pantry_list')).items;
+  assert.deepEqual([stock.qty, stock.added_at], [2, input.received_on]);
+});
+
 test('receiving several lines updates the pantry once and keeps each ingredient link', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

@@ -143,7 +143,7 @@ export interface MenuPurchase {
   days: number[];
   lines: MenuPurchaseLine[];
   handoffs?: MenuPurchaseHandoff[];
-  receipts?: { request_id: string; received_at: string; revision: string; place?: Place; lines: { line_id: string; quantity: number }[] }[];
+  receipts?: { request_id: string; received_at: string; received_on?: string; revision: string; place?: Place; lines: { line_id: string; quantity: number }[] }[];
   tickets?: { ticket_id: string; lines: { ticket_line_id: string; line_id: string; quantity: number; paid_minor: number | null }[] }[];
   archive?: { uri: string; revision: number };
 }
