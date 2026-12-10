@@ -400,6 +400,33 @@ test('saving the merchant and reference lets shipment tracking reuse the native 
   assert.equal(calls[0].args.payload.order_ref, 'TEST-42');
 });
 
+test('package tracking reads allocations for the confirmed shipment and keeps the pantry untouched', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  const shipment = { uri: 'hoard://hermes/shipment/sample%20order', locator: 'purchase-lines', revision: 'r2' };
+  const parcel = { uri: 'hoard://hermes/shipment/sample-parcel', title: 'Fixture parcel' };
+  const hub = fakeHub({ calls: {
+    'hermes.track_purchase_lines': ({ request_id }) => ({ status: 'done', request_id, result: shipment, outputs: [], details: {} }),
+  } });
+  const order = await prepareOrder();
+  const { line_id } = order.lines[0];
+  const input = { purchase_id: order.id };
+  assert.deepEqual(await callTool('menu_purchase_tracking_packages', input), { shipment: null, packages: [] });
+  await callTool('menu_purchase_track', { ...input, currency: 'EUR', order_ref: 'FIRST',
+    project: { uri: 'hoard://atlas/project/sample', revision: 'r1' } });
+  const line = { line_id, unit: 'ud', quantity: 3, received: 2, remaining: 1 };
+  const detail = fakeHub({ calls: {
+    'hermes.shipment_purchase_lines': () => ({ order: { package_plans: [{ package: parcel, lines: [{ ...line, title: line_id }] }] } }),
+  } });
+  assert.deepEqual(await callTool('menu_purchase_tracking_packages', input), {
+    shipment, packages: [{ ...parcel, lines: [{ ...line, name: 'Manzana' }] }],
+  });
+  assert.equal(detail.log.calls.find(({ tool }) => tool === 'shipment_purchase_lines').args.shipment, 'sample order');
+  assert.equal(hub.log.calls.filter(({ tool }) => tool === 'shipment_purchase_lines').length, 0);
+  assert.equal((await callTool('pantry_list')).total, 0);
+});
+
 test('project candidates keep the reference and scope when tracking an order', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

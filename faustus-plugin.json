@@ -200,6 +200,7 @@
   ],
   "x-links": {
     "atlas": "select a family project for purchase tracking and reconciliation (atlas_projects)",
+    "hermes": "track purchases and read their package quantities (track_purchase_lines, shipment_purchase_lines)",
     "funes": "audio transcription for video recipes (scribe_import_file)",
     "links": "extract from saved links (read_link)",
     "kafka": "ticket OCR (doc_add_file), mail receipts (docs_list) and kitchen documents (doc_add_text, doc_get)",

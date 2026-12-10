@@ -4,6 +4,7 @@ import { useApp } from '../App.jsx';
 import { FamilySourceLink, familyReferenceHref } from '../family.js';
 import { ErrorNote, Field, Modal } from './ui.jsx';
 import { fmtDate, fmtMoney } from '../format.js';
+import PurchaseTracking from './PurchaseTracking.jsx';
 
 const blankRef = { uri: '', revision: '' };
 const defaultCurrency = 'EUR';
@@ -254,6 +255,8 @@ export default function PurchaseFamilyActions({ order, onUpdate, startReconcilia
         </li>;
       })}
     </ul>}
+    {order.handoffs.some(({ operation, status }) => operation === 'track_purchase_lines' && status === 'done')
+      && <PurchaseTracking purchaseId={order.id} />}
     {dialog && <Modal title={heading} onClose={() => setDialog(null)} closeLabel={t('close')}>
       <form className="form" onSubmit={submit}>
         <div className="two">

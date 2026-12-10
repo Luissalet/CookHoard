@@ -641,6 +641,28 @@ export const PURCHASE_TOOLS = [
       });
       return { projects };
     } }),
+  tool({ name: 'menu_purchase_tracking_packages', readOnly: true, openWorld: true,
+    schema: z.object({ purchase_id: z.string() }),
+    description: 'Read the package breakdown of a tracked order. Ver paquetes del pedido.\nReturns linked packages and the planned, received and outstanding quantities reported by shipment tracking.\nSinónimos: ver paquetes de compra, consultar entregas del seguimiento, ver reparto por envío',
+    run: async ({ purchase_id }) => {
+      const order = findPurchase(readKitchen(), purchase_id);
+      if (!order) fail('No se encuentra el pedido.', { status: 404 });
+      const shipment = order.handoffs?.findLast(({ operation, response }) =>
+        operation === 'track_purchase_lines' && response?.status === 'done')?.response.result;
+      const target = parseFamilyUri(shipment?.uri);
+      if (target?.kind !== 'shipment' || !target.id) return { shipment: null, packages: [] };
+      const answer = await callApp('hermes', 'shipment_purchase_lines', { shipment: target.id }, { timeoutMs: 5000 });
+      if (!answer.ok || !answer.result || !Object.hasOwn(answer.result, 'order')) {
+        fail('No se han podido consultar los paquetes del pedido.', { status: 503, code: 'purchase_packages_unavailable' });
+      }
+      const names = new Map(order.lines.map(({ line_id, name }) => [line_id, name]));
+      const packages = (answer.result.order?.package_plans ?? []).map(({ package: parcel, lines }) => ({
+        uri: parcel.uri, title: parcel.title || parcel.tracking_number,
+        lines: lines.map(({ line_id, title, quantity, unit, received, remaining }) =>
+          ({ line_id, name: names.get(line_id) ?? title, quantity, unit, received, remaining })),
+      }));
+      return { shipment, packages };
+    } }),
   tool({ name: 'menu_purchase_track', idempotent: true, openWorld: true,
     schema: z.object({ ...outbound, order_ref: z.string().trim().min(1).optional() }),
     description: 'Send a shopping or menu order to family shipment tracking. Seguir un pedido de la compra.\nUses the saved order reference if order_ref is omitted. Saves the shipment reference returned by the destination.\nSinónimos: seguir pedido, rastrear la compra, enviar líneas de compra',
