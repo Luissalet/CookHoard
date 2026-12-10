@@ -197,7 +197,8 @@ export const DOCUMENT_TOOLS = [
       });
       const store = order.source?.store;
       const origin = order.source?.uri;
-      const text = [title, `${labels[0]}: ${dates}`, ...(store ? [store] : []), rows.join('\n'),
+      const arrival = order.expected_on ? `${es ? 'Llegada prevista' : 'Expected delivery'}: ${order.expected_on}` : null;
+      const text = [title, `${labels[0]}: ${dates}`, ...(store ? [store] : []), ...(arrival ? [arrival] : []), rows.join('\n'),
         ...(origin ? [`${es ? 'Lista de origen' : 'Source list'}\n${origin}`] : []), `${labels[1]}\n${source_uri}`].join('\n\n');
       const result = await fileText(title, text);
       if (result.status !== 'filed') return result;

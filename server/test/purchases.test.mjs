@@ -160,6 +160,25 @@ test('Today links to open orders from both weeks and removes them after receipt'
   assert.deepEqual((await summary()).orders.map(({ id }) => id), [order.id]);
 });
 
+test('an expected delivery appears in Today after its menu week and can be cleared', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const order = await prepareOrder();
+  const input = { purchase_id: order.id, expected_on: '2026-10-02' };
+  const changed = await callTool('menu_purchase_set_expected_delivery', input);
+  assert.equal(changed.purchase.expected_on, input.expected_on);
+  assert.equal((await callTool('menu_purchase_set_expected_delivery', input)).purchase.revision, changed.purchase.revision);
+  assert.equal((await callTool('today_overview')).orders_pending.count, 0);
+
+  fixedClock('2026-10-03T10:00:00');
+  const [delivery] = (await callTool('today_overview')).orders_pending.orders;
+  assert.deepEqual([delivery.id, delivery.date, delivery.overdue], [order.id, input.expected_on, true]);
+  await callTool('menu_purchase_set_expected_delivery', { ...input, expected_on: null });
+  assert.equal((await callTool('today_overview')).orders_pending.count, 0);
+});
+
 test('listing menu orders separates pending and partial orders from received and closed ones', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

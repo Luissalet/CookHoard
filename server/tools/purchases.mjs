@@ -487,6 +487,21 @@ export const PURCHASE_TOOLS = [
       });
       return { purchase: purchaseView(state, findPurchase(state, purchase_id)), linked_lines: linked.length };
     } }),
+  tool({ name: 'menu_purchase_set_expected_delivery', idempotent: true,
+    schema: z.object({ purchase_id: z.string(), expected_on: z.iso.date().nullable() }),
+    description: 'Set or clear the expected delivery date for an order. Indicar la llegada prevista.\nUse null to clear the date. Upcoming and overdue open orders appear in Today.\nSinónimos: cambiar llegada, apuntar fecha de entrega, pedido atrasado',
+    run: ({ purchase_id, expected_on }) => {
+      const state = updateKitchen((current) => {
+        const order = findPurchase(current, purchase_id);
+        if (!order) fail('No se encuentra el pedido.', { status: 404 });
+        if ((order.expected_on ?? null) === expected_on) return null;
+        if (expected_on) order.expected_on = expected_on;
+        else delete order.expected_on;
+        order.revision += 1;
+        return current;
+      });
+      return { purchase: purchaseView(state, findPurchase(state, purchase_id)) };
+    } }),
   tool({ name: 'menu_purchase_set_line_closed', idempotent: true,
     schema: z.object({ purchase_id: z.string(), line_id: z.string(), closed: z.boolean() }),
     description: 'Close or reopen the outstanding part of an order line. Cerrar el resto de una línea.\nKeeps the ordered and received quantities. A closed remainder is no longer counted as incoming.\nSinónimos: dejar de esperar, reabrir línea del pedido, entrega cancelada',

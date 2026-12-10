@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 96 tools (35 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 97 tools (35 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -100,6 +100,7 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`menu_purchase_supplement`](#menu_purchase_supplement)
 - [`menu_purchase_ticket_candidates`](#menu_purchase_ticket_candidates)
 - [`menu_purchase_link_ticket`](#menu_purchase_link_ticket)
+- [`menu_purchase_set_expected_delivery`](#menu_purchase_set_expected_delivery)
 - [`menu_purchase_set_line_closed`](#menu_purchase_set_line_closed)
 - [`menu_purchase_receive`](#menu_purchase_receive)
 - [`menu_purchase_receive_batch`](#menu_purchase_receive_batch)
@@ -1175,6 +1176,21 @@ Uses matching applied lines once. Set already_received for a previously recorded
 | `already_received` | boolean | no | `false` |
 
 Phrases: asociar compra, aplicar ticket al pedido, importar entrega de un ticket
+
+### `menu_purchase_set_expected_delivery`
+
+Set or clear the expected delivery date for an order. Indicar la llegada prevista.
+
+Use null to clear the date. Upcoming and overdue open orders appear in Today.
+
+*writes, idempotent*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `purchase_id` | string | yes |  |
+| `expected_on` | string \| null | yes |  |
+
+Phrases: cambiar llegada, apuntar fecha de entrega, pedido atrasado
 
 ### `menu_purchase_set_line_closed`
 

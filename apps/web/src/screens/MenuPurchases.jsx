@@ -97,6 +97,9 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
   const [busy, setBusy] = useState(false);
   const [receiveError, setReceiveError] = useState(null);
   const [lineError, setLineError] = useState(null);
+  const [arrivalDraft, setArrivalDraft] = useState(null);
+  const [arrivalError, setArrivalError] = useState(null);
+  const expectedDate = arrivalDraft ?? order.expected_on ?? '';
   const shown = (amount, unit) => amount === null ? t('menu.status.check_stock') : `${fmtQty(amount, lang)} ${unit}`;
   const quantities = order.lines.flatMap(({ line_id }) => {
     const quantity = Number(amounts[line_id]);
@@ -134,6 +137,21 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
     }
   }
 
+  async function saveExpectedDate(date) {
+    setBusy(true);
+    setArrivalError(null);
+    try {
+      const { purchase } = await call('menu_purchase_set_expected_delivery', { purchase_id: order.id, expected_on: date || null });
+      onUpdate(purchase);
+      setArrivalDraft(null);
+      refreshCounts();
+    } catch (problem) {
+      setArrivalError(problem);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function setLineClosed(entry) {
     setBusy(true);
     setLineError(null);
@@ -152,6 +170,18 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
 
   return <div className="stack">
     <section className="card">
+    <ErrorNote error={arrivalError} t={t} />
+    <form className="actions" onSubmit={(event) => { event.preventDefault(); saveExpectedDate(expectedDate); }}>
+      <Field label={t('purchase.expectedDelivery')}>
+        <input type="date" value={expectedDate} disabled={busy} onChange={(event) => setArrivalDraft(event.target.value)} />
+      </Field>
+      <button type="submit" className="btn btn-small" disabled={busy || expectedDate === (order.expected_on ?? '')}>
+        {t('purchase.saveDeliveryDate')}
+      </button>
+      {order.expected_on && <button type="button" className="link" disabled={busy} onClick={() => saveExpectedDate(null)}>
+        {t('purchase.clearDeliveryDate')}
+      </button>}
+    </form>
     <ErrorNote error={lineError} t={t} />
     <div className="table-wrap">
       <table className="table purchase-lines">

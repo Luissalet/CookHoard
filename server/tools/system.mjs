@@ -70,13 +70,17 @@ export function todayView(state, { dinners = 3 } = {}) {
   const dow = (date.getDay() + 6) % 7;
   const planned = plan?.days?.[dow] ?? null;
   const cost = menuCost(state);
+  const through = addDays(next, 6);
   const pendingOrders = (state.menuPurchases ?? []).flatMap((order) => {
-    if (order.week !== week && order.week !== next) return [];
+    const expected = order.expected_on;
+    if (expected ? expected > through : !order.source && order.week !== week && order.week !== next) return [];
     const status = menuPurchaseStatus(order);
     if (!menuPurchaseOpen(status)) return [];
-    return [{ id: order.id, date: order.source?.date ?? addDays(order.week, order.days[0] - 1),
-      status, additional: Boolean(order.parent_id), ...(order.source ? { source: order.source } : {}) }];
-  }).sort((a, b) => a.date.localeCompare(b.date) || a.status.localeCompare(b.status));
+    return [{ id: order.id, date: expected ?? order.source?.date ?? addDays(order.week, order.days[0] - 1),
+      status, additional: Boolean(order.parent_id), ...(order.source ? { source: order.source } : {}),
+      ...(expected ? { expected_on: expected, overdue: expected < day } : {}) }];
+  }).sort((a, b) => Number(Boolean(b.expected_on)) - Number(Boolean(a.expected_on))
+    || a.date.localeCompare(b.date) || a.status.localeCompare(b.status));
   return { date: day, expiring, dinner: { options: dinner.options, leftovers: dinner.leftovers }, menu_today: planned ? { day: dow + 1, recipe_id: planned.recipeId, title: planned.title, servings: planned.servings ?? null } : null,
     menu_planned: !!plan, shopping_to_buy: state.shopping.filter(isShoppingPending).length, drafts_pending: state.drafts.length, review_queue: reviewQueue(state).length,
     orders_pending: { count: pendingOrders.length, orders: pendingOrders.slice(0, 3) },

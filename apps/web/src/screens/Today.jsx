@@ -37,9 +37,11 @@ export default function Today() {
   const orders = v?.orders_pending?.orders ?? [];
   const pending = v ? [
     ...orders.map((order) => ({ key: order.id,
-      text: order.source?.store ? t('today.storeOrder', { store: order.source.store })
-        : t(order.source ? 'today.shoppingOrder' : order.additional ? 'today.additionalOrder' : 'today.order', { date: fmtDate(order.date, lang) }),
-      to: ['shopping', 'orders', order.id], status: order.status })),
+      text: order.expected_on
+        ? t(order.source?.store ? 'today.storeDelivery' : 'today.orderDelivery', { store: order.source?.store, date: fmtDate(order.date, lang) })
+        : order.source?.store ? t('today.storeOrder', { store: order.source.store })
+          : t(order.source ? 'today.shoppingOrder' : order.additional ? 'today.additionalOrder' : 'today.order', { date: fmtDate(order.date, lang) }),
+      to: ['shopping', 'orders', order.id], status: order.status, overdue: order.overdue })),
     v.orders_pending?.count > orders.length ? { text: t('today.openOrders'), to: ['shopping', 'orders', 'filter', 'open'] } : null,
     v.drafts_pending ? { text: t('today.drafts', { n: v.drafts_pending }), to: ['import', 'drafts'] } : null,
     v.review_queue ? { text: t('today.review', { n: v.review_queue }), to: ['import', 'ticket'] } : null,
@@ -50,7 +52,10 @@ export default function Today() {
     {pending.length === 0 ? <Empty icon="check">{t('today.allclear')}</Empty> : (
       <ul className="rows">{pending.map((item) => <li key={item.key ?? item.text}>
         <button className="link" onClick={() => go(...item.to)}>{item.text}</button>
-        {item.status ? <Badge tone={item.status === 'partial' ? 'info' : 'neutral'}>{t(`purchase.orderStatus.${item.status}`)}</Badge> : <Icon name="right" size={16} />}
+        {item.status ? <div className="meta">
+          <Badge tone={item.status === 'partial' ? 'info' : 'neutral'}>{t(`purchase.orderStatus.${item.status}`)}</Badge>
+          {item.overdue && <Badge tone="warn">{t('today.overdueDelivery')}</Badge>}
+        </div> : <Icon name="right" size={16} />}
       </li>)}</ul>
     )}
   </section>;
