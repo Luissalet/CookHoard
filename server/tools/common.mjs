@@ -26,6 +26,12 @@ export const amountLeft = (total, covered) => Math.max(0, cleanAmount(cleanAmoun
 export const menuPurchaseLinePending = (line) => line.closed_pending ? 0 : amountLeft(line.quantity, line.received);
 export const menuPurchaseOpen = (status) => status === 'pending' || status === 'partial';
 
+export function purchaseMerchant(order) {
+  if (order.merchant) return order.merchant;
+  const previous = order.handoffs?.findLast(({ operation }) => operation === 'track_purchase_lines');
+  return { name: order.source?.store ?? '', reference: previous?.request.payload.order_ref ?? '' };
+}
+
 export function menuPurchaseStatus(order) {
   if (order.lines.every((line) => !amountLeft(line.quantity, line.received))) return 'received';
   if (!order.lines.some(menuPurchaseLinePending)) return 'closed';

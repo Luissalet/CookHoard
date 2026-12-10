@@ -29,7 +29,8 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
   const [dialog, setDialog] = useState(null);
   const [project, setProject] = useState(order.project ? { uri: familyReferenceHref(order.project), revision: order.project.revision } : blankRef);
   const [currency, setCurrency] = useState('EUR');
-  const [reference, setReference] = useState('');
+  const [reference, setReference] = useState(null);
+  const trackingReference = reference ?? order.merchant.reference;
   const [movement, setMovement] = useState(blankRef);
   const [document, setDocument] = useState(blankRef);
   const [ticketId, setTicketId] = useState('');
@@ -48,6 +49,7 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
     try {
       const { purchase } = await call(tool, { purchase_id: order.id, ...args });
       onUpdate(purchase);
+      if (tool === 'menu_purchase_track') setReference(null);
       setDialog(null);
     } catch (problem) {
       setError(problem.code === 'purchase_paid_quantity' ? new Error(t('purchase.paidQuantityError')) : problem);
@@ -62,7 +64,7 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
       const code = currency.trim().toUpperCase();
       const input = { project: enteredRef(project), currency: code };
       if (tracking) {
-        send('menu_purchase_track', { ...input, order_ref: reference });
+        send('menu_purchase_track', { ...input, order_ref: trackingReference });
         return;
       }
       const power = powerOfCurrency(code);
@@ -141,7 +143,7 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
           </div>
         </fieldset>)}
         <div className="two">
-          {tracking && <Field label={t('purchase.orderRef')}><input required value={reference} onChange={(event) => setReference(event.target.value)} /></Field>}
+          {tracking && <Field label={t('purchase.orderRef')}><input required value={trackingReference} onChange={(event) => setReference(event.target.value)} /></Field>}
           <Field label={t('purchase.currency')}><input required value={currency} onChange={(event) => {
             setCurrency(event.target.value);
             if (!tracking) setPayments({});

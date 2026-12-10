@@ -273,6 +273,26 @@ test('family deliveries apply two and one units once and preserve the exact save
   assert.deepEqual([stock.location, stock.qty], ['nevera', 3]);
 });
 
+test('saving the merchant and reference lets shipment tracking reuse the native order reference', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  const hub = fakeHub({ calls: {
+    'hermes.track_purchase_lines': ({ request_id }) => ({ status: 'done', request_id,
+      result: { uri: 'hoard://hermes/shipment/sample', revision: 'r1' }, outputs: [], details: {} }),
+  } });
+  const order = await prepareOrder();
+  const saved = await callTool('menu_purchase_set_merchant', { purchase_id: order.id, merchant_name: 'Fixture grove', order_ref: 'TEST-42' });
+  assert.deepEqual(saved.purchase.merchant, { name: 'Fixture grove', reference: 'TEST-42' });
+  assert.deepEqual((await callTool('menu_purchase_get', { purchase_id: order.id })).purchase.merchant, saved.purchase.merchant);
+  const input = { purchase_id: order.id, currency: 'EUR', project: { uri: 'hoard://atlas/project/sample', revision: 'r1' } };
+  const tracked = await callTool('menu_purchase_track', input);
+  assert.deepEqual((await callTool('menu_purchase_track', input)).delivery, tracked.delivery);
+  const calls = hub.log.calls.filter(({ tool }) => tool === 'track_purchase_lines');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].args.payload.order_ref, 'TEST-42');
+});
+
 test('tracking sends native order lines and recovers a confirmed shipment after a lost response', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

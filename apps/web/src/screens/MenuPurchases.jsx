@@ -9,6 +9,7 @@ import { useAsync } from '../hooks.js';
 import { Badge, Empty, ErrorNote, Field, Icon, PageHeader, Segmented, Spinner } from '../components/ui.jsx';
 import PurchaseFamilyActions from '../components/PurchaseFamilyActions.jsx';
 import PurchaseTicketLink from '../components/PurchaseTicketLink.jsx';
+import PurchaseMerchant from '../components/PurchaseMerchant.jsx';
 import PurchaseRemainder from '../components/PurchaseRemainder.jsx';
 
 export default function MenuPurchases({ id, focusedLine, status = 'all' }) {
@@ -26,9 +27,11 @@ export default function MenuPurchases({ id, focusedLine, status = 'all' }) {
   const orderPath = (filter) => filter === 'all' ? ['shopping', 'orders'] : ['shopping', 'orders', 'filter', filter];
   const orderStatus = (entry) => t(`purchase.orderStatus.${entry.status}`);
   const weekLabel = (week) => t('menu.week', { date: fmtDate(week, lang) });
-  const purchaseLabel = (entry) => entry.source
-    ? [entry.source.store || t('purchase.listOrder'), fmtDate(entry.source.date, lang)].join(' · ')
-    : weekLabel(entry.week);
+  const purchaseLabel = (entry, includeType = true) => {
+    const name = entry.merchant.name || (entry.source && includeType ? t('purchase.listOrder') : '');
+    const date = entry.source ? fmtDate(entry.source.date, lang) : weekLabel(entry.week);
+    return [name, date, entry.merchant.reference].filter(Boolean).join(' · ');
+  };
   const arrival = useFamilyArrival(route.fromFamily && Boolean(id) && !focusedLine, order && purchaseLabel(order), (title) => toast(t('family.arrived', { title })));
   const archiveIsCurrent = order?.archive && order.archive.revision === order.revision;
 
@@ -52,7 +55,7 @@ export default function MenuPurchases({ id, focusedLine, status = 'all' }) {
       <Icon name="left" size={16} />{t(id ? 'purchase.orders' : 'shopping')}
     </button>
     <PageHeader title={t(id ? (order?.source ? 'purchase.listOrder' : 'purchase.title') : 'purchase.orders')}
-      sub={order ? `${purchaseLabel(order)} · ${orderStatus(order)}` : ''} arrivalRef={arrival}>
+      sub={order ? `${purchaseLabel(order, false)} · ${orderStatus(order)}` : ''} arrivalRef={arrival}>
       {order?.menu_date && <button className="btn" onClick={() => go('menu', 'date', order.menu_date)}>{t('purchase.openMenu')}</button>}
       {order?.source?.kind === 'shopping' && <button className="btn" onClick={() => go('shopping')}>{t('purchase.openList')}</button>}
       {id && <button className="btn" onClick={data.reload} disabled={data.loading}>{t('purchase.refresh')}</button>}
@@ -169,6 +172,7 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
   }
 
   return <div className="stack">
+    <PurchaseMerchant order={order} onUpdate={onUpdate} />
     <section className="card">
     <ErrorNote error={arrivalError} t={t} />
     <form className="actions" onSubmit={(event) => { event.preventDefault(); saveExpectedDate(expectedDate); }}>

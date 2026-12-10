@@ -135,6 +135,7 @@ export interface MenuPurchase {
   parent_id?: string;
   source?: { kind: 'shopping'; date: string; store?: string } | { kind: 'document'; date: string; uri: string };
   expected_on?: string;
+  merchant?: { name: string; reference: string };
   revision: number;
   week: string;
   days: number[];

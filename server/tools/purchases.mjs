@@ -4,7 +4,7 @@ import { now, nowIso, today } from '../clock.mjs';
 import { callApp } from '../hub.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { parse as parseFamilyUri } from '../hoard-commons/fam-open.js';
-import { amountLeft, cleanAmount, fail, freshWeek, lexOf, menuPurchaseLinePending, menuPurchaseOpen, menuPurchaseStatus, menuWeek, menuWeekArg, nameOf, tool, z } from './common.mjs';
+import { amountLeft, cleanAmount, fail, freshWeek, lexOf, menuPurchaseLinePending, menuPurchaseOpen, menuPurchaseStatus, menuWeek, menuWeekArg, nameOf, purchaseMerchant, tool, z } from './common.mjs';
 import { menuPreview } from './menu-shopping.mjs';
 
 const compatibleAmount = (quantity, from, to) => addQuantities({ quantity: 0, unit: to }, { quantity, unit: from })?.quantity ?? null;
@@ -67,7 +67,7 @@ function purchaseView(state, order) {
   const rootId = order.parent_id ?? order.id;
   const related_orders = (state.menuPurchases ?? []).filter((entry) => entry.id !== order.id && (entry.id === rootId || entry.parent_id === rootId))
     .map((entry) => ({ id: entry.id, original: entry.id === rootId, status: menuPurchaseStatus(entry) }));
-  return { ...order, uri: purchaseUri(order.id), status: menuPurchaseStatus(order), menu_date, deliveries, receipts, handoffs, project, tickets, related_orders, lines: order.lines.map((line) => {
+  return { ...order, uri: purchaseUri(order.id), status: menuPurchaseStatus(order), merchant: purchaseMerchant(order), menu_date, deliveries, receipts, handoffs, project, tickets, related_orders, lines: order.lines.map((line) => {
     const stock = findStock(state, line.ingredient_id);
     const available = !stock?.checked ? 0 : stock.qty == null ? null : compatibleAmount(stock.qty, stock.unit, line.unit);
     const outstanding = unpaidQuantity(order, line);
@@ -491,6 +491,22 @@ export const PURCHASE_TOOLS = [
       });
       return { purchase: purchaseView(state, findPurchase(state, purchase_id)), linked_lines: linked.length };
     } }),
+  tool({ name: 'menu_purchase_set_merchant', idempotent: true,
+    schema: z.object({ purchase_id: z.string(), merchant_name: z.string().trim().optional(), order_ref: z.string().trim().optional() }),
+    description: 'Save the merchant name and order reference. Guardar proveedor y referencia del pedido.\nUse an empty string to clear a field. Tracking can reuse the saved reference.\nSinónimos: editar datos del pedido, tienda del pedido, referencia de proveedor',
+    run: ({ purchase_id, merchant_name, order_ref }) => {
+      const state = updateKitchen((current) => {
+        const order = findPurchase(current, purchase_id);
+        if (!order) fail('No se encuentra el pedido.', { status: 404 });
+        const previous = purchaseMerchant(order);
+        const merchant = { name: merchant_name ?? previous.name, reference: order_ref ?? previous.reference };
+        if (merchant.name === previous.name && merchant.reference === previous.reference) return null;
+        order.merchant = merchant;
+        order.revision += 1;
+        return current;
+      });
+      return { purchase: purchaseView(state, findPurchase(state, purchase_id)) };
+    } }),
   tool({ name: 'menu_purchase_set_expected_delivery', idempotent: true,
     schema: z.object({ purchase_id: z.string(), expected_on: z.iso.date().nullable() }),
     description: 'Set or clear the expected delivery date for an order. Indicar la llegada prevista.\nUse null to clear the date. Upcoming and overdue open orders appear in Today.\nSinónimos: cambiar llegada, apuntar fecha de entrega, pedido atrasado',
@@ -538,12 +554,21 @@ export const PURCHASE_TOOLS = [
     description: 'Read the saved receipt for a family delivery request. Consultar recepción de familia.\nReturns the original result, outputs and applied lines, or status missing if it was never saved.\nSinónimos: consultar entrega, recuperar resultado de entrega, estado de recepción',
     run: ({ request_id }) => findDelivery(readKitchen(), request_id)?.response ?? { status: 'missing', request_id } }),
   tool({ name: 'menu_purchase_track', idempotent: true, openWorld: true,
-    schema: z.object({ ...outbound, order_ref: z.string().trim().min(1) }),
-    description: 'Send a menu order to family shipment tracking. Seguir un pedido de la compra.\nSends ordered amounts, original units and stable line addresses. Saves the shipment reference returned by the destination.\nSinónimos: seguir pedido, rastrear la compra, enviar líneas de compra',
-    run: (input) => startHandoff('track_purchase_lines', input, [input.currency, input.order_ref], (order) => ({
-      currency: input.currency, order_ref: input.order_ref,
-      lines: order.lines.map((line) => ({ line_id: line.line_id, item: purchaseItemRef(order, line), quantity: line.quantity, unit: line.unit })),
-    })) }),
+    schema: z.object({ ...outbound, order_ref: z.string().trim().min(1).optional() }),
+    description: 'Send a shopping or menu order to family shipment tracking. Seguir un pedido de la compra.\nUses the saved order reference if order_ref is omitted. Saves the shipment reference returned by the destination.\nSinónimos: seguir pedido, rastrear la compra, enviar líneas de compra',
+    run: (input) => {
+      let reference = input.order_ref;
+      if (!reference) {
+        const order = findPurchase(readKitchen(), input.purchase_id);
+        if (!order) fail('No se encuentra el pedido.', { status: 404 });
+        reference = purchaseMerchant(order).reference;
+        if (!reference) fail('Indica la referencia de pedido de la tienda.', { code: 'purchase_order_ref' });
+      }
+      return startHandoff('track_purchase_lines', input, [input.currency, reference], (order) => ({
+        currency: input.currency, order_ref: reference,
+        lines: order.lines.map((line) => ({ line_id: line.line_id, item: purchaseItemRef(order, line), quantity: line.quantity, unit: line.unit })),
+      }));
+    } }),
   tool({ name: 'menu_purchase_reconcile', idempotent: true, openWorld: true,
     schema: z.object({ ...outbound, movement: familyRef, document: familyRef.optional(), ticket_id: z.string().optional(), lines: z.array(paymentLine).min(1) }),
     description: 'Send paid and received order lines for reconciliation. Conciliar la compra pagada.\nUse integer minor currency units. Set ticket_id to attach a linked receipt, or pass document directly. Saves the movement reference confirmed by the destination.\nSinónimos: conciliar pedido, encajar pago, asociar compra al movimiento',

@@ -8,7 +8,7 @@ import { detectTools } from '../media.mjs';
 import { serviceAvailable } from '../hoard-commons/fam-services.js';
 import { schedulerStatus } from '../scheduler.mjs';
 import { version } from '../version.mjs';
-import { z, tool, recipesOf, freshWeek, menuPurchaseOpen, menuPurchaseStatus } from './common.mjs';
+import { z, tool, recipesOf, freshWeek, menuPurchaseOpen, menuPurchaseStatus, purchaseMerchant } from './common.mjs';
 import { reviewQueue } from '../tickets.mjs';
 import { menuCost } from './costs.mjs';
 
@@ -76,8 +76,10 @@ export function todayView(state, { dinners = 3 } = {}) {
     if (expected ? expected > through : !order.source && order.week !== week && order.week !== next) return [];
     const status = menuPurchaseStatus(order);
     if (!menuPurchaseOpen(status)) return [];
+    const merchant = purchaseMerchant(order);
     return [{ id: order.id, date: expected ?? order.source?.date ?? addDays(order.week, order.days[0] - 1),
       status, additional: Boolean(order.parent_id), ...(order.source ? { source: order.source } : {}),
+      ...(merchant.name ? { merchant_name: merchant.name } : {}),
       ...(expected ? { expected_on: expected, overdue: expected < day } : {}) }];
   }).sort((a, b) => Number(Boolean(b.expected_on)) - Number(Boolean(a.expected_on))
     || a.date.localeCompare(b.date) || a.status.localeCompare(b.status));

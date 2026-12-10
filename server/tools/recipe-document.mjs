@@ -4,7 +4,7 @@ import { callApp, emit } from '../hub.mjs';
 import { parse as parseFamilyUri } from '../hoard-commons/fam-open.js';
 import { recipeUri } from '../related.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
-import { amountLeft, archiveMenuRevision, archiveMenuSnapshot, copyMenuDays, fail, freshWeek, ingredientRef, menuWeek, menuWeekArg, nameOf, recipesOf, tool, z } from './common.mjs';
+import { amountLeft, archiveMenuRevision, archiveMenuSnapshot, copyMenuDays, fail, freshWeek, ingredientRef, menuWeek, menuWeekArg, nameOf, purchaseMerchant, recipesOf, tool, z } from './common.mjs';
 import { importShoppingText, shoppingEntries, shoppingView } from './pantry.mjs';
 import { findPurchase, prepareShoppingPurchase, purchaseUri } from './purchases.mjs';
 
@@ -195,10 +195,11 @@ export const DOCUMENT_TOOLS = [
         return `- ${line.name} · ${labels[2]}: ${amount(line.quantity)} · ${labels[3]}: ${amount(line.received)}` +
           (closed ? ` · ${es ? 'No llegará' : 'Not coming'}: ${amount(closed)}` : '');
       });
-      const store = order.source?.store;
+      const { name: store, reference } = purchaseMerchant(order);
       const origin = order.source?.uri;
       const arrival = order.expected_on ? `${es ? 'Llegada prevista' : 'Expected delivery'}: ${order.expected_on}` : null;
-      const text = [title, `${labels[0]}: ${dates}`, ...(store ? [store] : []), ...(arrival ? [arrival] : []), rows.join('\n'),
+      const text = [title, `${labels[0]}: ${dates}`, ...(store ? [store] : []),
+        ...(reference ? [`${es ? 'Referencia del pedido' : 'Order reference'}: ${reference}`] : []), ...(arrival ? [arrival] : []), rows.join('\n'),
         ...(origin ? [`${es ? 'Lista de origen' : 'Source list'}\n${origin}`] : []), `${labels[1]}\n${source_uri}`].join('\n\n');
       const result = await fileText(title, text);
       if (result.status !== 'filed') return result;
