@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { PLACES, SHOP_UNITS, addDays, addQuantities, canonicalUnit, isoDay, isShoppingPending, knownId, purchaseAmounts, setPantryItem } from '@cookhoard/core';
+import { PLACES, SHOP_UNITS, addDays, addQuantities, canonicalUnit, fold, isoDay, isShoppingPending, knownId, purchaseAmounts, setPantryItem } from '@cookhoard/core';
 import { now, nowIso, today } from '../clock.mjs';
 import { callApp } from '../hub.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
@@ -400,12 +400,20 @@ export const PURCHASE_TOOLS = [
       });
     }) }),
 
-  tool({ name: 'menu_purchase_list', readOnly: true, schema: z.object({ status: z.enum(['open', 'finished']).optional() }),
-    description: 'List orders prepared from the menu or shopping list. Consultar pedidos.\nFilter open or finished orders by status and see ordered, received and missing quantities.\nSinónimos: ver pedidos de cocina, compras pedidas, pedidos pendientes',
-    run: ({ status }) => {
+  tool({ name: 'menu_purchase_list', readOnly: true,
+    schema: z.object({ status: z.enum(['open', 'finished']).optional(), query: z.string().trim().optional() }),
+    description: 'List orders prepared from the menu or shopping list. Consultar pedidos.\nFilter open or finished orders and find them by merchant, reference or ingredient.\nSinónimos: ver pedidos de cocina, buscar compras pedidas, pedidos pendientes',
+    run: ({ status, query }) => {
       const state = readKitchen();
-      const orders = (state.menuPurchases ?? []).toReversed();
-      const visible = status ? orders.filter((order) => menuPurchaseOpen(menuPurchaseStatus(order)) === (status === 'open')) : orders;
+      const terms = fold(query).split(' ').filter(Boolean);
+      const visible = (state.menuPurchases ?? []).toReversed().filter((order) => {
+        if (status && menuPurchaseOpen(menuPurchaseStatus(order)) !== (status === 'open')) return false;
+        if (!terms.length) return true;
+        const { name, reference } = purchaseMerchant(order);
+        const searchable = fold([name, reference, order.week, order.source?.date, order.expected_on,
+          ...order.lines.map((line) => line.name)].join(' '));
+        return terms.every((term) => searchable.includes(term));
+      });
       return { purchases: visible.map((order) => purchaseView(state, order)) };
     } }),
   tool({ name: 'menu_purchase_get', readOnly: true, schema: z.object({ purchase_id: z.string() }),

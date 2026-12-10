@@ -230,6 +230,26 @@ test('listing menu orders separates pending and partial orders from received and
   assert.deepEqual(await list('finished'), [[received.id, 'received'], [closed.id, 'closed']]);
 });
 
+test('order search combines merchant, reference and ingredient without accents and respects status', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  await callTool('shopping_import_text', { text: '1 kg arroz\n2 kg patata' });
+  const shopping = (await callTool('shopping_list')).sections.flatMap(({ items }) => items);
+  const rice = shopping.find(({ name }) => name === 'Arroz');
+  const potato = shopping.find(({ name }) => name === 'Patata');
+  const { purchase: open } = await callTool('shopping_purchase_prepare', { ingredient_ids: [rice.ingredient_id], store: 'Álamo' });
+  const { purchase: closed } = await callTool('shopping_purchase_prepare', { ingredient_ids: [potato.ingredient_id], store: 'Álamo' });
+  await callTool('menu_purchase_set_merchant', { purchase_id: open.id, order_ref: 'TEST-42' });
+  await callTool('menu_purchase_set_line_closed', { purchase_id: closed.id, line_id: closed.lines[0].line_id, closed: true });
+
+  const search = async (input) => (await callTool('menu_purchase_list', input)).purchases.map(({ id }) => id);
+  assert.deepEqual(await search({ query: 'alamo TEST-42 arroz' }), [open.id]);
+  assert.deepEqual(await search({ status: 'finished', query: 'alamo' }), [closed.id]);
+  assert.deepEqual(await search({ status: 'finished', query: 'arroz' }), []);
+});
+
 test('an imported receipt credits its order once, keeps pantry stock and prefills payment', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

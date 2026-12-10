@@ -85,6 +85,7 @@ details > summary { cursor: pointer; color: var(--hoard-text-muted); margin-bott
 .badge-warn { color: var(--hoard-warning); border-color: color-mix(in srgb, var(--hoard-warning) 45%, transparent); background: color-mix(in srgb, var(--hoard-warning) 12%, transparent); }
 .badge-danger { color: var(--hoard-danger); border-color: color-mix(in srgb, var(--hoard-danger) 50%, transparent); background: color-mix(in srgb, var(--hoard-danger) 12%, transparent); }
 .badge-info { color: var(--hoard-info); border-color: color-mix(in srgb, var(--hoard-info) 45%, transparent); background: color-mix(in srgb, var(--hoard-info) 12%, transparent); }
+.purchase-search { max-width: 32rem; margin-bottom: 12px; }
 .segmented { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--hoard-border); border-radius: var(--hoard-radius); background: var(--hoard-sunken); margin-bottom: 14px; max-width: 100%; overflow-x: auto; }
 .field .segmented { margin-bottom: 0; align-self: flex-start; }
 .segmented button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 14px; border: 0; border-radius: 6px; background: transparent; color: var(--hoard-text-muted); cursor: pointer; font-weight: 500; white-space: nowrap; }

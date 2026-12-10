@@ -1096,15 +1096,16 @@ Phrases: pedir la lista, preparar pedido de una tienda, comprar por pedido
 
 List orders prepared from the menu or shopping list. Consultar pedidos.
 
-Filter open or finished orders by status and see ordered, received and missing quantities.
+Filter open or finished orders and find them by merchant, reference or ingredient.
 
 *read-only*
 
 | Argument | Type | Required | Default |
 | --- | --- | --- | --- |
 | `status` | "open" \| "finished" | no |  |
+| `query` | string | no |  |
 
-Phrases: ver pedidos de cocina, compras pedidas, pedidos pendientes
+Phrases: ver pedidos de cocina, buscar compras pedidas, pedidos pendientes
 
 ### `menu_purchase_get`
 

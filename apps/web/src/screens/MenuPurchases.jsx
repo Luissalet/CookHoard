@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { PLACES } from '@cookhoard/core';
 import { call } from '../api.js';
 import { useApp } from '../App.jsx';
@@ -12,19 +12,33 @@ import PurchaseTicketLink from '../components/PurchaseTicketLink.jsx';
 import PurchaseMerchant from '../components/PurchaseMerchant.jsx';
 import PurchaseRemainder from '../components/PurchaseRemainder.jsx';
 
-export default function MenuPurchases({ id, focusedLine, status = 'all' }) {
+export default function MenuPurchases({ id, focusedLine, status = 'all', initialQuery = '' }) {
   const { go, lang, route, t, toast } = useApp();
   const [archiving, setArchiving] = useState(false);
   const [archiveError, setArchiveError] = useState(null);
+  const [search, setSearch] = useState(initialQuery);
+  const [query, setQuery] = useState(initialQuery);
+  useEffect(() => {
+    setSearch(initialQuery);
+    setQuery(initialQuery);
+  }, [initialQuery]);
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(search.trim()), 180);
+    return () => clearTimeout(timer);
+  }, [search]);
   const data = useAsync(async () => {
     if (id) return call('menu_purchase_get', { purchase_id: id });
-    const result = await call('menu_purchase_list', status === 'all' ? {} : { status });
-    return { ...result, status };
-  }, [id, status]);
+    const result = await call('menu_purchase_list', { ...(status === 'all' ? {} : { status }), query });
+    return { ...result, status, query };
+  }, [id, query, status]);
   useCopilotRefresh(data.reload);
   const order = data.data?.purchase;
-  const orders = data.data?.status === status ? data.data.purchases : null;
-  const orderPath = (filter) => filter === 'all' ? ['shopping', 'orders'] : ['shopping', 'orders', 'filter', filter];
+  const waitingForSearch = search.trim() !== query;
+  const orders = !waitingForSearch && data.data?.status === status && data.data.query === query ? data.data.purchases : null;
+  const orderPath = (filter, term = '') => {
+    if (term) return ['shopping', 'orders', 'filter', filter, 'search', term];
+    return filter === 'all' ? ['shopping', 'orders'] : ['shopping', 'orders', 'filter', filter];
+  };
   const orderStatus = (entry) => t(`purchase.orderStatus.${entry.status}`);
   const weekLabel = (week) => t('menu.week', { date: fmtDate(week, lang) });
   const purchaseLabel = (entry, includeType = true) => {
@@ -51,7 +65,7 @@ export default function MenuPurchases({ id, focusedLine, status = 'all' }) {
   }
 
   return <>
-    <button className="link back" onClick={() => id ? go(...orderPath(status)) : go('shopping')}>
+    <button className="link back" onClick={() => id ? go(...orderPath(status, initialQuery)) : go('shopping')}>
       <Icon name="left" size={16} />{t(id ? 'purchase.orders' : 'shopping')}
     </button>
     <PageHeader title={t(id ? (order?.source ? 'purchase.listOrder' : 'purchase.title') : 'purchase.orders')}
@@ -72,14 +86,21 @@ export default function MenuPurchases({ id, focusedLine, status = 'all' }) {
     </p>}
     <ErrorNote error={archiveError} onRetry={archive} t={t} />
     <ErrorNote error={data.error} onRetry={data.reload} t={t} />
-    {!id && <Segmented label={t('purchase.orders')} value={status} onChange={(filter) => go(...orderPath(filter))}
-      options={['all', 'open', 'finished'].map((value) => ({ value, label: t(`purchase.filter.${value}`) }))} />}
-    {!(order || orders) && data.loading && <Spinner label={t('loading')} />}
+    {!id && <>
+      <div className="purchase-search">
+        <Field label={t('purchase.search')}>
+          <input type="search" value={search} placeholder={t('purchase.searchHint')} onChange={(event) => setSearch(event.target.value)} />
+        </Field>
+      </div>
+      <Segmented label={t('purchase.orders')} value={status} onChange={(filter) => go(...orderPath(filter, search.trim()))}
+        options={['all', 'open', 'finished'].map((value) => ({ value, label: t(`purchase.filter.${value}`) }))} />
+    </>}
+    {!(order || orders) && (data.loading || waitingForSearch) && <Spinner label={t('loading')} />}
     {order && <MenuPurchaseDetail key={order.id} order={order} focusedLine={focusedLine} onUpdate={(purchase) => data.setData({ purchase })} />}
     {orders && (orders.length ? <ul className="rows card">
       {orders.map((entry) => <li key={entry.id}>
         <div>
-          <button className="link" onClick={() => go(...orderPath(status), entry.id)}>
+          <button className="link" onClick={() => go(...orderPath(status, query), entry.id)}>
             {purchaseLabel(entry)}
             {!entry.source && ` · ${entry.days.map((day) => t(`day.${day}`)).join(', ')}`}
             {entry.parent_id && ` · ${t('purchase.additional')}`}
@@ -88,7 +109,7 @@ export default function MenuPurchases({ id, focusedLine, status = 'all' }) {
         </div>
         <Badge tone={entry.status === 'received' ? 'ok' : entry.status === 'closed' ? 'neutral' : 'info'}>{orderStatus(entry)}</Badge>
       </li>)}
-    </ul> : <Empty icon="shopping">{t(status === 'all' ? 'purchase.empty' : `purchase.empty.${status}`)}</Empty>)}
+    </ul> : <Empty icon="shopping">{t(query ? 'purchase.searchEmpty' : status === 'all' ? 'purchase.empty' : `purchase.empty.${status}`)}</Empty>)}
   </>;
 }
 
