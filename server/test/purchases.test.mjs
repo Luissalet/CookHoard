@@ -268,6 +268,25 @@ test('an imported receipt credits its order once, keeps pantry stock and prefill
   assert.equal((await callTool('pantry_list')).items[0].qty, 3);
 });
 
+test('a pasted delivery fills matching order quantities in their units without recording stock', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const order = await prepareOrder([{ name: 'arroz', quantity: 200, unit: 'g' }, { name: 'manzana', quantity: 1.5, unit: 'ud' }]);
+  const rice = order.lines.find(({ name }) => name === 'Arroz');
+  const apple = order.lines.find(({ name }) => name === 'Manzana');
+  const result = await callTool('menu_purchase_preview_delivery_text', {
+    purchase_id: order.id, text: '0,2 kg de arroz\n[x] Manzana · 1 ud\n1 manzana\n3 L arroz\n2 ud cebolla',
+  });
+  assert.deepEqual(result, {
+    lines: [{ line_id: rice.line_id, quantity: 200 }, { line_id: apple.line_id, quantity: 2 }],
+    skipped: ['arroz', 'cebolla'],
+  });
+  assert.deepEqual((await callTool('menu_purchase_get', { purchase_id: order.id })).purchase.lines, order.lines);
+  assert.equal((await callTool('pantry_list')).total, 0);
+});
+
 test('receiving several lines updates the pantry once and keeps each ingredient link', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

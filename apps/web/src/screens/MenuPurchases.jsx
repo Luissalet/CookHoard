@@ -116,6 +116,8 @@ export default function MenuPurchases({ id, focusedLine, status = 'all', initial
 function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
   const { lang, t, toast, refreshCounts } = useApp();
   const [amounts, setAmounts] = useState({});
+  const [pastedDelivery, setPastedDelivery] = useState('');
+  const [pasteResult, setPasteResult] = useState(null);
   const [place, setPlace] = useState('');
   const requestId = useRef(null);
   const [busy, setBusy] = useState(false);
@@ -152,10 +154,29 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
       });
       onUpdate(purchase);
       changeAmounts({});
+      setPasteResult(null);
       refreshCounts();
       toast(t('purchase.receivedOk'));
     } catch (problem) {
       setReceiveError(problem.code === 'purchase_unit' ? new Error(t('purchase.unitError')) : problem);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function fillFromText() {
+    setBusy(true);
+    setReceiveError(null);
+    setPasteResult(null);
+    try {
+      const result = await call('menu_purchase_preview_delivery_text', { purchase_id: order.id, text: pastedDelivery });
+      if (result.lines.length) {
+        const filled = Object.fromEntries(result.lines.map(({ line_id, quantity }) => [line_id, quantity]));
+        changeAmounts({ ...amounts, ...filled });
+      }
+      setPasteResult(result);
+    } catch (problem) {
+      setReceiveError(problem);
     } finally {
       setBusy(false);
     }
@@ -234,6 +255,26 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine }) {
     <form className="form" onSubmit={receive}>
       <h2>{t('purchase.record')}</h2>
       <ErrorNote error={receiveError} t={t} />
+      <details>
+        <summary>{t('purchase.pasteDelivery')}</summary>
+        <div className="form">
+          <Field label={t('purchase.deliveryText')} hint={t('purchase.deliveryTextHint')}>
+            <textarea rows="4" value={pastedDelivery} disabled={busy} onChange={(event) => {
+              setPastedDelivery(event.target.value);
+              setPasteResult(null);
+            }} />
+          </Field>
+          <div className="actions">
+            <button type="button" className="btn btn-small" onClick={fillFromText} disabled={busy || !pastedDelivery.trim()}>
+              {t('purchase.fillFromText')}
+            </button>
+          </div>
+          {pasteResult && <p className="small" role="status">
+            {t(pasteResult.lines.length ? 'purchase.deliveryFilled' : 'purchase.deliveryNoMatches', { count: pasteResult.lines.length })}
+            {pasteResult.skipped.length > 0 && ` ${t('purchase.deliverySkipped', { names: pasteResult.skipped.join(', ') })}`}
+          </p>}
+        </div>
+      </details>
       <div className="two">
         {order.lines.map((line) => <Field key={line.line_id} label={`${line.name} (${line.unit})`}>
           <input type="number" min="0" step="any" placeholder="0" disabled={busy}

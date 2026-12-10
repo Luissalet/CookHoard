@@ -1,11 +1,12 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { PLACES, SHOP_UNITS, addDays, addQuantities, canonicalUnit, fold, isoDay, isShoppingPending, knownId, purchaseAmounts, setPantryItem } from '@cookhoard/core';
+import { PLACES, SHOP_UNITS, addDays, addQuantities, canonicalUnit, fold, isoDay, isShoppingPending, knownId, purchaseAmounts, resolveName, setPantryItem } from '@cookhoard/core';
 import { now, nowIso, today } from '../clock.mjs';
 import { callApp } from '../hub.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { parse as parseFamilyUri } from '../hoard-commons/fam-open.js';
 import { amountLeft, cleanAmount, fail, freshWeek, lexOf, menuPurchaseLinePending, menuPurchaseOpen, menuPurchaseStatus, menuWeek, menuWeekArg, nameOf, purchaseMerchant, tool, z } from './common.mjs';
 import { menuPreview } from './menu-shopping.mjs';
+import { shoppingEntries } from './pantry.mjs';
 
 const compatibleAmount = (quantity, from, to) => addQuantities({ quantity: 0, unit: to }, { quantity, unit: from })?.quantity ?? null;
 const findStock = (state, id) => state.shopping.find(({ ingredientId }) => ingredientId === id);
@@ -548,6 +549,29 @@ export const PURCHASE_TOOLS = [
   tool({ name: 'menu_purchase_receive', schema: manualDeliveryLine.extend({ purchase_id: z.string() }),
     description: 'Record a full or partial delivery for one order line. Registrar una entrega del pedido.\nAdds only the received quantity to the pantry in the original unit and updates the order.\nSinónimos: recibir parte del pedido, apuntar entrega, llegaron unidades',
     run: ({ purchase_id, ...line }) => ({ purchase: recordManualDelivery({ purchase_id, lines: [line] }).purchase }) }),
+  tool({ name: 'menu_purchase_preview_delivery_text', readOnly: true,
+    schema: z.object({ purchase_id: z.string(), text: z.string() }),
+    description: 'Match pasted delivery quantities to an order. Leer las cantidades de un albarán pegado.\nReturns lines in the order units and names to review. Pass the lines to menu_purchase_receive_batch to record the delivery.\nSinónimos: pegar entrega, leer albarán, rellenar recepción desde texto',
+    run: ({ purchase_id, text }) => {
+      const state = readKitchen();
+      const order = findPurchase(state, purchase_id);
+      if (!order) fail('No se encuentra el pedido.', { status: 404 });
+      const lex = lexOf(state);
+      const byId = new Map(order.lines.map((line) => [line.ingredient_id, line]));
+      const byName = new Map(order.lines.map((line) => [fold(line.name), line]));
+      const quantities = new Map();
+      const skipped = new Set();
+      for (const { name, qty, unit } of shoppingEntries(text, { includeChecked: true })) {
+        const line = byName.get(fold(name)) ?? byId.get(name) ?? byId.get(resolveName(name, lex).id);
+        const quantity = line && qty ? compatibleAmount(qty, unit, line.unit) : null;
+        if (!(quantity > 0)) {
+          skipped.add(name);
+          continue;
+        }
+        quantities.set(line.line_id, cleanAmount((quantities.get(line.line_id) ?? 0) + quantity));
+      }
+      return { lines: [...quantities].map(([line_id, quantity]) => ({ line_id, quantity })), skipped: [...skipped] };
+    } }),
   tool({ name: 'menu_purchase_receive_batch',
     schema: z.object({ purchase_id: z.string(), lines: z.array(manualDeliveryLine).min(1), place: z.enum(PLACES).optional(), request_id: z.string().optional() }),
     description: 'Record several received order lines together. Registrar varias líneas de una entrega.\nUpdates stock in the selected or usual pantry location and returns the receipt with links. Reuse request_id to recover a saved receipt.\nSinónimos: recibir pedido de una vez, recepción de varios artículos, entrada en despensa',

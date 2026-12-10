@@ -18,12 +18,12 @@ const unit = '(kg|g|ml|l|ud|uds|unidades?|raci[oó]n(?:es)?|servings?)';
 const amountLast = new RegExp(`^(.+?)[,;·]\\s*${amount}\\s*${unit}?$`, 'i');
 const amountFirst = new RegExp(`^${amount}\\s*${unit}?\\s+(?:de\\s+)?(.+)$`, 'i');
 
-export function shoppingEntries(text) {
+export function shoppingEntries(text, { includeChecked = false } = {}) {
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const checklist = lines.some((line) => checkbox.test(line));
+  const checklist = !includeChecked && lines.some((line) => checkbox.test(line));
   return lines.flatMap((line) => {
     const box = checkbox.exec(line);
-    if (box?.[1].toLowerCase() === 'x' || (checklist && !box) || /^#{1,6}\s|^hoard:\/\//.test(line)) return [];
+    if ((!includeChecked && box?.[1].toLowerCase() === 'x') || (checklist && !box) || /^#{1,6}\s|^hoard:\/\//.test(line)) return [];
     const item = line.slice(box?.[0].length ?? 0).replace(/^(?:[-*+•]|\d+[.)])\s+/, '').trim();
     if (!item) return [];
     const last = amountLast.exec(item);
