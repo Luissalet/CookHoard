@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
 import { knowGet, knowRemember } from '../hoard-commons/fam-services.js';
-import { RELATED_SCOPE, recipeUri } from '../related.mjs';
+import { recipeUri } from '../related.mjs';
 import { readKitchen } from '../store.mjs';
 import { fail, nameOf, tool, z } from './common.mjs';
 
 const schema = z.object({ recipe_id: z.string().min(1) });
-const address = (recipe_id) => ({ uri: recipeUri(recipe_id), scope: RELATED_SCOPE });
+const PERSONAL = Object.freeze({ sphere: 'personal' });
+const address = (recipe_id) => ({ uri: recipeUri(recipe_id), scope: PERSONAL });
 
 export const RECIPE_MEMORY_TOOLS = [
   tool({
@@ -17,7 +18,7 @@ export const RECIPE_MEMORY_TOOLS = [
     async run({ recipe_id }) {
       const state = readKitchen();
       const recipe = state.recipes.find(({ id }) => id === recipe_id) || fail('Receta propia no encontrada.');
-      const item = { ...address(recipe_id), kind: 'recipe', title: recipe.title,
+      const item = { uri: recipeUri(recipe_id), scope: PERSONAL, kind: 'recipe', title: recipe.title,
         text: [...new Set(recipe.ingredients.map(({ ingredientId }) => nameOf(state, ingredientId)))].join(', ') };
       const revision = createHash('sha256').update(JSON.stringify([item, recipe.revision ?? null])).digest('hex');
       const answer = await knowRemember(item, { idempotencyKey: `recipe-${revision}`, timeoutS: 5 });
