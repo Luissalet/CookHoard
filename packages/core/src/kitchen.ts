@@ -133,7 +133,9 @@ export interface MenuPurchaseLine {
 export interface MenuPurchase {
   id: string;
   parent_id?: string;
-  source?: { kind: 'shopping'; date: string; store?: string } | { kind: 'document'; date: string; uri: string };
+  source?: { kind: 'shopping'; date: string; store?: string }
+    | { kind: 'document'; date: string; uri: string }
+    | { kind: 'repeat'; date: string; uri: string; store: string };
   expected_on?: string;
   merchant?: { name: string; reference: string };
   revision: number;

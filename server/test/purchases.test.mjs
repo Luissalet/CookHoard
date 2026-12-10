@@ -34,6 +34,27 @@ test('a scaled menu order distinguishes the requested, received and missing unit
   assert.equal((await callTool('pantry_list')).items[0].qty, 3);
 });
 
+test('repeating an order uses only received quantities and reopens its active repeat', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  const original = await prepareOrder();
+  const { line_id } = original.lines[0];
+  const input = { purchase_id: original.id };
+  assert.equal((await callTool('menu_purchase_repeat_received', input)).purchase, null);
+  await callTool('menu_purchase_set_merchant', { ...input, merchant_name: 'Fixture Produce', order_ref: 'FIRST' });
+  await callTool('menu_purchase_receive', { ...input, line_id, quantity: 2 });
+  await callTool('menu_purchase_set_line_closed', { ...input, line_id, closed: true });
+  const { purchase } = await callTool('menu_purchase_repeat_received', input);
+  assert.notEqual(purchase.id, original.id);
+  assert.equal(purchase.source.uri, original.uri);
+  assert.deepEqual(purchase.merchant, { name: 'Fixture Produce', reference: '' });
+  assert.deepEqual(purchase.lines.map(({ quantity, received }) => [quantity, received]), [[2, 0]]);
+  assert.equal((await callTool('menu_purchase_repeat_received', input)).purchase.id, purchase.id);
+  assert.equal((await callTool('pantry_list')).items[0].qty, 2);
+});
+
 test('a shopping order keeps the selected store and avoids preparing quantities already on the way', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

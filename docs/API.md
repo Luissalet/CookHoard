@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 100 tools (37 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 101 tools (37 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -94,6 +94,7 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`recipe_shopping_add`](#recipe_shopping_add)
 - [`menu_purchase_prepare`](#menu_purchase_prepare)
 - [`shopping_purchase_prepare`](#shopping_purchase_prepare)
+- [`menu_purchase_repeat_received`](#menu_purchase_repeat_received)
 - [`menu_purchase_list`](#menu_purchase_list)
 - [`menu_purchase_get`](#menu_purchase_get)
 - [`menu_purchase_remainder`](#menu_purchase_remainder)
@@ -1093,6 +1094,20 @@ Keeps shopping and stock unchanged. Subtracts open quantities already ordered fr
 | `store` | string | no |  |
 
 Phrases: pedir la lista, preparar pedido de una tienda, comprar por pedido
+
+### `menu_purchase_repeat_received`
+
+Order the quantities that arrived in an earlier order. Repetir lo recibido de un pedido.
+
+Keeps the supplier and original order link. Opens an existing repeat while it is in progress. Stock changes when the new order is received.
+
+*writes*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `purchase_id` | string | yes |  |
+
+Phrases: repetir compra recibida, volver a pedir, repetir pedido
 
 ### `menu_purchase_list`
 

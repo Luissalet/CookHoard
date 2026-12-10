@@ -415,6 +415,30 @@ export const PURCHASE_TOOLS = [
       });
     }) }),
 
+  tool({ name: 'menu_purchase_repeat_received',
+    schema: z.object({ purchase_id: z.string() }),
+    description: 'Order the quantities that arrived in an earlier order. Repetir lo recibido de un pedido.\nKeeps the supplier and original order link. Opens an existing repeat while it is in progress. Stock changes when the new order is received.\nSinónimos: repetir compra recibida, volver a pedir, repetir pedido',
+    run: ({ purchase_id }) => {
+      const date = now();
+      const id = randomUUID();
+      const uri = purchaseUri(purchase_id);
+      let order;
+      const state = updateKitchen((current) => {
+        const original = findPurchase(current, purchase_id);
+        if (!original) fail('No se encuentra el pedido.', { status: 404 });
+        order = current.menuPurchases.findLast((entry) => entry.source?.kind === 'repeat'
+          && entry.source.uri === uri && menuPurchaseOpen(menuPurchaseStatus(entry)));
+        if (order) return null;
+        const lines = plannedLines(original.lines.map(({ ingredient_id, name, unit, received }) =>
+          ({ ingredient_id, name, unit, required: received, missing: received })), id);
+        if (!lines.length) return null;
+        order = { id, revision: 1, week: menuWeek(date), days: [], lines,
+          source: { kind: 'repeat', uri, date: isoDay(date), store: purchaseMerchant(original).name } };
+        current.menuPurchases.push(order);
+        return current;
+      });
+      return { purchase: order ? purchaseView(state, order) : null };
+    } }),
   tool({ name: 'menu_purchase_list', readOnly: true,
     schema: z.object({ status: z.enum(['open', 'finished', 'unreconciled']).optional(), query: z.string().trim().optional() }),
     description: 'List orders prepared from the menu or shopping list. Consultar pedidos.\nFilter open, finished or unreconciled orders and find them by merchant, reference or ingredient.\nSinónimos: ver pedidos de cocina, buscar compras pedidas, pedidos pendientes',

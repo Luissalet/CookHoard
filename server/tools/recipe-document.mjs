@@ -197,10 +197,13 @@ export const DOCUMENT_TOOLS = [
       });
       const { name: store, reference } = purchaseMerchant(order);
       const origin = order.source?.uri;
+      const originLabel = order.source?.kind === 'repeat'
+        ? (es ? 'Pedido que se repite' : 'Order repeated from')
+        : (es ? 'Lista de origen' : 'Source list');
       const arrival = order.expected_on ? `${es ? 'Llegada prevista' : 'Expected delivery'}: ${order.expected_on}` : null;
       const text = [title, `${labels[0]}: ${dates}`, ...(store ? [store] : []),
         ...(reference ? [`${es ? 'Referencia del pedido' : 'Order reference'}: ${reference}`] : []), ...(arrival ? [arrival] : []), rows.join('\n'),
-        ...(origin ? [`${es ? 'Lista de origen' : 'Source list'}\n${origin}`] : []), `${labels[1]}\n${source_uri}`].join('\n\n');
+        ...(origin ? [`${originLabel}\n${origin}`] : []), `${labels[1]}\n${source_uri}`].join('\n\n');
       const result = await fileText(title, text);
       if (result.status !== 'filed') return result;
       const revision = order.revision;

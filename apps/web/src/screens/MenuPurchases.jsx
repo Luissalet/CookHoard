@@ -14,8 +14,8 @@ import PurchaseRemainder from '../components/PurchaseRemainder.jsx';
 
 export default function MenuPurchases({ id, focusedLine, focusedReceipt, status = 'all', initialQuery = '' }) {
   const { go, lang, route, t, toast } = useApp();
-  const [archiving, setArchiving] = useState(false);
-  const [archiveError, setArchiveError] = useState(null);
+  const [headerAction, setHeaderAction] = useState(null);
+  const [headerError, setHeaderError] = useState(null);
   const [search, setSearch] = useState(initialQuery);
   const [query, setQuery] = useState(initialQuery);
   useEffect(() => {
@@ -49,7 +49,7 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
   };
   const weekLabel = (week) => t('menu.week', { date: fmtDate(week, lang) });
   const purchaseLabel = (entry, includeType = true) => {
-    const name = entry.merchant.name || (entry.source && includeType ? t('purchase.listOrder') : '');
+    const name = entry.merchant.name || (entry.source && includeType ? t(entry.source.kind === 'repeat' ? 'purchase.repeatedOrder' : 'purchase.listOrder') : '');
     const date = entry.source ? fmtDate(entry.source.date, lang) : weekLabel(entry.week);
     return [name, date, entry.merchant.reference].filter(Boolean).join(' · ');
   };
@@ -57,17 +57,31 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
   const archiveIsCurrent = order?.archive && order.archive.revision === order.revision;
 
   async function archive() {
-    setArchiving(true);
-    setArchiveError(null);
+    setHeaderAction('archive');
+    setHeaderError(null);
     try {
       const result = await call('menu_purchase_archive_document', { purchase_id: id });
       if (result.status !== 'filed') throw new Error(t('purchase.archiveUnavailable'));
       await data.reload();
       toast(t('purchase.archiveSaved'));
     } catch (problem) {
-      setArchiveError(problem);
+      setHeaderError({ problem, action: 'archive' });
     } finally {
-      setArchiving(false);
+      setHeaderAction(null);
+    }
+  }
+
+  async function repeatOrder() {
+    setHeaderAction('repeat');
+    setHeaderError(null);
+    try {
+      const { purchase } = await call('menu_purchase_repeat_received', { purchase_id: id });
+      if (!purchase) throw new Error(t('purchase.repeatEmpty'));
+      go(...orderPath(status, initialQuery), purchase.id);
+    } catch (problem) {
+      setHeaderError({ problem, action: 'repeat' });
+    } finally {
+      setHeaderAction(null);
     }
   }
 
@@ -75,23 +89,26 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
     <button className="link back" onClick={() => id ? go(...orderPath(status, initialQuery)) : go('shopping')}>
       <Icon name="left" size={16} />{t(id ? 'purchase.orders' : 'shopping')}
     </button>
-    <PageHeader title={t(id ? (order?.source ? 'purchase.listOrder' : 'purchase.title') : 'purchase.orders')}
+    <PageHeader title={t(!id ? 'purchase.orders' : order?.source?.kind === 'repeat' ? 'purchase.repeatedOrder' : order?.source ? 'purchase.listOrder' : 'purchase.title')}
       sub={order ? [purchaseLabel(order, false), orderStatus(order), paymentStatus(order)].filter(Boolean).join(' · ') : ''} arrivalRef={arrival}>
       {order?.menu_date && <button className="btn" onClick={() => go('menu', 'date', order.menu_date)}>{t('purchase.openMenu')}</button>}
       {order?.source?.kind === 'shopping' && <button className="btn" onClick={() => go('shopping')}>{t('purchase.openList')}</button>}
       {id && <button className="btn" onClick={data.reload} disabled={data.loading}>{t('purchase.refresh')}</button>}
-      {order && !archiveIsCurrent && <button className="btn" onClick={archive} disabled={archiving}>
-        <Icon name="receipt" size={16} />{t(archiving ? 'loading' : order.archive ? 'purchase.archiveUpdate' : 'purchase.archive')}
+      {order?.lines.some(({ received }) => received > 0) && <button className="btn" onClick={repeatOrder} disabled={Boolean(headerAction)}>
+        {t(headerAction === 'repeat' ? 'loading' : 'purchase.repeatReceived')}
+      </button>}
+      {order && !archiveIsCurrent && <button className="btn" onClick={archive} disabled={Boolean(headerAction)}>
+        <Icon name="receipt" size={16} />{t(headerAction === 'archive' ? 'loading' : order.archive ? 'purchase.archiveUpdate' : 'purchase.archive')}
       </button>}
     </PageHeader>
     {order?.source?.uri && <p className="small">
-      <FamilySourceLink key={order.source.uri} uri={order.source.uri}>{t('shopping.archiveSource')}</FamilySourceLink>
+      <FamilySourceLink key={order.source.uri} uri={order.source.uri}>{t(order.source.kind === 'repeat' ? 'purchase.openSourceOrder' : 'shopping.archiveSource')}</FamilySourceLink>
     </p>}
     {order?.archive && <p className="small">
       <FamilySourceLink key={order.archive.uri} uri={order.archive.uri}>{t('purchase.archiveOpen')}</FamilySourceLink>
       {!archiveIsCurrent && <span className="muted"> · {t('purchase.archiveEarlier')}</span>}
     </p>}
-    <ErrorNote error={archiveError} onRetry={archive} t={t} />
+    <ErrorNote error={headerError?.problem} onRetry={headerError?.action === 'repeat' ? repeatOrder : archive} t={t} />
     <ErrorNote error={data.error} onRetry={data.reload} t={t} />
     {!id && <>
       <div className="purchase-search">
