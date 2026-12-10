@@ -15,7 +15,8 @@ export const recipeUri = (id) => 'hoard://cookhoard/recipe/'
   + encodeURIComponent(String(id)).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
 /** The element's attributes: the URI, the interface language and how many entries; nothing about the recipe. */
-export const relatedAttributes = (recipeId, lang = 'es') => ({ uri: recipeUri(recipeId), lang: lang === 'en' ? 'en' : 'es', limit: '6' });
+const relatedUriAttributes = (uri, lang = 'es') => ({ uri, lang: lang === 'en' ? 'en' : 'es', limit: '6' });
+export const relatedAttributes = (recipeId, lang) => relatedUriAttributes(recipeUri(recipeId), lang);
 
 /** Loads the element's script once. */
 export function loadRelatedElement(doc = globalThis.document) {
@@ -44,7 +45,7 @@ export function familyRecipeSource(uri, locator) {
   return null;
 }
 
-export function FamilyRelated({ recipeId, lang, t, onCount, onImport }) {
+export function FamilyRelated({ recipeId, uri, lang, t, onCount, onImport }) {
   const panel = useRef(null);
   const text = useRef(t);
   text.current = t;
@@ -121,7 +122,7 @@ export function FamilyRelated({ recipeId, lang, t, onCount, onImport }) {
   }
 
   return createElement('section', { id: 'family-related', tabIndex: -1, className: 'family-related', 'data-testid': 'family-related' },
-    createElement(RELATED_TAG, { ...relatedAttributes(recipeId, lang), ref: panel }),
+    createElement(RELATED_TAG, { ...relatedUriAttributes(uri ?? recipeUri(recipeId), lang), ref: panel }),
     sources.length ? createElement('div', { className: 'actions family-import-actions' },
       sources.map((source) => createElement('button', {
         key: source.uri, type: 'button', className: 'btn', disabled: importing, onClick: () => importSource(source),

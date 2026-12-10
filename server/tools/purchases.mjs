@@ -4,6 +4,7 @@ import { now, nowIso, today } from '../clock.mjs';
 import { callApp } from '../hub.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { parse as parseFamilyUri } from '../hoard-commons/fam-open.js';
+import { related } from '../hoard-commons/fam-related.js';
 import { amountLeft, cleanAmount, fail, freshWeek, lexOf, menuPurchaseLinePending, menuPurchaseOpen, menuPurchaseStatus, menuWeek, menuWeekArg, nameOf, purchaseMerchant, tool, z } from './common.mjs';
 import { menuPreview } from './menu-shopping.mjs';
 import { shoppingEntries } from './pantry.mjs';
@@ -12,6 +13,12 @@ const compatibleAmount = (quantity, from, to) => addQuantities({ quantity: 0, un
 const findStock = (state, id) => state.shopping.find(({ ingredientId }) => ingredientId === id);
 export const findPurchase = (state, id) => state.menuPurchases?.find((order) => order.id === id);
 export const purchaseUri = (id) => `hoard://cookhoard/menu-purchase/${encodeURIComponent(id)}`;
+export function purchaseRelatedQuery(order) {
+  const names = [...new Set(order.lines.map(({ name }) => name).filter(Boolean))].slice(0, 6);
+  return { uri: purchaseUri(order.id), title: purchaseMerchant(order).reference || null, text: names.join(', ') || null,
+    scope: order.handoffs?.at(-1)?.request.scope ?? { sphere: 'personal' } };
+}
+
 const pantryItemUri = (id) => `hoard://cookhoard/pantry-item/${encodeURIComponent(id)}`;
 const pantryPlaceUri = (place) => `hoard://cookhoard/pantry-place/${place}`;
 const ticketUri = (id) => `hoard://cookhoard/ticket/${encodeURIComponent(id)}`;
@@ -521,6 +528,13 @@ export const PURCHASE_TOOLS = [
       });
       return { store, stores, currency: 'EUR', lines, ordered: estimatedSubtotal(lines.map(({ cost }) => cost)),
         pending: estimatedSubtotal(lines.filter(({ pending }) => pending > 0).map(({ pending_cost }) => pending_cost)) };
+    } }),
+  tool({ name: 'menu_purchase_related', readOnly: true, openWorld: true, schema: z.object({ purchase_id: z.string() }),
+    description: 'Find family items related to a purchase order. Buscar relacionados con un pedido.\nLooks up the saved order reference and ingredient names in its scope. Returns related family addresses.\nSinónimos: ver relacionados del pedido, buscar documentos de compra, consultar memoria del pedido',
+    run: ({ purchase_id }) => {
+      const order = findPurchase(readKitchen(), purchase_id);
+      if (!order) fail('No se encuentra el pedido.', { status: 404 });
+      return related({ ...purchaseRelatedQuery(order), excludeApp: 'cookhoard', timeoutS: 4 });
     } }),
   tool({ name: 'menu_purchase_remainder', readOnly: true, schema: z.object({ purchase_id: z.string() }),
     description: 'Compare a saved order with the current menu and pantry. Recalcular lo que falta del menú.\nShows shortages and outstanding compatible amounts in orders for the same dates.\nSinónimos: faltante actualizado, cantidades en camino, revisar raciones del pedido',

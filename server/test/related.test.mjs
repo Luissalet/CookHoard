@@ -84,6 +84,22 @@ test('GET /api/family/related asks the memory with the title and ingredients onl
   assert.deepEqual(r.body.apps.map((a) => [a.app, a.count]), [['links', 2]]);
 });
 
+test('an order finds family results from its saved reference and ingredients', async (t) => {
+  const s = await serve(t, { calls: { [RECALL]: () => ({ hits: [hit('hoard://kafka/document/sample', 'Fixture delivery')] }) } });
+  await callTool('set_menu_day', { day: 4, recipe_id: s.recipe.id, plan_if_missing: true });
+  const { purchase } = await callTool('menu_purchase_prepare', { days: [4] });
+  await callTool('menu_purchase_set_merchant', { purchase_id: purchase.id, merchant_name: 'Fixture Market', order_ref: 'FIXTURE-22' });
+  const params = new URLSearchParams({ uri: purchase.uri, text: 'page text', scope: 'work' });
+  const { status, body } = await s.get('/api/family/related?' + params);
+  assert.equal(status, 200);
+  assert.deepEqual(body.items.map(({ uri }) => uri), ['hoard://kafka/document/sample']);
+  const [{ args }] = s.recalls();
+  assert.match(args.query, /^FIXTURE-22/);
+  assert.match(args.query, /arroz/i);
+  assert.doesNotMatch(args.query, /Fixture Market|page text/);
+  assert.deepEqual(args.scope, { sphere: 'personal' });
+});
+
 test('no recipe, an unknown recipe or a URI of another app asks nothing', async (t) => {
   const s = await serve(t, { calls: { [RECALL]: () => ({ hits: [] }) } });
   for (const qs of ['title=Guiso', 'uri=hoard%3A%2F%2Fcookhoard%2Frecipe%2Fnadie', 'uri=hoard%3A%2F%2Flinks%2Flink%2F7&title=Guiso', 'uri=hoard%3A%2F%2Fcookhoard%2Fmenu%2F1']) {

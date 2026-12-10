@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { PLACES } from '@cookhoard/core';
 import { call } from '../api.js';
 import { useApp } from '../App.jsx';
-import { FamilySourceLink, familyReferenceHref, useFamilyArrival } from '../family.js';
+import { FamilyRelated, FamilySourceLink, familyReferenceHref, useFamilyArrival } from '../family.js';
 import { useCopilotRefresh } from '../copilot-hooks.js';
 import { fmtDate, fmtQty } from '../format.js';
 import { useAsync } from '../hooks.js';
@@ -17,6 +17,7 @@ import PurchaseRemainder from '../components/PurchaseRemainder.jsx';
 export default function MenuPurchases({ id, focusedLine, focusedReceipt, status = 'all', initialQuery = '', startReconciliation = false, focusReceive = false }) {
   const { go, lang, route, t, toast } = useApp();
   const [headerAction, setHeaderAction] = useState(null);
+  const [relatedOpen, setRelatedOpen] = useState(false);
   const [headerError, setHeaderError] = useState(null);
   const [search, setSearch] = useState(initialQuery);
   const [query, setQuery] = useState(initialQuery);
@@ -107,6 +108,11 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
     {order?.handoffs.some(({ operation, status }) => operation === 'track_purchase_lines' && status === 'done')
       && <PurchaseTracking purchaseId={order.id} onUpdate={updateOrder} />}
     {order && <PurchaseEstimate order={order} />}
+    {order && <>
+      <div className="actions"><button type="button" className="btn btn-small" aria-expanded={relatedOpen}
+        onClick={() => setRelatedOpen(!relatedOpen)}>{t('family.related')}</button></div>
+      {relatedOpen && <FamilyRelated uri={order.uri} lang={lang} t={t} />}
+    </>}
     {order?.source?.uri && <p className="small">
       <FamilySourceLink key={order.source.uri} uri={order.source.uri}>{t(order.source.kind === 'repeat' ? 'purchase.openSourceOrder' : 'shopping.archiveSource')}</FamilySourceLink>
     </p>}

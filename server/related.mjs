@@ -1,13 +1,12 @@
-// «Related across the family» on a recipe: what the other apps of the family keep about this dish (saved links, notes).
-//
-// The question is built here, on the server, from the stored recipe; whatever the page sends besides the recipe's URI is
-// ignored. Only the title and the names of its main ingredients leave the app: never the description, the steps, the
-// source address or its author, the cooking history and its notes, the pantry, prices or the menu. The scope is imposed:
-// always the personal sphere, whatever `scope` the request carries.
+// «Related across the family» queries use the stored recipe or purchase selected by the page.
+// Recipes use their title and main ingredients. Purchases use their reference and ingredients.
+// The server selects the scope for each record.
 import {
   related, openTarget, relatedScript, RELATED_PATH, OPEN_SUFFIX, SCRIPT_PATH, DEFAULT_LIMIT, MAX_LIMIT,
 } from './hoard-commons/fam-related.js';
 import { readKitchen } from './store.mjs';
+import { parse as parseFamilyUri } from './hoard-commons/fam-open.js';
+import { findPurchase, purchaseRelatedQuery } from './tools/purchases.mjs';
 import { recipesOf, nameOf } from './tools/common.mjs';
 
 export { RELATED_PATH, OPEN_SUFFIX, SCRIPT_PATH };
@@ -54,11 +53,15 @@ export function installRecipeRelated(app, { ask = related, open = openTarget, ti
     try {
       res.set('Cache-Control', 'no-store');
       const state = readKitchen();
-      const recipe = recipeOfRequest(req.query || {}, state);
-      if (!recipe) return res.status(404).json({ ...empty('unknown_recipe'), ok: false });
+      const address = parseFamilyUri(one(req.query.uri));
+      const isPurchase = address?.app === 'cookhoard' && address.kind === 'menu-purchase';
+      const order = isPurchase ? findPurchase(state, address.id) : null;
+      const recipe = isPurchase ? null : recipeOfRequest(req.query || {}, state);
+      const query = order ? purchaseRelatedQuery(order) : recipe ? relatedQuery(recipe, state) : null;
+      if (!query) return res.status(404).json({ ...empty(isPurchase ? 'unknown_purchase' : 'unknown_recipe'), ok: false });
       const wanted = Number(one(req.query.limit));
       const limit = Number.isFinite(wanted) && wanted > 0 ? Math.min(MAX_LIMIT, Math.trunc(wanted)) : DEFAULT_LIMIT;
-      return res.json(await ask({ ...relatedQuery(recipe, state), excludeApp: 'cookhoard', limit, timeoutS }));
+      return res.json(await ask({ ...query, excludeApp: 'cookhoard', limit, timeoutS }));
     } catch (error) { return next(error); }
   });
   app.get(RELATED_PATH + OPEN_SUFFIX, async (req, res) => {
