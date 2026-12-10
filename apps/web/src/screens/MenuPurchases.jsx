@@ -163,6 +163,8 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt, star
   const [busy, setBusy] = useState(false);
   const [receiveError, setReceiveError] = useState(null);
   const [archivingReceipt, setArchivingReceipt] = useState(null);
+  const [receiptEvidence, setReceiptEvidence] = useState(null);
+  const [openPaymentOnArrival, setOpenPaymentOnArrival] = useState(startReconciliation);
   const [archiveReceiptError, setArchiveReceiptError] = useState(null);
   const [lineError, setLineError] = useState(null);
   const [arrivalDraft, setArrivalDraft] = useState(null);
@@ -413,6 +415,10 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt, star
                 {t(delivery.place ? `pantry.${delivery.place}` : 'purchase.openReceipt')}
               </FamilySourceLink>}
               <button type="button" className="link" onClick={() => copyReceipt(delivery)}>{t('purchase.copyReceipt')}</button>
+              {order.payment.unassigned_lines > 0 && <button type="button" className="link" onClick={() => {
+                setOpenPaymentOnArrival(false);
+                setReceiptEvidence(delivery);
+              }}>{t('purchase.useReceiptEvidence')}</button>}
               {delivery.archive_uri
                 ? <FamilySourceLink uri={delivery.archive_uri}>{t('purchase.openReceiptArchive')}</FamilySourceLink>
                 : <button type="button" className="link" onClick={() => archiveReceipt(delivery)} disabled={Boolean(archivingReceipt)}>
@@ -424,6 +430,7 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt, star
       </ul>
     </section>}
     </section>
-    <PurchaseFamilyActions order={order} onUpdate={onUpdate} startReconciliation={startReconciliation} />
+    <PurchaseFamilyActions key={receiptEvidence?.reference.locator ?? order.id} order={order} onUpdate={onUpdate}
+      startReconciliation={openPaymentOnArrival} receiptEvidence={receiptEvidence} onCloseReceiptPayment={() => setReceiptEvidence(null)} />
   </div>;
 }

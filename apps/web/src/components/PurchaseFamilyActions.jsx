@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { addQuantities } from '@cookhoard/core';
 import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import { FamilySourceLink, familyReferenceHref } from '../family.js';
@@ -139,11 +140,23 @@ function suggestedPayments(lines, currency) {
   }));
 }
 
-export default function PurchaseFamilyActions({ order, onUpdate, startReconciliation }) {
+function receiptPayments(receipt, payable) {
+  const suggested = {};
+  for (const delivered of receipt.lines) {
+    const line = payable.find(({ line_id }) => line_id === delivered.line_id);
+    if (!line) continue;
+    const before = suggested[line.line_id]?.received ?? 0;
+    const quantity = addQuantities({ quantity: before, unit: line.unit }, delivered)?.quantity;
+    if (quantity != null) suggested[line.line_id] = { received: Math.min(quantity, line.outstanding_payment_qty) };
+  }
+  return suggested;
+}
+
+export default function PurchaseFamilyActions({ order, onUpdate, startReconciliation, receiptEvidence, onCloseReceiptPayment }) {
   const { lang, t } = useApp();
   const payable = order.lines.filter((line) => line.outstanding_payment_qty > 0);
   const linkedTickets = order.tickets.filter((ticket) => ticket.reference);
-  const openOnArrival = startReconciliation && payable.length > 0;
+  const openOnArrival = (startReconciliation || receiptEvidence) && payable.length > 0;
   const [dialog, setDialog] = useState(openOnArrival ? 'reconcile' : null);
   const [project, setProject] = useState(order.project
     ? { uri: familyReferenceHref(order.project), revision: order.project.revision, scope: order.project_scope }
@@ -153,9 +166,14 @@ export default function PurchaseFamilyActions({ order, onUpdate, startReconcilia
   const [packages, setPackages] = useState(() => (order.handoffs.findLast(({ operation }) => operation === 'track_purchase_lines')?.packages ?? []).map(draftPackage));
   const trackingReference = reference ?? order.merchant.reference;
   const [movement, setMovement] = useState(blankRef);
-  const [document, setDocument] = useState(blankRef);
-  const [ticketId, setTicketId] = useState(openOnArrival && linkedTickets.length === 1 ? linkedTickets[0].ticket_id : '');
-  const [payments, setPayments] = useState(() => openOnArrival ? suggestedPayments(payable, defaultCurrency) : {});
+  const [document, setDocument] = useState(receiptEvidence
+    ? { uri: familyReferenceHref(receiptEvidence.reference), revision: receiptEvidence.reference.revision }
+    : blankRef);
+  const [ticketId, setTicketId] = useState(openOnArrival && !receiptEvidence && linkedTickets.length === 1 ? linkedTickets[0].ticket_id : '');
+  const [payments, setPayments] = useState(() => {
+    if (!openOnArrival) return {};
+    return receiptEvidence ? receiptPayments(receiptEvidence, payable) : suggestedPayments(payable, defaultCurrency);
+  });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const selectedTicket = linkedTickets.find((ticket) => ticket.ticket_id === ticketId);
@@ -174,6 +192,11 @@ export default function PurchaseFamilyActions({ order, onUpdate, startReconcilia
   const difference = movement.amount_minor == null ? null : movement.amount_minor - totalMinor;
   const draftMoney = (minor) => currencyFormat(currencyCode, lang).format(minor / scale);
 
+  function closeDialog() {
+    setDialog(null);
+    if (receiptEvidence) onCloseReceiptPayment();
+  }
+
   async function send(tool, args) {
     setBusy(true);
     setError(null);
@@ -181,7 +204,7 @@ export default function PurchaseFamilyActions({ order, onUpdate, startReconcilia
       const { purchase } = await call(tool, { purchase_id: order.id, ...args });
       onUpdate(purchase);
       if (tool === 'menu_purchase_track') setReference(null);
-      setDialog(null);
+      closeDialog();
     } catch (problem) {
       setError(problem.code === 'purchase_paid_quantity' ? new Error(t('purchase.paidQuantityError')) : problem);
     } finally {
@@ -265,7 +288,7 @@ export default function PurchaseFamilyActions({ order, onUpdate, startReconcilia
         </li>;
       })}
     </ul>}
-    {dialog && <Modal title={heading} onClose={() => setDialog(null)} closeLabel={t('close')}>
+    {dialog && <Modal title={heading} onClose={closeDialog} closeLabel={t('close')}>
       <form className="form" onSubmit={submit}>
         <div className="two">
           {tracking && <Field label={t('purchase.orderRef')}><input required value={trackingReference} onChange={(event) => setReference(event.target.value)} /></Field>}
