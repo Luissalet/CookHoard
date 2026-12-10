@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 99 tools (36 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 100 tools (37 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -109,6 +109,7 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`receive_delivery_lines`](#receive_delivery_lines)
 - [`family_delivery_get`](#family_delivery_get)
 - [`menu_purchase_track`](#menu_purchase_track)
+- [`menu_purchase_movement_candidates`](#menu_purchase_movement_candidates)
 - [`menu_purchase_reconcile`](#menu_purchase_reconcile)
 - [`menu_purchase_retry`](#menu_purchase_retry)
 - [`ticket_import_text`](#ticket_import_text)
@@ -1326,6 +1327,21 @@ Uses the saved order reference if order_ref is omitted. Saves the shipment refer
 | `order_ref` | string | no |  |
 
 Phrases: seguir pedido, rastrear la compra, enviar líneas de compra
+
+### `menu_purchase_movement_candidates`
+
+Find recent charges to reconcile with an order. Buscar cargos para conciliar un pedido.
+
+Search by merchant or description. Returns the current movement references, dates and amounts in the selected currency minor units.
+
+*read-only, uses the network or other apps*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `currency` | string | yes |  |
+| `query` | string | no |  |
+
+Phrases: buscar pago del pedido, elegir cargo, buscar movimiento de cuentas
 
 ### `menu_purchase_reconcile`
 

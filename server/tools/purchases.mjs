@@ -616,6 +616,29 @@ export const PURCHASE_TOOLS = [
         lines: order.lines.map((line) => ({ line_id: line.line_id, item: purchaseItemRef(order, line), quantity: line.quantity, unit: line.unit })),
       }));
     } }),
+  tool({ name: 'menu_purchase_movement_candidates', readOnly: true, openWorld: true,
+    schema: z.object({ currency, query: z.string().trim().optional() }),
+    description: 'Find recent charges to reconcile with an order. Buscar cargos para conciliar un pedido.\nSearch by merchant or description. Returns the current movement references, dates and amounts in the selected currency minor units.\nSinónimos: buscar pago del pedido, elegir cargo, buscar movimiento de cuentas',
+    run: async ({ currency, query }) => {
+      const [entries, accounts] = await Promise.all([
+        callApp('ledger', 'list_entries', { text: query || undefined, limit: 100 }, { timeoutMs: 5000 }),
+        callApp('ledger', 'list_accounts', { include_archived: true }, { timeoutMs: 5000 }),
+      ]);
+      if (!entries.ok || !accounts.ok || !Array.isArray(entries.result?.items) || !Array.isArray(accounts.result?.accounts)) {
+        fail('No se han podido consultar los movimientos de cuentas.', { status: 503, code: 'purchase_movements_unavailable' });
+      }
+      const accountIds = new Set(accounts.result.accounts.filter((account) => account.currency === currency).map(({ id }) => id));
+      const minorPerCent = 10 ** new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits / 100;
+      const movements = entries.result.items
+        .filter((entry) => entry.amount_cents < 0 && !entry.transfer_id && accountIds.has(entry.account_id) && entry.updated_at)
+        .slice(0, 15)
+        .map((entry) => ({
+          reference: { uri: 'hoard://ledger/tx/' + encodeURIComponent(entry.id), revision: entry.updated_at },
+          date: entry.date, label: entry.counterparty || entry.note || entry.category_name || entry.account_name,
+          account: entry.account_name, currency, amount_minor: Math.round(-entry.amount_cents * minorPerCent),
+        }));
+      return { movements };
+    } }),
   tool({ name: 'menu_purchase_reconcile', idempotent: true, openWorld: true,
     schema: z.object({ ...outbound, movement: familyRef, document: familyRef.optional(), ticket_id: z.string().optional(), lines: z.array(paymentLine).min(1) }),
     description: 'Send paid and received order lines for reconciliation. Conciliar la compra pagada.\nUse integer minor currency units. Set ticket_id to attach a linked receipt, or pass document directly. Saves the movement reference confirmed by the destination.\nSinónimos: conciliar pedido, encajar pago, asociar compra al movimiento',

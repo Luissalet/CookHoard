@@ -417,6 +417,25 @@ test('payment reconciliation attaches the versioned linked receipt and keeps its
   assert.deepEqual(first.purchase.handoffs[0].document, linked.reference);
 });
 
+test('movement candidates use the stored reference and the currency of the expense account', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  const charge = { id: 'charge/sample', date: '2026-09-10', counterparty: 'Fixture Produce',
+    account_id: 'sample-eur', account_name: 'Fixture bank', amount_cents: -425, updated_at: '2026-09-10T09:00:00Z' };
+  const hub = fakeHub({ calls: {
+    'ledger.list_entries': () => ({ items: [charge, { ...charge, id: 'transfer', transfer_id: 'sample-transfer' },
+      { ...charge, id: 'income', amount_cents: 425 }, { ...charge, id: 'different-currency', account_id: 'sample-usd' }] }),
+    'ledger.list_accounts': () => ({ accounts: [{ id: 'sample-eur', currency: 'EUR' }, { id: 'sample-usd', currency: 'USD' }] }),
+  } });
+  assert.deepEqual(await callTool('menu_purchase_movement_candidates', { query: 'Fixture Produce', currency: 'EUR' }), {
+    movements: [{
+      reference: { uri: 'hoard://ledger/tx/charge%2Fsample', revision: '2026-09-10T09:00:00Z' },
+      date: '2026-09-10', label: 'Fixture Produce', account: 'Fixture bank', currency: 'EUR', amount_minor: 425,
+    }],
+  });
+  assert.equal(hub.log.calls.find(({ tool }) => tool === 'list_entries').args.text, 'Fixture Produce');
+});
+
 test('the reconciliation queue lists unassigned receipts and leaves in-flight payments out', async (t) => {
   const fixture = scratch();
   t.after(() => fixture.done());

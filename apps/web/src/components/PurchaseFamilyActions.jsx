@@ -9,6 +9,58 @@ const blankRef = { uri: '', revision: '' };
 const currencyFormat = (currency, lang) => new Intl.NumberFormat(lang, { style: 'currency', currency });
 const powerOfCurrency = (currency) => 10 ** currencyFormat(currency, 'en').resolvedOptions().maximumFractionDigits;
 
+function MovementPicker({ initialQuery, currency, selected, onSelect, lang, t }) {
+  const [query, setQuery] = useState(initialQuery);
+  const [movements, setMovements] = useState(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function search() {
+    setLoading(true);
+    setError(null);
+    setMovements(null);
+    try {
+      const result = await call('menu_purchase_movement_candidates', { query, currency });
+      setMovements(result.movements);
+    } catch (problem) {
+      setError(problem.code === 'purchase_movements_unavailable' ? new Error(t('purchase.movementError')) : problem);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return <div className="form">
+    <Field label={t('purchase.movementQuery')}>
+      <input type="search" value={query} disabled={loading} onChange={(event) => {
+        setQuery(event.target.value);
+        setMovements(null);
+        setError(null);
+      }} onKeyDown={(event) => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        if (!loading) search();
+      }} />
+    </Field>
+    <div className="actions">
+      <button type="button" className="btn btn-small" onClick={search} disabled={loading}>
+        {t(loading ? 'loading' : 'purchase.findMovement')}
+      </button>
+    </div>
+    <ErrorNote error={error} t={t} />
+    {movements && (movements.length ? <Field label={t('purchase.movementResults')}>
+      <select value={movements.some(({ reference }) => reference.uri === selected) ? selected : ''}
+        onChange={(event) => onSelect(movements.find(({ reference }) => reference.uri === event.target.value))}>
+        <option value="">{t('purchase.chooseMovement')}</option>
+        {movements.map(({ reference, date, label, account, amount_minor }) => <option key={reference.uri} value={reference.uri}>
+          {[label, fmtDate(date, lang), currencyFormat(currency, lang).format(amount_minor / powerOfCurrency(currency)),
+            account !== label ? account : null].filter(Boolean).join(' · ')}
+        </option>)}
+      </select>
+    </Field> : <p className="small muted" role="status">{t('purchase.movementEmpty', { currency })}</p>)}
+    {selected && <FamilySourceLink uri={selected}>{t('purchase.openMovement')}</FamilySourceLink>}
+  </div>;
+}
+
 function ReferenceFields({ title, value, onChange, t, optional = false }) {
   return <fieldset className="form">
     <legend>{title}</legend>
@@ -41,6 +93,7 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
   const linkedTickets = order.tickets.filter((ticket) => ticket.reference);
   const selectedTicket = linkedTickets.find((ticket) => ticket.ticket_id === ticketId);
   const tracking = dialog === 'track';
+  const currencyCode = currency.trim().toUpperCase();
   const heading = t(tracking ? 'purchase.track' : 'purchase.reconcile');
 
   async function send(tool, args) {
@@ -61,13 +114,12 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
   function submit(event) {
     event.preventDefault();
     try {
-      const code = currency.trim().toUpperCase();
-      const input = { project: enteredRef(project), currency: code };
+      const input = { project: enteredRef(project), currency: currencyCode };
       if (tracking) {
         send('menu_purchase_track', { ...input, order_ref: trackingReference });
         return;
       }
-      const power = powerOfCurrency(code);
+      const power = powerOfCurrency(currencyCode);
       const lines = payable.flatMap((line) => {
         const payment = payments[line.line_id];
         if (!payment?.amount?.trim()) return [];
@@ -89,7 +141,7 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
     setError(null);
     setPayments(mode === 'reconcile' ? Object.fromEntries(payable.flatMap((line) => {
       const hint = line.ticket_payment;
-      return hint && hint.currency === currency.trim().toUpperCase()
+      return hint && hint.currency === currencyCode
         ? [[line.line_id, { received: hint.quantity, amount: String(hint.paid_minor / powerOfCurrency(hint.currency)) }]] : [];
     })) : {});
     if (mode === 'reconcile') setTicketId(linkedTickets.length === 1 && !document.uri.trim() ? linkedTickets[0].ticket_id : '');
@@ -146,10 +198,21 @@ export default function PurchaseFamilyActions({ order, onUpdate }) {
           {tracking && <Field label={t('purchase.orderRef')}><input required value={trackingReference} onChange={(event) => setReference(event.target.value)} /></Field>}
           <Field label={t('purchase.currency')}><input required value={currency} onChange={(event) => {
             setCurrency(event.target.value);
-            if (!tracking) setPayments({});
+            if (!tracking) {
+              setPayments({});
+              if (movement.amount_minor != null && event.target.value.trim().toUpperCase() !== currencyCode) setMovement(blankRef);
+            }
           }} /></Field>
         </div>
-        {tracking || <ReferenceFields title={t('purchase.movement')} value={movement} onChange={setMovement} t={t} />}
+        {!tracking && <>
+          <MovementPicker key={currencyCode} initialQuery={order.merchant.name} currency={currencyCode}
+            selected={movement.amount_minor != null ? movement.uri : ''}
+            onSelect={(candidate) => setMovement(candidate ? {
+              uri: familyReferenceHref(candidate.reference), revision: candidate.reference.revision, amount_minor: candidate.amount_minor,
+            } : blankRef)} lang={lang} t={t} />
+          <ReferenceFields title={t('purchase.movement')} value={movement}
+            onChange={({ uri, revision }) => setMovement({ uri, revision })} t={t} />
+        </>}
         <ReferenceFields title={t('purchase.project')} value={project} onChange={setProject} t={t} />
         {!tracking && linkedTickets.length > 0 && <Field label={t('purchase.linkedReceipt')}>
           <select value={ticketId} onChange={(event) => {
