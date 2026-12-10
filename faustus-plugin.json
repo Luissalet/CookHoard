@@ -139,6 +139,11 @@
       },
       {
         "uri": "hoard://cookhoard/shopping/current",
+        "locator": "item:{item}",
+        "path": "/?family=1#/shopping/item/{item}"
+      },
+      {
+        "uri": "hoard://cookhoard/shopping/current",
         "path": "/?family=1#/shopping"
       },
       {

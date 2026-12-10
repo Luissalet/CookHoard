@@ -197,7 +197,7 @@ details > summary { cursor: pointer; color: var(--hoard-text-muted); margin-bott
 .spark { color: var(--hoard-accent); }
 
 /* shopping */
-.shop-list { list-style: none; } .shop-list li { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--hoard-border); } .shop-list li:last-child { border-bottom: 0; } .shop-list li.picked .shop-name { text-decoration: line-through; color: var(--hoard-text-dim); }
+.shop-list { list-style: none; } .shop-list li { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--hoard-border); } .shop-list li:last-child { border-bottom: 0; } .shop-list li.focused { outline: 2px solid var(--hoard-accent, currentColor); outline-offset: 2px; } .shop-list li.picked .shop-name { text-decoration: line-through; color: var(--hoard-text-dim); }
 .shop-line-actions { display: flex; margin-inline-start: auto; }
 .shop-list .shop-name { overflow-wrap: anywhere; }
 .shop-total { text-align: right; font-size: 17px; } .print-title { display: none; }

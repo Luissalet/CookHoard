@@ -5,7 +5,7 @@ import ShoppingComparison from '../components/ShoppingComparison.jsx';
 import PriceWatch from '../components/PriceWatch.jsx';
 import ShoppingArchiveImport from '../components/ShoppingArchiveImport.jsx';
 import MenuPurchases from './MenuPurchases.jsx';
-import { FamilySourceLink, useFamilyArrival } from '../family.js';
+import { FamilySourceLink, familyReferenceHref, useFamilyArrival } from '../family.js';
 import { useAsync } from '../hooks.js';
 import { Empty, ErrorNote, Field, Icon, Modal, PageHeader, Spinner } from '../components/ui.jsx';
 import { fmtMoney, fmtQty } from '../format.js';
@@ -29,10 +29,10 @@ export default function Shopping() {
       focusedLine={locator === 'receipt' || locator === 'receive' ? undefined : locator}
       focusedReceipt={locator === 'receipt' ? target : undefined} focusReceive={locator === 'receive'} />;
   }
-  return <ShoppingList />;
+  return <ShoppingList focusedItem={route.params[0] === 'item' ? route.params[1] : undefined} />;
 }
 
-function ShoppingList() {
+function ShoppingList({ focusedItem }) {
   const { t, lang, go, toast, refreshCounts, route } = useApp();
   const list = useAsync(() => call('shopping_list', {}), []);
   const [picked, setPicked] = useState(new Set());
@@ -174,9 +174,14 @@ function ShoppingList() {
           <h2>{section.label}</h2>
           <ul className="shop-list">
             {section.items.map((item) => (
-              <li key={item.ingredient_id} className={picked.has(item.ingredient_id) ? 'picked' : ''}>
+              <li key={item.ingredient_id} id={`shop-${item.ingredient_id}`} aria-current={focusedItem === item.ingredient_id ? 'true' : undefined}
+                ref={focusedItem === item.ingredient_id ? (node) => node?.scrollIntoView?.({ block: 'center' }) : undefined}
+                className={[picked.has(item.ingredient_id) ? 'picked' : '', focusedItem === item.ingredient_id ? 'focused' : ''].filter(Boolean).join(' ')}>
                 <label className="check big"><input type="checkbox" checked={picked.has(item.ingredient_id)} disabled={busy} onChange={() => toggle(item.ingredient_id)} /><span className="shop-name">{item.name}</span></label>
                 <span className="muted small">{item.qty ? `${fmtQty(item.qty, lang)} ${item.unit ?? ''}` : ''}</span>
+                {item.sources?.length ? <span className="small no-print">{item.sources.map((source) => (
+                  <FamilySourceLink key={`${source.uri}#${source.locator ?? ''}`} uri={familyReferenceHref(source)}>{source.title || t('shopping.source')}</FamilySourceLink>
+                ))}</span> : null}
                 {item.estimate ? <span className="small price" title={`${item.estimate.basis}${item.estimate.store ? ` · ${item.estimate.store}` : ''}`}>{item.estimate.approx ? '≈ ' : ''}{fmtMoney(item.estimate.amount, lang)}</span> : <span />}
                 <div className="shop-line-actions no-print">
                   <button type="button" className="icon-btn" onClick={() => setWatchItem(item)} aria-label={t('prices.watch.item', { name: item.name })} title={t('prices.watch.item', { name: item.name })}><Icon name="prices" size={16} /></button>

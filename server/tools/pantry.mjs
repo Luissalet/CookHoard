@@ -79,6 +79,43 @@ export function importShoppingText(text) {
   return result;
 }
 
+export const SHOPPING_LIST_URI = 'hoard://cookhoard/shopping/current';
+const LINE_UNITS = { ud: 'ud', unit: 'ud', units: 'ud', unidad: 'ud', unidades: 'ud', kg: 'kg', g: 'g', l: 'L', ml: 'ml', 'ración': 'ración', racion: 'ración' };
+
+/** A known ingredient keeps its id; anything else becomes a free-text line, so other apps never add words to the dictionary. */
+function lineIngredient(state, name) {
+  const found = resolveName(name, lexOf(state));
+  if (found.id && found.via !== 'fuzzy') return found.id;
+  const slug = 'line_' + (fold(name).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'item');
+  if (!state.shopping.some((item) => item.ingredientId === slug)) state.shopping.push(manualShoppingItem(slug, { name }));
+  return slug;
+}
+
+/** Add lines sent by another app and return the address of each line. Repeating the same request keeps the higher amount, so a retry never duplicates. */
+export function addShoppingLines(items) {
+  const lines = [];
+  updateKitchen((state) => {
+    for (const entry of items) {
+      const unit = entry.qty ? LINE_UNITS[String(entry.unit ?? 'ud').toLowerCase()] : undefined;
+      const id = lineIngredient(state, entry.name);
+      const { added, skipped } = queueShoppingEntries(state, [{ name: id, ...(unit ? { qty: entry.qty, unit } : {}) }]);
+      const item = state.shopping.find((row) => row.ingredientId === id);
+      if (item && entry.source?.uri) {
+        const source = { uri: entry.source.uri, ...(entry.source.locator ? { locator: entry.source.locator } : {}), ...(entry.source.title ? { title: entry.source.title } : {}) };
+        item.sources = [...(item.sources ?? []).filter((row) => row.uri !== source.uri || row.locator !== source.locator), source].slice(-10);
+      }
+      const demand = item?.toBuy ?? item;
+      lines.push({ name: entry.name, ingredient_id: id ?? null, status: added.length ? 'added' : 'skipped',
+        ...(skipped.length ? { reason: 'unit_mismatch' } : !unit && entry.qty ? { reason: 'unit_not_supported' } : {}),
+        qty: demand?.qty ?? null, unit: demand?.unit ?? null,
+        ...(id ? { ref: { uri: SHOPPING_LIST_URI, locator: `item:${id}` } } : {}),
+        ...(entry.source?.uri ? { source: entry.source } : {}) });
+    }
+    return state;
+  });
+  return { list: { uri: SHOPPING_LIST_URI }, lines };
+}
+
 export function pantryList(state, { place, expiring_within_days } = {}) {
   const items = pantryView(state, today()).filter((p) => (!place || p.location === place) && (expiring_within_days === undefined || (p.days_left !== null && p.days_left <= expiring_within_days)));
   const counts = Object.fromEntries(PLACES.map((p) => [p, items.filter((i) => i.location === p).length]));
@@ -102,7 +139,7 @@ export function shoppingView(state) {
       if (cost) estimate = { amount: round2(cost.cost), approx: cost.approx, basis: price.basis, store: price.store ?? null };
     } else if (price && !qty && price.price_unit === 'ud') estimate = { amount: round2(price.unit_price), approx: true, basis: price.basis, store: price.store ?? null };
     return { ingredient_id: item.ingredientId, name: item.name || info.name, qty: qty ?? null, unit: unit ?? null, section, section_label: sectionLabel(section, settings.lang),
-      restock: !!item.checked, from_recipes: item.fromRecipes.length, price: price ? { unit_price: price.unit_price, price_unit: price.price_unit, basis: price.basis, date: price.date } : null, estimate };
+      restock: !!item.checked, from_recipes: item.fromRecipes.length, ...(item.sources?.length ? { sources: item.sources } : {}), price: price ? { unit_price: price.unit_price, price_unit: price.price_unit, basis: price.basis, date: price.date } : null, estimate };
   });
   const sections = settings.sections.map((id) => ({ id, label: sectionLabel(id, settings.lang), items: rows.filter((row) => row.section === id).sort((a, b) => a.name.localeCompare(b.name, 'es')) })).filter((s) => s.items.length);
   const fmt = (row) => `${row.name}${row.qty ? ` · ${String(row.qty).replace('.', ',')}${row.unit ? ` ${row.unit}` : ''}` : ''}`;
@@ -209,6 +246,12 @@ export const PANTRY_TOOLS = [
   tool({ name: 'shopping_import_text', idempotent: true, schema: z.object({ text: z.string().trim() }),
     description: 'Add a pasted list to shopping in one step. Pegar lista de la compra.\nUse one item per line, optionally with a quantity and unit. In a checklist, only unchecked items are added. Keeps pantry stock and the higher of existing and requested amounts. Returns incompatible units for review.\nSinónimos: pegar compra, añadir varios artículos, importar lista, apuntar ingredientes en bloque',
     run: ({ text }) => importShoppingText(text) }),
+
+  tool({ name: 'shopping_add_lines', idempotent: true,
+    schema: z.object({ items: z.array(z.object({ name: z.string().trim().min(1).max(100), qty: z.number().positive().optional(), unit: z.string().trim().max(20).optional(),
+      source: z.object({ uri: z.string().trim().min(1).max(500), locator: z.string().trim().max(200).optional(), title: z.string().trim().max(200).optional() }).optional() })).min(1).max(100) }),
+    description: 'Add lines from another app to shopping and return each line address. Añadir faltantes a la compra.\nEach item has a name, optional qty and unit (ud, kg, g, L, ml; other units are added without amount) and an optional source address that the line keeps and links back to. Repeating the same request keeps the higher amount and never duplicates lines. Each result line carries ref {uri, locator} that opens that line.\nSinónimos: enviar a la lista de la compra, añadir faltantes, apuntar para comprar',
+    run: ({ items }) => addShoppingLines(items) }),
 
   tool({ name: 'shopping_compare_stores', readOnly: true, schema: z.object({}),
     description: 'Compare the current shopping list using recorded store prices. Comparar tiendas.\nShows subtotals by store and a split using the least expensive compatible recorded price for each item. Lists items without a price separately.\nSinónimos: comparar supermercados, cuánto cuesta la compra por tienda, importes por tienda',

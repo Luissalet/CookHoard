@@ -60,11 +60,11 @@ function hubResolve(t, cases) {
 }
 
 test('the declared patterns are valid for the Hub', (t) => {
-  assert.equal(manifest['x-family'].open.length, 13);
+  assert.equal(manifest['x-family'].open.length, 14);
   const answer = hubResolve(t, []);
   if (!answer) return;
   assert.deepEqual(answer.errors, []);
-  assert.equal(answer.patterns, 13);
+  assert.equal(answer.patterns, 14);
 });
 
 test('known family item addresses open the detail page and unlisted types open the home page', (t) => {
