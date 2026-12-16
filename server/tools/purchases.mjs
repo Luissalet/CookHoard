@@ -93,7 +93,7 @@ function purchaseView(state, order) {
     ...(request.payload.document ? { document: request.payload.document } : {}),
     ...(request.payload.packages ? { packages: request.payload.packages } : {}),
     ...(response?.status === 'done' ? { result: response.result, details: response.details } : {}),
-    ...(response?.status === 'failed' ? { code: response.code, retryable: response.retryable } : {}),
+    ...(response?.status === 'failed' ? { code: response.code, retryable: response.retryable, ...(response.detail ? { detail: response.detail } : {}) } : {}),
   }));
   const lastRequest = order.handoffs?.at(-1)?.request;
   const tickets = (order.tickets ?? []).map(({ ticket_id, lines }) => {
@@ -282,6 +282,8 @@ function receivePurchaseLine(state, order, line, quantity, unit, date, place) {
   const amount = compatibleAmount(quantity, unit, line.unit);
   if (amount === null) fail('La unidad recibida no coincide con la del pedido.', { code: 'purchase_unit' });
   receiveStock(state, line.ingredient_id, quantity, unit, date, place);
+  const stock = findStock(state, line.ingredient_id);
+  if (!stock.name && !knownId(line.ingredient_id, lexOf(state))) stock.name = line.name;
   line.received = cleanAmount(line.received + amount);
   order.revision += 1;
 }
@@ -330,7 +332,8 @@ function receiveDelivery(input) {
         const line = order?.lines.find((entry) => entry.line_id === line_id);
         const address = parseFamilyUri(item.uri);
         const id = line?.ingredient_id ?? (address?.app === 'cookhoard' && address.kind === 'pantry-item' ? address.id : null);
-        if (!id || !knownId(id, lexOf(state))) fail('Ingrediente de la entrega desconocido.', { code: 'unknown_ingredient' });
+        // Order and shopping lines may be free text: the id is enough to add them to the pantry.
+        if (!id || !(line || findStock(state, id) || knownId(id, lexOf(state)))) fail('Ingrediente de la entrega desconocido.', { code: 'unknown_ingredient' });
         if (line) {
           receivePurchaseLine(state, order, line, quantity, unit, date, target.id);
           purchaseIds.add(order.id);
@@ -382,8 +385,9 @@ async function dispatchHandoff(purchaseId, handoff, retry) {
     response = readResponse(await callApp(app, 'family_delivery_get', { request_id: requestId }, { timeoutMs: 3000 }), requestId);
   }
   if (!response || (response.status === 'failed' && response.retryable)) {
-    response = readResponse(await callApp(app, operation, request, { timeoutMs: 12000 }), requestId)
-      ?? failed(requestId, 'destination_unavailable', true);
+    const answer = await callApp(app, operation, request, { timeoutMs: 12000 });
+    response = readResponse(answer, requestId)
+      ?? { ...failed(requestId, 'destination_unavailable', true), ...(answer.why ? { detail: answer.why } : {}) };
   }
   const state = updateKitchen((current) => {
     const stored = findHandoff(findPurchase(current, purchaseId), requestId);
@@ -405,10 +409,13 @@ function startHandoff(operation, { purchase_id, project, scope }, key, buildPayl
     const order = findPurchase(current, purchase_id);
     if (!order) fail('No se encuentra el pedido.', { status: 404 });
     handoff = findHandoff(order, requestId);
-    if (handoff) {
+    const rejected = handoff?.response?.status === 'failed' && !handoff.response.retryable;
+    if (handoff && !rejected) {
       retry = true;
       return null;
     }
+    // A rejected request changed nothing at the destination, so asking again sends it with the current data.
+    if (rejected) order.handoffs = order.handoffs.filter((entry) => entry !== handoff);
     handoff = { operation, request: { v: 1, request_id: requestId, flow_id: purchase_id, origin: purchaseRef(order), scope, project, payload: buildPayload(order, current) } };
     (order.handoffs ??= []).push(handoff);
     return current;

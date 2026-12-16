@@ -724,3 +724,43 @@ test('payment reconciliation sends received quantities and preserves the movemen
     return [payload.currency, line.received, line.paid_minor, line.unit, line.item.locator];
   }), [['EUR', 2, 350, 'ud', `line:${line_id}`], ['EUR', 1, 150, 'ud', `line:${line_id}`]]);
 });
+
+test('a free-text line sent by another app can be ordered and received into the pantry', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  fakeHub();
+  await callTool('shopping_add_lines', { items: [{ name: 'Fixture tape', qty: 4, unit: 'ud' }] });
+  const { purchase } = await callTool('shopping_purchase_prepare');
+  const [line] = purchase.lines;
+  const shipment = { uri: 'hoard://hermes/shipment/fixture', locator: 'receipt:one', revision: '1' };
+  const delivery = { v: 1, request_id: 'tape-one', flow_id: purchase.id, origin: shipment, scope: { sphere: 'personal' },
+    project: { uri: 'hoard://atlas/project/fixture', revision: '1' },
+    payload: { shipment, received_at: '2026-12-16T10:00:00+01:00', place: { uri: 'hoard://cookhoard/pantry-place/despensa', revision: '1' },
+      lines: [{ line_id: line.line_id, item: { uri: purchase.uri, revision: '1' }, quantity: 3, unit: 'ud' }] } };
+  assert.equal((await callTool('receive_delivery_lines', delivery)).status, 'done');
+  const current = (await callTool('menu_purchase_get', { purchase_id: purchase.id })).purchase.lines[0];
+  assert.deepEqual([current.received, current.pending], [3, 1]);
+  const [stock] = (await callTool('pantry_list')).items;
+  assert.deepEqual([stock.name, stock.qty, stock.location], ['Fixture tape', 3, 'despensa']);
+});
+
+test('a payment refused by the destination is sent again when asked with the same amounts', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  const order = await prepareOrder();
+  await callTool('menu_purchase_receive', { purchase_id: order.id, line_id: order.lines[0].line_id, quantity: 2 });
+  const movement = { uri: 'hoard://ledger/tx/fixture', revision: '1' };
+  const answers = [
+    (args) => ({ status: 'failed', request_id: args.request_id, code: 'amount_exceeds_movement', retryable: false }),
+    (args) => ({ status: 'done', request_id: args.request_id, result: movement, outputs: [], details: { matched_minor: 300, remaining_minor: 0 } }),
+  ];
+  fakeHub({ calls: { 'ledger.reconcile_purchase': (args) => answers.shift()(args) } });
+  const input = { purchase_id: order.id, currency: 'EUR', movement, project: { uri: 'hoard://atlas/project/fixture', revision: '1' },
+    lines: [{ line_id: order.lines[0].line_id, received: 2, paid_minor: 300 }] };
+  assert.equal((await callTool('menu_purchase_reconcile', input)).delivery.code, 'amount_exceeds_movement');
+  const second = await callTool('menu_purchase_reconcile', input);
+  assert.equal(second.delivery.status, 'done');
+  assert.equal(second.purchase.handoffs.length, 1);
+});
