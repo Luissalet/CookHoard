@@ -814,7 +814,7 @@ export const PURCHASE_TOOLS = [
       const key = packages ? [input.currency, reference, packages] : [input.currency, reference];
       return startHandoff('track_purchase_lines', input, key, (order) => ({
         currency: input.currency, order_ref: reference,
-        lines: order.lines.map((line) => ({ line_id: line.line_id, item: purchaseItemRef(order, line), quantity: line.quantity, unit: line.unit })),
+        lines: order.lines.map((line) => ({ line_id: line.line_id, title: line.name, item: purchaseItemRef(order, line), quantity: line.quantity, unit: line.unit })),
         ...(packages ? { packages } : {}),
       }));
     } }),
