@@ -7,3 +7,6 @@ web-build/
 apps/*/.env
 data/
 *.lock
+# Local agent and tool state (created per user at runtime)
+.faustus/
+.faustus-tmp/
