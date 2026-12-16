@@ -764,3 +764,27 @@ test('a payment refused by the destination is sent again when asked with the sam
   assert.equal(second.delivery.status, 'done');
   assert.equal(second.purchase.handoffs.length, 1);
 });
+
+test('payments sent by another app close the same lines here', async (t) => {
+  const fixture = scratch();
+  t.after(() => fixture.done());
+  fixedClock();
+  const order = await prepareOrder();
+  const [line] = order.lines;
+  await callTool('menu_purchase_receive', { purchase_id: order.id, line_id: line.line_id, quantity: 3 });
+  const movement = 'hoard://ledger/tx/fixture';
+  let online = true;
+  fakeHub({ calls: { 'ledger.purchase_line_payments': ({ line_ids }) => (online
+    ? { lines: line_ids.map((line_id) => ({ line_id, payments: [{ request_id: 'parcel-one', movement, origin: { uri: 'hoard://hermes/shipment/one', revision: '1' },
+      currency: 'EUR', received: 2, unit: 'ud', paid_minor: 400, created_at: '2026-12-16T10:00:00Z' }] })) }
+    : { __error: 'down', status: 503 }) } });
+  const { synced, purchase } = await callTool('menu_purchase_sync_payments', { purchase_id: order.id });
+  assert.equal(synced, true);
+  assert.equal(purchase.lines[0].outstanding_payment_qty, 1);
+  assert.deepEqual(purchase.outside_payments.map(({ request_id, paid_minor }) => [request_id, paid_minor]), [['parcel-one', 400]]);
+  online = false;
+  const again = await callTool('menu_purchase_sync_payments', { purchase_id: order.id });
+  assert.deepEqual([again.synced, again.purchase.lines[0].outstanding_payment_qty], [false, 1]);
+  await assert.rejects(callTool('menu_purchase_reconcile', { purchase_id: order.id, currency: 'EUR', movement: { uri: movement, revision: '1' },
+    project: { uri: 'hoard://atlas/project/fixture', revision: '1' }, lines: [{ line_id: line.line_id, received: 2, paid_minor: 400 }] }), { code: 'purchase_paid_quantity' });
+});

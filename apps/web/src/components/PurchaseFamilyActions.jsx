@@ -192,6 +192,12 @@ export default function PurchaseFamilyActions({ order, onUpdate, startReconcilia
   const difference = movement.amount_minor == null ? null : movement.amount_minor - totalMinor;
   const draftMoney = (minor) => currencyFormat(currencyCode, lang).format(minor / scale);
 
+  function refusal({ code, detail }) {
+    const key = `purchase.refused.${code}`;
+    const text = t(key);
+    return text === key ? detail || t('purchase.refused') : text;
+  }
+
   function closeDialog() {
     setDialog(null);
     if (receiptEvidence) onCloseReceiptPayment();
@@ -201,8 +207,12 @@ export default function PurchaseFamilyActions({ order, onUpdate, startReconcilia
     setBusy(true);
     setError(null);
     try {
-      const { purchase } = await call(tool, { purchase_id: order.id, ...args });
+      const { purchase, delivery } = await call(tool, { purchase_id: order.id, ...args });
       onUpdate(purchase);
+      if (delivery?.status === 'failed' && !delivery.retryable) {
+        setError(new Error(refusal(delivery)));
+        return;
+      }
       if (tool === 'menu_purchase_track') setReference(null);
       closeDialog();
     } catch (problem) {
@@ -281,12 +291,22 @@ export default function PurchaseFamilyActions({ order, onUpdate, startReconcilia
             {payment && Number.isFinite(matched) && Number.isFinite(remaining) && <p className="small muted">
               {t('purchase.paymentTotals', { matched: money(matched), remaining: money(remaining) })}
             </p>}
+            {action.status === 'failed' && <p className="small muted">{action.retryable ? action.detail || t('purchase.noAnswer') : refusal(action)}</p>}
           </div>
           {action.result && <FamilySourceLink uri={familyReferenceHref(action.result)}>{t(payment ? 'purchase.openMovement' : 'purchase.openShipment')}</FamilySourceLink>}
           {(action.status === 'pending' || action.retryable) && <button className="btn btn-small" disabled={busy}
             onClick={() => send('menu_purchase_retry', { request_id: action.request_id })}>{t('retry')}</button>}
         </li>;
       })}
+    </ul>}
+    {order.outside_payments?.length > 0 && <ul className="rows" aria-label={t('purchase.paidElsewhere')}>
+      {order.outside_payments.map((row) => <li key={row.request_id}>
+        <div>
+          <span>{t('purchase.paidElsewhere')} · {currencyFormat(row.currency, lang).format(row.paid_minor / powerOfCurrency(row.currency))}</span>
+          <p className="small"><FamilySourceLink uri={familyReferenceHref(row.origin)}>{t('purchase.paidOrigin')}</FamilySourceLink></p>
+        </div>
+        <FamilySourceLink uri={row.movement}>{t('purchase.openMovement')}</FamilySourceLink>
+      </li>)}
     </ul>}
     {dialog && <Modal title={heading} onClose={closeDialog} closeLabel={t('close')}>
       <form className="form" onSubmit={submit}>

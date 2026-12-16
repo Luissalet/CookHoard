@@ -37,6 +37,15 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
   useCopilotRefresh(data.reload);
   const order = data.data?.purchase;
   const updateOrder = (purchase) => data.setData({ purchase });
+  const loadedId = order?.id;
+  useEffect(() => {
+    if (!loadedId) return undefined;
+    let alive = true;
+    // Other apps can reconcile this order too: refresh what is paid in the background.
+    call('menu_purchase_sync_payments', { purchase_id: loadedId })
+      .then(({ synced, purchase }) => { if (alive && synced) data.setData({ purchase }); }).catch(() => {});
+    return () => { alive = false; };
+  }, [loadedId]);
   const waitingForSearch = search.trim() !== query;
   const orders = !waitingForSearch && data.data?.status === status && data.data.query === query ? data.data.purchases : null;
   const orderPath = (filter, term = '') => {

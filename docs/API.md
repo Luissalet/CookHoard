@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 108 tools (41 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 109 tools (41 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -119,6 +119,7 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`menu_purchase_track`](#menu_purchase_track)
 - [`menu_purchase_movement_candidates`](#menu_purchase_movement_candidates)
 - [`menu_purchase_reconcile`](#menu_purchase_reconcile)
+- [`menu_purchase_sync_payments`](#menu_purchase_sync_payments)
 - [`menu_purchase_retry`](#menu_purchase_retry)
 - [`ticket_import_text`](#ticket_import_text)
 - [`ticket_import_file`](#ticket_import_file)
@@ -1490,6 +1491,20 @@ Use integer minor currency units. Set ticket_id to attach a linked receipt, or p
 | `lines` | object[] | yes |  |
 
 Phrases: conciliar pedido, encajar pago, asociar compra al movimiento
+
+### `menu_purchase_sync_payments`
+
+Update what is already paid for an order. Actualizar lo pagado de un pedido.
+
+Reads the payments of its lines from the accounts app, including the ones shipment tracking or the home inventory sent, so the outstanding quantities match everywhere. synced is false when there was no answer.
+
+*writes, idempotent, uses the network or other apps*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `purchase_id` | string | yes |  |
+
+Phrases: qué falta por pagar del pedido, sincronizar pagos, cuadrar pedido con cuentas
 
 ### `menu_purchase_retry`
 

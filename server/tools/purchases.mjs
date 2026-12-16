@@ -114,13 +114,14 @@ function purchaseView(state, order) {
       missing: order.source ? menuPurchaseLinePending(line) : available === null ? null : amountLeft(line.required, available) };
   });
   const payments = handoffs.filter(({ operation }) => operation === 'reconcile_purchase');
+  const outside_payments = outsidePayments(order);
   const payment = {
     unassigned_lines: lines.filter(({ outstanding_payment_qty }) => outstanding_payment_qty > 0).length,
     in_progress: payments.some(({ status, retryable }) => status === 'pending' || status === 'failed' && retryable),
-    completed: payments.some(({ status }) => status === 'done'),
+    completed: outside_payments.length > 0 || payments.some(({ status }) => status === 'done'),
   };
   const uri = purchaseUri(order.id);
-  return { ...order, uri, receiving_uri: `${uri}#receive`, status: menuPurchaseStatus(order), merchant: purchaseMerchant(order), menu_date,
+  return { ...order, payments: undefined, outside_payments, uri, receiving_uri: `${uri}#receive`, status: menuPurchaseStatus(order), merchant: purchaseMerchant(order), menu_date,
     deliveries, receipts, handoffs, tickets, related_orders, lines, payment,
     project: lastRequest?.project, project_scope: lastRequest?.scope };
 }
@@ -159,14 +160,48 @@ function matchTicketLines(order, ticket, used) {
 }
 
 function unpaidQuantity(order, line) {
-  let assigned = 0;
+  // Payments read from the accounts app count whichever app sent them; our own requests fill in what it has not confirmed yet.
+  const confirmed = order.payments?.lines[line.line_id] ?? [];
+  const known = new Set(confirmed.map(({ request_id }) => request_id));
+  let assigned = confirmed.reduce((total, { received, unit }) => total + (compatibleAmount(received, unit, line.unit) ?? 0), 0);
   for (const { operation, request, response } of order.handoffs ?? []) {
-    if (operation !== 'reconcile_purchase' || (response?.status === 'failed' && !response.retryable)) continue;
+    if (operation !== 'reconcile_purchase' || known.has(request.request_id) || (response?.status === 'failed' && !response.retryable)) continue;
     for (const item of request.payload.lines) {
       if (item.line_id === line.line_id) assigned += item.received;
     }
   }
   return Math.max(0, cleanAmount(line.received - assigned));
+}
+
+/** Payments of this order that another app sent to the accounts, one row per request. */
+function outsidePayments(order) {
+  const own = new Set((order.handoffs ?? []).map(({ request }) => request.request_id));
+  const rows = new Map();
+  for (const payments of Object.values(order.payments?.lines ?? {})) {
+    for (const { request_id, movement, origin, currency, paid_minor, created_at } of payments) {
+      if (own.has(request_id)) continue;
+      const row = rows.get(request_id) ?? { request_id, movement, origin, currency, paid_minor: 0, created_at };
+      row.paid_minor += paid_minor;
+      rows.set(request_id, row);
+    }
+  }
+  return [...rows.values()];
+}
+
+/** Ask the accounts app what is already paid for these lines. Leaves the order as it was when there is no answer. */
+async function syncPayments(purchaseId) {
+  const order = findPurchase(readKitchen(), purchaseId);
+  if (!order) fail('No se encuentra el pedido.', { status: 404 });
+  const answer = await callApp('ledger', 'purchase_line_payments', { line_ids: order.lines.map(({ line_id }) => line_id) }, { timeoutMs: 4000 });
+  if (!answer.ok || !Array.isArray(answer.result?.lines)) return false;
+  const lines = Object.fromEntries(answer.result.lines.filter(({ payments }) => payments?.length).map(({ line_id, payments }) => [line_id, payments]));
+  updateKitchen((state) => {
+    const current = findPurchase(state, purchaseId);
+    if (!current || JSON.stringify(current.payments?.lines ?? {}) === JSON.stringify(lines)) return null;
+    current.payments = { checked_at: nowIso(), lines };
+    return state;
+  });
+  return true;
 }
 
 function plannedLines(rows, purchaseId) {
@@ -809,7 +844,8 @@ export const PURCHASE_TOOLS = [
   tool({ name: 'menu_purchase_reconcile', idempotent: true, openWorld: true,
     schema: z.object({ ...outbound, movement: familyRef, document: familyRef.optional(), ticket_id: z.string().optional(), lines: z.array(paymentLine).min(1) }),
     description: 'Send paid and received order lines for reconciliation. Conciliar la compra pagada.\nUse integer minor currency units. Set ticket_id to attach a linked receipt, or pass document directly. Saves the movement reference confirmed by the destination.\nSinónimos: conciliar pedido, encajar pago, asociar compra al movimiento',
-    run: (input) => {
+    run: async (input) => {
+      await syncPayments(input.purchase_id);
       const evidence = input.document ?? (input.ticket_id ? { ticket_id: input.ticket_id } : undefined);
       return startHandoff('reconcile_purchase', input, [input.currency, input.movement, evidence, input.lines], (order, state) => {
         let document = input.document;
@@ -829,6 +865,14 @@ export const PURCHASE_TOOLS = [
         });
         return { lines, movement: input.movement, currency: input.currency, ...(document ? { document } : {}) };
       });
+    } }),
+  tool({ name: 'menu_purchase_sync_payments', idempotent: true, openWorld: true,
+    schema: z.object({ purchase_id: z.string() }),
+    description: 'Update what is already paid for an order. Actualizar lo pagado de un pedido.\nReads the payments of its lines from the accounts app, including the ones shipment tracking or the home inventory sent, so the outstanding quantities match everywhere. synced is false when there was no answer.\nSinónimos: qué falta por pagar del pedido, sincronizar pagos, cuadrar pedido con cuentas',
+    run: async ({ purchase_id }) => {
+      const synced = await syncPayments(purchase_id);
+      const state = readKitchen();
+      return { synced, purchase: purchaseView(state, findPurchase(state, purchase_id)) };
     } }),
   tool({ name: 'menu_purchase_retry', idempotent: true, openWorld: true,
     schema: z.object({ purchase_id: z.string(), request_id: z.string() }),
