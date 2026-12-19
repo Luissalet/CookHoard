@@ -29,6 +29,24 @@ const raw = (port, { method = 'GET', url = '/api/health', headers = {}, body } =
   req.end();
 });
 
+test('agent link health works with an unreadable kitchen and an offline Hub', async (t) => {
+  const { base, token, dataDir } = await serve(t);
+  const hub = fakeHub({ down: true });
+  fs.writeFileSync(path.join(dataDir, 'kitchen.json'), 'not JSON', 'utf8');
+  const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
+  const { tools } = await (await fetch(`${base}/api/agent/tools`, { headers })).json();
+  const probe = tools.find((row) => row.name === 'cookhoard_link_health');
+  assert.equal(probe.annotations.readOnlyHint, true);
+  assert.deepEqual(probe.inputSchema.required ?? [], []);
+  const response = await fetch(`${base}/api/agent/call`, {
+    method: 'POST', headers, body: JSON.stringify({ name: probe.name, arguments: {} }),
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { ok: true, app: 'cookhoard', version: JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version });
+  assert.deepEqual(hub.log, { calls: [], chats: [], events: [] });
+  assert.equal(fs.readFileSync(path.join(dataDir, 'kitchen.json'), 'utf8'), 'not JSON');
+});
+
 test('health says who this is and carries the family block', async (t) => {
   const { base } = await serve(t);
   const health = await (await fetch(`${base}/api/health`)).json();

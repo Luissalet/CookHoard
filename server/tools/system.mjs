@@ -103,6 +103,10 @@ async function tantalusWatcher(settings) {
 }
 
 export const SYSTEM_TOOLS = [
+  tool({ name: 'cookhoard_link_health', readOnly: true, schema: z.strictObject({}),
+    description: 'Check the HTTP tool connection. Comprobar la conexión HTTP de herramientas.\nSinónimos: sonda HTTP, salud del enlace',
+    run: () => ({ ok: true, app: 'cookhoard', version }) }),
+
   tool({ name: 'cookhoard_status', readOnly: true, openWorld: true, schema: z.object({}),
     description: 'CookHoard status: version, counts, yt-dlp, ffmpeg, local model, hub, daily routine. Estado de CookHoard.\nUse it to find out why a video import or a ticket step could not run.\nSinónimos: estado de cookhoard, funciona yt-dlp, hay modelo, qué falta instalar, diagnóstico',
     run: () => statusView() }),

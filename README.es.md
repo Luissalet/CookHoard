@@ -162,3 +162,5 @@ Las pruebas usan recetas y tickets inventados, un yt-dlp falso, un hub falso y u
 ## Licencia
 
 AGPL-3.0-or-later.
+
+La herramienta de solo lectura `cookhoard_link_health` acepta una llamada HTTP autenticada sin argumentos. Devuelve el ID y la versión de la app sin consultar la cocina ni comprobar programas o servicios.

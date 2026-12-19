@@ -56,7 +56,9 @@ export function createApp({ dataDir, allowedHosts = process.env.COOKHOARD_ALLOWE
 
   // GET /api/agent/tools and POST /api/agent/call: Bearer token, result cap, one error envelope and the agent.call event of the family bus.
   makeAgentRoutes({ app: 'cookhoard', tools: TOOLS.map((t) => ({ ...t, annotations: annotationsOf(t) })), z, token, instructions: INSTRUCTIONS, capLimit: AGENT_RESULT_BYTES,
-    callTool: (name, args) => callTool(name, args).catch((error) => { throw shaped(error); }), recordCall: family.recordCall }).install(app);
+    callTool: (name, args) => callTool(name, args).catch((error) => { throw shaped(error); }), recordCall: (name, ...details) => {
+      if (name !== 'cookhoard_link_health') family.recordCall(name, ...details);
+    } }).install(app);
 
   // The web UI calls the same tools (no token: same origin, guarded by the local-only guard).
   app.post('/api/tools/:name', async (req, res) => {

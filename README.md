@@ -162,3 +162,5 @@ Tests use invented recipes and tickets, a fake yt-dlp, a fake hub and an injecta
 ## Licence
 
 AGPL-3.0-or-later.
+
+The read-only `cookhoard_link_health` tool takes no arguments. It returns the app ID and version through the authenticated HTTP tool call without reading the kitchen or checking installed programs and services.

@@ -1775,3 +1775,15 @@ Uses the watcher in Ajustes or a "CookHoard" watcher it creates. Returns the fam
 | `watcher_id` | string | no |  |
 
 Phrases: vigila el precio, avísame si baja, seguir precio, producto en oferta
+
+CookHoard has 57 tools (26 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+- [`cookhoard_link_health`](#cookhoard_link_health)
+### `cookhoard_link_health`
+
+Check the HTTP tool connection. Comprobar la conexión HTTP de herramientas.
+
+*read-only*
+
+No arguments.
+
+Phrases: sonda HTTP, salud del enlace
