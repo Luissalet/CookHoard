@@ -10,3 +10,19 @@ data/
 # Local agent and tool state (created per user at runtime)
 .faustus/
 .faustus-tmp/
+
+# Local notes, run output and databases: never published
+OBJETIVOS.md
+PENDIENTES.md
+.env
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+.claude/
+.codex/
+.agora/
+__pycache__/
+.pytest_cache/
+.venv/
