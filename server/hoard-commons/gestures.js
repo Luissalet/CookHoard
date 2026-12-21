@@ -183,14 +183,18 @@ function cached(key, ms, make) {
 const forget = (part) => { for (const key of [...cache.keys()]) if (key.includes(part)) cache.delete(key); };
 
 /** The preview of a thing with every address ready for this page. Its own app answers first; else the Hub. */
-export function previewOf(uri) {
-  return cached('preview ' + uri, 20000, async () => {
+export function previewOf(uri, { revision = '', at = '' } = {}) {
+  const old = (revision ? '&revision=' + q(revision) : '') + (at ? '&at=' + q(at) : '');      // an earlier version: the app's own, or the one the Hub kept
+  return cached('preview ' + uri + old, 20000, async () => {
     await ready;
     const parsed = parse(uri);
     if (parsed && parsed.app === info.app && info.things) {
-      try { return await ask('things/preview?uri=' + q(uri), { base: FAMILY }); } catch (error) { if (error.status === 404) throw error; }
+      try {
+        const data = await ask('things/preview?uri=' + q(uri) + old, { base: FAMILY });
+        if (!old || data.asked || (revision && String(data.revision || '') === revision)) return data;
+      } catch (error) { if (error.status === 404 && !old) throw error; }
     }
-    return prefixed(await ask('/api/things/preview?uri=' + q(uri)));
+    return prefixed(await ask('/api/things/preview?uri=' + q(uri) + old));
   });
 }
 function prefixed(data) {
@@ -908,6 +912,37 @@ class HoardPreview extends HTMLElement {
 }
 if (!customElements.get('hoard-preview')) customElements.define('hoard-preview', HoardPreview);
 
+/** <hoard-compare before="hoard://…?revision=…" after="hoard://…">: two versions, one against the other (docs/commons/compare.md).
+ *  .data = {before, after} takes them in the hand: texts, blocks, previews or objects. What it does is in compare-view.js. */
+class HoardCompare extends HTMLElement {
+  static get observedAttributes() { return ['before', 'after', 'view', 'choose', 'bare', 'before-label', 'after-label']; }
+  #data = null; #view = null; #due = 0;
+  connectedCallback() { if (!this.style.display) this.style.display = 'block'; this.#go(); }
+  disconnectedCallback() { this.#view?.stop(); this.#view = null; }
+  attributeChangedCallback(name, before, after) { if (before === after || !this.isConnected) return; if (name === 'before' || name === 'after') this.#data = null; this.#go(); }
+  set data(value) { this.#data = value; if (this.isConnected) this.#go(); }
+  get data() { return this.#data; }
+  get result() { return this.#view?.result || null; }
+  get merged() { return this.#view ? this.#view.merged : null; }
+  next() { return this.#view?.next(); }
+  previous() { return this.#view?.previous(); }
+  go(id) { return this.#view?.go(id); }
+  keep(ids) { return this.#view?.keep(ids); }
+  discard(ids) { return this.#view?.discard(ids); }
+  key(event) { return this.#view?.key(event); }
+  #go() {
+    clearTimeout(this.#due);
+    this.#due = setTimeout(async () => {
+      const [before, after] = [this.getAttribute('before'), this.getAttribute('after')]; const both2 = this.#data || (before || after ? { before, after } : null); if (!both2) return;
+      const { CompareView } = await comparing(); if (!this.isConnected) return; this.#view ||= new CompareView(this); this.#view.show(both2.before, both2.after);
+    });
+  }
+}
+const comparing = () => import(new URL('compare-view.js', import.meta.url).href);
+if (!customElements.get('hoard-compare')) customElements.define('hoard-compare', HoardCompare);
+/** compare(before, after, {title, labels, choose, onChoose, from, view}): the two in a window over the page. */
+const compareWindow = (before, after, options) => comparing().then((m) => m.openWindow(before, after, options)).catch(complain);
+
 // ------------------------------------------------------------------------------------------------------------ what is selected
 
 const g = window.hoardGestures && typeof window.hoardGestures === 'object' ? window.hoardGestures : {};
@@ -1340,11 +1375,11 @@ async function saveAs(thing, type) { await ready; const a = el('a', { href: `${i
 
 // ------------------------------------------------------------------------------------------------------------ the tray
 
-let held = []; let trayBox = null; let trayOpen = false; let dragging = null; let trayFailed = false; let glow = 0; let rev = '';
+let held = []; let trayBox = null; let trayOpen = false; let dragging = null; let glow = 0; let rev = '';
 const trayPost = (what, body = {}) => ask('/api/tray/' + what, { method: 'POST', body }).then((d) => { rev = d.rev || ''; setTray(d.items || []); return d; });
 export const tray = {
   items: () => held.map((x) => ({ ...x })),
-  async refresh() { try { const d = await ask('/api/tray' + (rev ? '?rev=' + q(rev) : '')); trayFailed = false; if (!d.same) { rev = d.rev || ''; setTray(d.items || []); } } catch { trayFailed = true; } return tray.items(); },
+  async refresh() { try { const d = await ask('/api/tray' + (rev ? '?rev=' + q(rev) : '')); if (!d.same) { rev = d.rev || ''; setTray(d.items || []); } } catch { /* the Hub is off: asked again when the pointer comes back */ } return tray.items(); },
   async add(things) {
     const list = (Array.isArray(things) ? things : [things]).map(asThing).filter((x) => x && !(x.tray && !x.uri));
     if (list.length) try { await trayPost('add', { items: list.map(({ uri, title, type, text, url, path }) => ({ uri, title, type, text, url, path })) }); flash(); } catch (error) { complain(error); }
@@ -1362,11 +1397,20 @@ let channel = null; try { channel = new BroadcastChannel('hoard-tray'); channel.
 function setTray(items) { const same = JSON.stringify(items) === JSON.stringify(held); held = items; if (same) return; channel?.postMessage(1); dispatch('hoard-tray', { items: tray.items() }); drawTray(); }
 function flash() { trayOpen = true; drawTray(); clearTimeout(glow); glow = setTimeout(() => { if (!trayBox?.matches(':hover,:focus-within') && !dragging) tray.close(); }, 2600); }
 const heldThing = (item) => ({ ...(item.uri ? asThing({ uri: item.uri, title: item.title, type: item.type }) : { title: item.title || '', type: item.type || '', app: '', text: item.text, url: item.url, path: item.path }), tray: item.id, ...(item.preview ? { preview: prefixed(item.preview) } : {}) });
+/** On a phone the folded tray stands on the app's own bar of destinations, not over it. */
+function above() {
+  if (!coarse()) return '';
+  for (const node of doc.elementsFromPoint(Math.min(60, innerWidth / 4), innerHeight - 6)) {
+    if (node === host || !node.closest) continue; const bar = node.closest('nav,footer,[role=navigation],[role=toolbar],[role=tablist]'); const r = bar && bar.getBoundingClientRect();
+    if (r && r.height < 120 && r.bottom >= innerHeight - 2 && r.width > innerWidth * 0.7) return Math.round(innerHeight - r.top) + 'px';
+  }
+  return '';
+}
 function drawTray() {
   const wanted = !isOff('tray') && !isOff('trayUI') && (held.length > 0 || dragging);
   if (!wanted) { trayBox?.remove(); trayBox = null; toasts?.style.removeProperty('--sube'); return; }
   layer(); if (!trayBox) { trayBox = el('div.bandeja.h-suelto', { role: 'region', 'aria-label': t('tray') }); raiz.append(trayBox); wireTray(trayBox); }
-  const open = trayOpen || Boolean(dragging); trayBox.classList.toggle('abierta', open); toasts.style.setProperty('--sube', open ? '92px' : '26px');
+  const open = trayOpen || Boolean(dragging); trayBox.classList.toggle('abierta', open); trayBox.style.bottom = above(); toasts.style.setProperty('--sube', open ? '92px' : '26px');
   if (!open) { trayBox.replaceChildren(el('button.asa', { type: 'button', 'aria-expanded': 'false', onclick: () => tray.open() }, icon('tray'), t('tray'), el('span.t3', null, String(held.length)))); return; }
   const had = new Map([...trayBox.querySelectorAll('.pz')].map((n) => [n.dataset.id, n])); const pieces = held.map((item) => had.get(item.id) || piece(item));
   trayBox.replaceChildren(el('div.cosas', null, pieces.length ? pieces : el('div.suelta', null, icon('tray'), t('drop'))), el('div.lado', null, el('button.h-btn.h-btn-0.h-btn-i.h-btn-s', { type: 'button', title: t('fold'), 'aria-label': t('fold'), onclick: () => tray.close() }, icon('down')), held.length ? el('button.h-btn.h-btn-0.h-btn-i.h-btn-s', { type: 'button', title: t('clear'), 'aria-label': t('clear'), onclick: () => tray.clear() }, icon('trash')) : null));
@@ -1515,7 +1559,9 @@ doc.addEventListener('contextmenu', (e) => { if (long || press) e.preventDefault
 
 // ------------------------------------------------------------------------------------------------------------ start
 
-const api = { version: VERSION, preview, palette, tray, convert, ask: askFaustus, tonight, provide, toast, paint, ratio, selected, openThing, dragData, previewOf, ready, info: () => ({ ...info }), close: () => [...windows].reverse().forEach((w) => w.close()) };
+/** What another module of the family draws with (world.js, compare-view.js): the same nodes, look, windows, 3D and way to the Hub. */
+export const kit = { el, icon, ask, lang, both, shade, windowed, reduced, clock, bars, loadMesh, readMesh, Scene, appName, loadNames, mark, openThing, convert };
+const api = { version: VERSION, preview, palette, tray, convert, ask: askFaustus, tonight, provide, toast, paint, ratio, compare: compareWindow, selected, openThing, dragData, previewOf, ready, info: () => ({ ...info }), close: () => [...windows].reverse().forEach((w) => w.close()) };
 for (const [key, value] of Object.entries(api)) if (!(key in g)) g[key] = value;
 export default g;
 async function start() {
@@ -1524,6 +1570,7 @@ async function start() {
   for (const job of running()) if (Date.now() - job.at < 6 * 36e5) follow(job.id, job.title); else store.set('jobs', running().filter((x) => x.id !== job.id));
   if (isOff('tray')) return; tray.refresh();
   addEventListener('focus', () => tray.refresh()); doc.addEventListener('visibilitychange', () => { if (!doc.hidden) tray.refresh(); });
-  let beat = 0; setInterval(() => { beat += 1; if (!doc.hidden && (!trayFailed || beat % 12 === 0)) tray.refresh(); }, 5000);      // another window may have left something
+  // Another window may have left something: it is asked when the pointer comes in, which is before anybody can look for it here.
+  let asked = Date.now(); root.addEventListener('mouseenter', () => { if (Date.now() - asked > 1500) { asked = Date.now(); tray.refresh(); } });
 }
 if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', start, { once: true }); else start();

@@ -47,7 +47,7 @@ export default function Today() {
       <ErrorNote error={overview.error} onRetry={overview.reload} t={t} />
       {!v && overview.loading ? <Spinner label={t('loading')} /> : null}
       {v ? <>
-        <section className="now" {...(planned ? thing('recipe', planned.recipe_id, planned.title) : {})}>
+        <section tabIndex={0} className="now" {...(planned ? thing('recipe', planned.recipe_id, planned.title) : {})}>
           {planned ? <>
             <div><span className="muted">{t('today.menu')}</span><b>{planned.title}</b>{planned.servings ? <span className="muted">{t('stock.forServings', { n: planned.servings })}</span> : null}</div>
             <button className="h-btn h-btn-1" onClick={() => go('recipes', planned.recipe_id, 'cook', ...(planned.servings ? [planned.servings] : []))}><Icon name="cook" />{t('recipe.cook')}</button>
