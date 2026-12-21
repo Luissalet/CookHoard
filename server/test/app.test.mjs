@@ -75,9 +75,11 @@ test('the agent catalogue lists every tool with hints, and calls need the token 
   const { base, token, dataDir } = await serve(t);
   assert.equal(fs.readFileSync(path.join(dataDir, 'mcp-token'), 'utf8'), token);
   const catalogue = await (await fetch(`${base}/api/agent/tools`)).json();
-  assert.equal(catalogue.tools.length, TOOLS.length);
+  const own = catalogue.tools.filter((entry) => entry['x-common'] !== 'proposals');
+  assert.equal(own.length, TOOLS.length);
+  assert.ok(catalogue.tools.some((entry) => entry.name === 'proposal_open'));
   assert.ok(catalogue.instructions.includes('draft'));
-  for (const entry of catalogue.tools) {
+  for (const entry of own) {
     const tool = TOOLS.find((x) => x.name === entry.name);
     assert.equal(entry.annotations.readOnlyHint, tool.readOnly, entry.name);
     assert.equal(entry.inputSchema.type, 'object');

@@ -22,12 +22,12 @@ export const INSTRUCTIONS = 'CookHoard is a local kitchen: recipes (own, importe
 export const TOOLS = [...KITCHEN_TOOLS, ...RECIPE_MEMORY_TOOLS, ...DOCUMENT_TOOLS, ...IMPORT_TOOLS, ...PANTRY_TOOLS, ...PLANNED_SHOPPING_TOOLS, ...PURCHASE_TOOLS, ...TICKET_TOOLS, ...COST_TOOLS, ...SYSTEM_TOOLS];
 export const TOOLS_BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
 
-export async function callTool(name, args = {}) {
+export function callToolNow(name, args = {}) {
   const found = TOOLS_BY_NAME.get(name);
   if (!found) throw Object.assign(new Error(`Herramienta desconocida: ${name}`), { status: 404 });
-  const parsed = found.schema.parse(args ?? {});
-  return found.run(parsed);
+  return found.run(found.schema.parse(args ?? {}));
 }
+export const callTool = async (name, args) => callToolNow(name, args);
 
 export const mcpResult = (value) => ({ content: [{ type: 'text', text: JSON.stringify(value) }] });
 

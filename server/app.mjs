@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT, version } from './version.mjs';
 import { dataDir as resolveDataDir } from './store.mjs';
-import { TOOLS, TOOLS_BY_NAME, callTool, INSTRUCTIONS } from './tools/index.mjs';
+import { TOOLS, TOOLS_BY_NAME, callTool, callToolNow, INSTRUCTIONS } from './tools/index.mjs';
 import { annotationsOf } from './tools/common.mjs';
 import { manifest, serviceWorker } from './manifest.mjs';
 import { detectTools } from './media.mjs';
@@ -22,6 +22,7 @@ import { installOpen } from './hoard-commons/fam-open.js';
 import { installMenuAgenda } from './agenda.mjs';
 import { installKitchenMaterials } from './materials.mjs';
 import { installUploads } from './uploads.mjs';
+import { installProposals, kitchenProposals } from './proposals.mjs';
 
 export { ROOT };
 
@@ -57,8 +58,11 @@ export function createApp({ dataDir, allowedHosts = process.env.COOKHOARD_ALLOWE
     }
   });
 
+  const proposals = kitchenProposals({ dataDir: directory, tools: TOOLS, call: (name, args) => callToolNow(name, args) });
+  installProposals(app, proposals);
+
   // GET /api/agent/tools and POST /api/agent/call: Bearer token, result cap, one error envelope and the agent.call event of the family bus.
-  makeAgentRoutes({ app: 'cookhoard', tools: TOOLS.map((t) => ({ ...t, annotations: annotationsOf(t) })), z, token, instructions: INSTRUCTIONS, capLimit: AGENT_RESULT_BYTES,
+  makeAgentRoutes({ app: 'cookhoard', tools: TOOLS.map((t) => ({ ...t, annotations: annotationsOf(t) })), z, token, instructions: INSTRUCTIONS, capLimit: AGENT_RESULT_BYTES, proposals,
     callTool: (name, args) => callTool(name, args).catch((error) => { throw shaped(error); }), recordCall: (name, ...details) => {
       if (name !== 'cookhoard_link_health') family.recordCall(name, ...details);
     } }).install(app);
@@ -89,5 +93,5 @@ export function createApp({ dataDir, allowedHosts = process.env.COOKHOARD_ALLOWE
   installErrorHandlers(app);
 
   const scheduler = startBackground ? startScheduler() : { enabled: false, stop() {} };
-  return { app, token, scheduler, dataDir: directory };
+  return { app, token, scheduler, proposals, dataDir: directory };
 }

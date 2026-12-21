@@ -17,7 +17,17 @@ export function dataFile(env = process.env) {
   return path.join(dataDir(env), 'kitchen.json');
 }
 
+let draft = null;
+
+/** Run synchronous work on a draft of the kitchen: what it writes is read back inside and thrown away at the end. */
+export function rehearse(work) {
+  const outer = draft;
+  draft = readKitchen();
+  try { return work(); } finally { draft = outer; }
+}
+
 export function readKitchen(file = dataFile()) {
+  if (draft && file === dataFile()) return structuredClone(draft);
   if (!fs.existsSync(file)) return emptyKitchen();
   return normalizeKitchen(JSON.parse(fs.readFileSync(file, 'utf8')));
 }
@@ -39,6 +49,11 @@ function keepVersionOne(file) {
 
 /** Read, transform and write under the cross-process lock. Returning null skips the write. A throw writes nothing. */
 export function updateKitchen(transform, file = dataFile()) {
+  if (draft && file === dataFile()) {
+    const next = transform(structuredClone(draft));
+    if (next !== null) draft = structuredClone(next);
+    return structuredClone(draft);
+  }
   fs.mkdirSync(path.dirname(file), { recursive: true });
   return withFileLock(file, () => {
     const current = readKitchen(file);

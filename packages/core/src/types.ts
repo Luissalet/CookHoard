@@ -33,6 +33,8 @@ export interface RecipeIngredient {
 }
 
 export interface RecipeStep {
+  /** Stays with the step when the recipe is edited. */
+  id?: string;
   text: string;
   timerSec?: number;
   /** Oven or pan temperature named in the step, in °C. */

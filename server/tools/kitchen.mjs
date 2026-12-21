@@ -36,6 +36,21 @@ export const recipeFields = {
   allergens: z.array(z.string()).max(20).optional(), image: z.string().max(2000).optional(),
 };
 const mapStep = (value) => typeof value === 'string' ? { text: value } : value;
+/** Steps keep their id when the text stays, and an edited one takes that of the step it replaces between two that stayed. */
+function carryStepIds(old, next) {
+  const ids = old.map((step, i) => step.id ?? `s${i + 1}`);
+  const pairs = [];
+  let from = 0;
+  next.forEach((step, i) => { const at = old.findIndex((was, j) => j >= from && was.text === step.text); if (at >= 0) { pairs.push([at, i]); from = at + 1; } });
+  const out = next.map(() => null);
+  let [a, b] = [0, 0];
+  for (const [at, i] of [...pairs, [old.length, next.length]]) {
+    for (; b < i && a < at; a += 1, b += 1) out[b] = ids[a];
+    if (i < next.length) out[i] = ids[at];
+    [a, b] = [at + 1, i + 1];
+  }
+  return next.map((step, i) => ({ ...step, id: out[i] ?? `s${crypto.randomUUID().slice(0, 8)}` }));
+}
 const recipeData = (state, input) => ({ title: input.title, description: input.description,
   ingredients: input.ingredients.map((line) => mapIngredientLine(state, line)), steps: input.steps.map(mapStep), cuisine: input.cuisine,
   seasonAffinity: input.season ? [input.season] : [], temperature: input.temperature,
@@ -377,7 +392,7 @@ export const KITCHEN_TOOLS = [
         const old = current.recipes[index];
         const patch = { ...changes };
         if (patch.ingredients) patch.ingredients = patch.ingredients.map((line) => mapIngredientLine(current, line));
-        if (patch.steps) patch.steps = patch.steps.map(mapStep);
+        if (patch.steps) patch.steps = carryStepIds(old.steps, patch.steps.map(mapStep));
         if (patch.season) { patch.seasonAffinity = [patch.season]; delete patch.season; }
         current.recipes[index] = { ...old, ...patch, revision: crypto.randomUUID() };
         return current;
