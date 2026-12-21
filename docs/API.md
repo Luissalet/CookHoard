@@ -181,7 +181,7 @@ Phrases: recetas, buscar plato, cocinar, ingredientes, recetas rápidas, recetas
 
 Read a recipe with ingredients, steps, source, history and cost per serving. Receta completa.
 
-Includes nutrition per serving (approximate), the cooking history of this recipe and a cost estimate from the learned price book (says which prices are missing).
+Includes nutrition per serving (approximate; not_counted names the ingredients left out), the cooking history of this recipe and a cost estimate from the learned price book (says which prices are missing).
 
 *read-only*
 

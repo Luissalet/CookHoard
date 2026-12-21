@@ -60,7 +60,7 @@ const recipeDoc = (state, recipe) => {
     ingredients: recipe.ingredients.map((line) => {
       const times = (seen.get(line.ingredientId) ?? 0) + 1;
       seen.set(line.ingredientId, times);
-      return { id: times > 1 ? `${line.ingredientId}~${times}` : line.ingredientId, name: nameOf(state, line.ingredientId), amount: amountText(line.quantity, line.unit), optional: !!line.optional };
+      return { id: times > 1 ? `${line.ingredientId}~${times}` : line.ingredientId, name: nameOf(state, line.ingredientId), amount: amountText(line.quantity, line.unit), optional: line.optional ? true : null };
     }),
     steps: recipe.steps.map((step, i) => ({ id: step.id ?? `s${i + 1}`, text: step.text, minutes: step.timerSec ? Math.round((step.timerSec / 60) * 100) / 100 : null, temperature: step.temperatureC ?? null })) };
 };
@@ -251,6 +251,14 @@ export function kitchenProposals({ dataDir, tools, call }) {
   proposals.kind('menu-day', { ...week, whole: true, label, title: (id) => { const day = new Date(`${mondayOf(id)}T12:00:00`); return `${say(['Menú del', 'Menu for the week of'])} ${day.toLocaleDateString(say(['es-ES', 'en-GB']), { day: 'numeric', month: 'long' })}`; }, url: (id) => `/#/menu/date/${id}` });
   proposals.kind('shopping', { ...shopping, label, title: () => say(['Lista de la compra', 'Shopping list']), url: () => '/#/shopping' });
   proposals.kind('pantry-item', { ...pantryItem, whole: true, label, title: titled(pantryItem), url: (id) => `/#/pantry/${encodeURIComponent(id)}` });
+  // The pantry shows its shelves together: the proposals of a place are those that touch what is kept.
+  const list = proposals.list.bind(proposals);
+  const ofShelves = async (options) => {
+    const all = await list({ ...options, uri: '', check: false });
+    const rows = all.proposals.filter((p) => proposals.changesOf(p.id).some((c) => c.uri.startsWith('hoard://cookhoard/pantry-item/')));
+    return { ...all, proposals: rows, counts: { proposals: rows.length, pending: rows.reduce((n, p) => n + p.counts.pending, 0) } };
+  };
+  proposals.list = (options = {}) => (String(options.uri ?? '').startsWith('hoard://cookhoard/pantry-place/') ? ofShelves(options) : list(options));
   proposals.tools(tools, { call, rehearse: REHEARSED, things: touched });
   return proposals;
 }

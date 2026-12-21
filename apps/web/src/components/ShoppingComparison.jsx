@@ -13,9 +13,9 @@ export default function ShoppingComparison({ list, onSelect, onOrder, busy }) {
   useCopilotRefresh(() => { if (open) comparison.reload(); });
   const result = comparison.data;
   const split = result?.split;
-  const itemLabel = (item) => item.qty ? `${item.name} · ${fmtQty(item.qty, lang)} ${item.unit ?? ''}`.trim() : item.name;
+  const itemLabel = (item) => item.qty ? `${item.name} (${`${fmtQty(item.qty, lang)} ${item.unit ?? ''}`.trim()})` : item.name;
 
-  return <section className="card no-print">
+  return <section className="no-print">
     <details onToggle={(event) => setOpen(event.currentTarget.open)}>
       <summary>{t('shopping.compare')}</summary>
       <p className="muted small">{t('shopping.compareBasis')}</p>
@@ -27,7 +27,7 @@ export default function ShoppingComparison({ list, onSelect, onOrder, busy }) {
         <ul className="rows">
           {split.groups.map((group) => <li key={group.store}>
             <div>
-              <b>{group.store} · {group.approx ? '≈ ' : ''}{fmtMoney(group.total, lang)}</b>
+              <b>{group.store}</b> {group.approx ? '≈ ' : ''}{fmtMoney(group.total, lang)}
               <p className="small muted">{group.items.map(itemLabel).join(', ')}</p>
             </div>
             <div className="actions end">

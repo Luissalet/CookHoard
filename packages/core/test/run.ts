@@ -42,6 +42,11 @@ console.log('\n— Nutrition —');
 const nut = estimateRecipeNutrition(R('gazpacho'));
 ok(nut !== null && nut.kcal > 0, `gazpacho ≈ ${nut?.kcal} kcal/ración`);
 ok(estimateRecipeNutrition(R('lentejas'))!.protein > 0, 'lentejas aportan proteína');
+{
+  const tray = estimateRecipeNutrition({ ...R('gazpacho'), servings: 2, ingredients: [{ ingredientId: 'salmon', quantity: 400, unit: 'g' }, { ingredientId: 'olive_oil', quantity: 20, unit: 'ml' }, { ingredientId: 'unknown_herb', quantity: 5, unit: 'g' }] })!;
+  ok(tray.kcal > 450 && tray.kcal < 550, `20 ml de aceite cuentan como cucharadas, no como piezas (${tray.kcal} kcal)`);
+  ok(tray.missing.join() === 'unknown_herb', 'dice qué ingrediente no ha contado');
+}
 
 console.log('\n— Shopping list —');
 const have = new Set([...julyFridge, ...DEFAULT_STAPLES]);

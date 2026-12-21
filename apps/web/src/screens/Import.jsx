@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { call } from '../api.js';
+import { call, upload } from '../api.js';
 import { useApp } from '../App.jsx';
-import { useAsync } from '../hooks.js';
-import { Badge, Empty, ErrorNote, Field, Icon, Note, PageHeader, Segmented, Spinner } from '../components/ui.jsx';
-import { ExpiryBadge, RecipeThumb } from '../components/shared.jsx';
+import { useAsync, useLiveRefresh } from '../hooks.js';
+import { Badge, Empty, ErrorNote, Field, Icon, Note, Page, Segmented, Spinner, moveRows } from '../components/ui.jsx';
+import { ExpiryBadge } from '../components/shared.jsx';
 import { daysUntil, fmtDate, fmtMoney, fmtQty } from '../format.js';
 import { FamilySourceLink, useFamilyArrival } from '../family.js';
-import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
+import { useCopilotContext } from '../copilot-hooks.js';
+import { thing } from '../gestures.js';
 import { changedFields, clip, clipFields, rebaseForm } from '../copilot-context.js';
 
 export default function ImportScreen() {
@@ -15,18 +16,45 @@ export default function ImportScreen() {
   const drafts = useAsync(() => call('recipe_drafts_list', {}), [tab]);
   const queue = useAsync(() => call('ticket_review_list', {}), [tab]);
   useCopilotContext(() => ({ view: { review_count: queue.data?.count ?? 0, drafts_count: drafts.data?.drafts.length ?? 0 } }));
-  useCopilotRefresh(() => { drafts.reload(); queue.reload(); });
+  useLiveRefresh(() => { drafts.reload(); queue.reload(); });
   return (
-    <>
-      <PageHeader title={t('import')} />
-      <Segmented value={tab} onChange={(v) => go('import', v)} label={t('import')} options={[
-        { value: 'link', label: t('import.link'), icon: 'video' }, { value: 'text', label: t('import.text'), icon: 'text' },
-        { value: 'ticket', label: t('import.ticket'), icon: 'receipt', count: queue.data?.count || 0 }, { value: 'drafts', label: t('import.drafts'), icon: 'recipes', count: drafts.data?.drafts.length || 0 }]} />
+    <Page title={t('import')} search={<Segmented value={tab} onChange={(v) => go('import', v)} label={t('import')} options={[
+      { value: 'link', label: t('import.link') }, { value: 'text', label: t('import.text') },
+      { value: 'ticket', label: t('import.ticket'), count: queue.data?.count || 0 }, { value: 'drafts', label: t('import.drafts'), count: drafts.data?.drafts.length || 0 }]} />}>
       {tab === 'link' ? <LinkImport /> : null}
       {tab === 'text' ? <TextImport /> : null}
       {tab === 'ticket' ? <TicketImport queue={queue} /> : null}
       {tab === 'drafts' ? <DraftsTab drafts={drafts} /> : null}
-    </>
+    </Page>
+  );
+}
+
+const READABLE = 'image/*,application/pdf,text/plain,.docx';
+/** Pick a file, take a photo with the phone or drop it on the page. */
+function FilePick({ onFile, busy, label }) {
+  const { t } = useApp();
+  const pick = useRef(null);
+  const camera = useRef(null);
+  const latest = useRef(onFile);
+  latest.current = onFile;
+  useEffect(() => {
+    const zone = document.getElementById('main');
+    const files = (event) => [...(event.dataTransfer?.types ?? [])].includes('Files');
+    const over = (event) => { if (!files(event)) return; event.preventDefault(); zone.classList.add('drop'); zone.dataset.over = ''; };
+    const leave = (event) => { if (!zone.contains(event.relatedTarget)) delete zone.dataset.over; };
+    const drop = (event) => { delete zone.dataset.over; const [file] = event.dataTransfer?.files ?? []; if (!file) return; event.preventDefault(); event.stopPropagation(); latest.current(file); };
+    const paste = (event) => { const [file] = event.clipboardData?.files ?? []; if (file) { event.preventDefault(); latest.current(file); } };
+    zone.addEventListener('dragover', over); zone.addEventListener('dragleave', leave); zone.addEventListener('drop', drop); document.addEventListener('paste', paste);
+    return () => { zone.removeEventListener('dragover', over); zone.removeEventListener('dragleave', leave); zone.removeEventListener('drop', drop); document.removeEventListener('paste', paste); };
+  }, []);
+  const take = (event) => { const [file] = event.target.files ?? []; event.target.value = ''; if (file) onFile(file); };
+  return (
+    <div className="buttons">
+      <button type="button" className="h-btn" disabled={busy} onClick={() => pick.current.click()}><Icon name="import" />{label}</button>
+      <button type="button" className="h-btn only-narrow" disabled={busy} onClick={() => camera.current.click()}><Icon name="camera" />{t('import.camera')}</button>
+      <input ref={pick} type="file" accept={READABLE} hidden onChange={take} />
+      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={take} />
+    </div>
   );
 }
 
@@ -65,7 +93,7 @@ function LinkImport() {
   return (
     <div className="stack">
       <form className="card form" onSubmit={submit}>
-                <p className="muted">{t('import.link.hint')}</p>
+        <p className="muted">{t('import.link.hint')}</p>
         <Field label={t('import.url')}><input type="text" inputMode="url" required value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://" /></Field>
         <details><summary>{t('import.caption')}</summary><Field hint={t('import.caption.hint')}><textarea rows="4" value={caption} onChange={(e) => setCaption(e.target.value)} /></Field></details>
         <label className="check"><input type="checkbox" checked={useModel} onChange={(e) => setUseModel(e.target.checked)} />{t('import.useModel')}</label>
@@ -119,9 +147,19 @@ function TextImport() {
     try { setDraft((await call('import_recipe_text', { text, ...(title ? { title } : {}), use_model: useModel })).draft); } catch (err) { setError(err); }
     setBusy(false);
   };
+  const readFile = async (file) => {
+    setBusy(true); setError(null); setDraft(null);
+    try {
+      const out = await call('import_recipe_file', { path: await upload(file), ...(title ? { title } : {}), use_model: useModel });
+      if (out.draft) setDraft(out.draft); else setError(new Error(out.status === 'no_text' ? t('import.file.empty') : out.why || t('import.needs')));
+    } catch (err) { setError(err); }
+    setBusy(false);
+  };
   return (
     <div className="stack">
+      <section className="card"><h2>{t('import.file')}</h2><FilePick onFile={readFile} busy={busy} label={t('import.file.go')} /></section>
       <form className="card form" onSubmit={submit}>
+        <h2>{t('import.text')}</h2>
         <p className="muted">{t('import.text.hint')}</p>
         <Field label={t('draft.titleField')}><input value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
         <textarea rows="10" required minLength={10} value={text} onChange={(e) => setText(e.target.value)} aria-label={t('import.text')} />
@@ -142,25 +180,29 @@ function DraftsTab({ drafts }) {
   const openId = route.params[1];
   const one = useAsync(() => (openId ? call('recipe_draft_get', { draft_id: openId }) : Promise.resolve(null)), [openId]);
   useCopilotContext(() => ({ view: { draft_id: openId } }));
-  useCopilotRefresh(() => { if (openId) one.reload(); });
-  const draft = one.data?.draft?.id === openId ? one.data.draft : null;
+  useLiveRefresh(() => { if (openId) one.reload(); });
+  const draft = openId && one.data?.draft?.id === openId ? one.data.draft : null;
   const back = () => { drafts.reload(); go('import', 'drafts'); };
   if (openId) return <OpenDraft key={openId} draft={draft} error={one.error} reload={one.reload} onBack={back} />;
   const rows = drafts.data?.drafts ?? [];
   return (
-    <div className="stack">
+    <div>
       <ErrorNote error={drafts.error} onRetry={drafts.reload} t={t} />
       {drafts.data && rows.length === 0 ? <Empty icon="check">{t('draft.none')}</Empty> : null}
-      {rows.map((d) => (
-        <article key={d.id} className="card draft-row" onClick={() => go('import', 'drafts', d.id)} tabIndex={0} role="link" onKeyDown={(e) => { if (e.key === 'Enter') go('import', 'drafts', d.id); }}>
-          <RecipeThumb recipe={{ source: { thumbnail: d.thumbnail } }} />
-          <div>
-            <h3>{d.title}</h3>
-            <div className="chips"><Badge tone="info">{d.platform || (t(`source.${d.kind}`) === `source.${d.kind}` ? d.kind : t(`source.${d.kind}`))}</Badge><Badge tone={d.confidence.level === 'alta' ? 'ok' : d.confidence.level === 'media' ? 'warn' : 'danger'}>{t('draft.confidence')}: {t(`draft.${{ alta: 'high', media: 'medium', baja: 'low' }[d.confidence.level]}`)}</Badge><Badge tone="neutral">{d.ingredients} {t('draft.ingredientsShort')} · {d.steps} {t('draft.stepsShort')}</Badge></div>
-            {d.confidence.missing.length ? <p className="small muted">{t('draft.missing', { list: d.confidence.missing.join(', ') })}</p> : null}
-          </div>
-        </article>
-      ))}
+      {rows.length ? <table className="h-tabla" onKeyDown={moveRows}>
+        <thead className="wide-only"><tr><th>{t('draft.titleField')}</th><th>{t('recipes.source')}</th><th>{t('draft.confidence')}</th><th className="num">{t('draft.ingredients')}</th><th className="num">{t('draft.steps')}</th></tr></thead>
+        <tbody>{rows.map((d) => {
+          const missing = d.confidence.missing.length ? t('draft.missing', { list: d.confidence.missing.join(', ') }) : '';
+          return (
+            <tr key={d.id} data-row tabIndex={0} {...thing('recipe-draft', d.id, d.title)} title={missing || undefined} onClick={() => go('import', 'drafts', d.id)} onKeyDown={(e) => { if (e.key === 'Enter') go('import', 'drafts', d.id); }}>
+              <td className="wide-cell"><b>{d.title}</b><span className="sub-line">{missing}</span></td>
+              <td className="wide-only">{d.platform || (t(`source.${d.kind}`) === `source.${d.kind}` ? d.kind : t(`source.${d.kind}`))}</td>
+              <td>{t(`draft.${{ alta: 'high', media: 'medium', baja: 'low' }[d.confidence.level]}`)}</td>
+              <td className="num wide-only">{d.ingredients}</td><td className="num wide-only">{d.steps}</td>
+            </tr>
+          );
+        })}</tbody>
+      </table> : null}
     </div>
   );
 }
@@ -172,8 +214,8 @@ function OpenDraft({ draft, error, reload, onBack }) {
   if (error) return <ErrorNote error={error} onRetry={reload} t={t} />;
   if (!draft) return <Spinner label={t('loading')} />;
   return <>
-    <button className="link back" onClick={onBack}><Icon name="left" size={16} />{t('import.drafts')}</button>
-    <div ref={arrival} tabIndex={-1} data-private="">
+    <div className="pad"><button className="link back" onClick={onBack}><Icon name="left" />{t('import.drafts')}</button></div>
+    <div ref={arrival} className="form-page" tabIndex={-1} data-private="">
       <DraftReview draft={draft} onDone={(id) => go('recipes', id)} onDiscard={onBack} />
     </div>
   </>;
@@ -307,12 +349,11 @@ export function DraftReview({ draft, onDone, onDiscard }) {
 function TicketImport({ queue }) {
   const { t, lang, toast, refreshCounts } = useApp();
   const [text, setText] = useState('');
-  const [file, setFile] = useState('');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
   const [mail, setMail] = useState(null);
-  useCopilotContext(() => ({ editors: [{ kind: 'import-ticket', object_id: null, dirty: !!(text.trim() || file.trim()), fields: clipFields({ text, file }) }] }));
+  useCopilotContext(() => ({ editors: [{ kind: 'import-ticket', object_id: null, dirty: !!text.trim(), fields: clipFields({ text }) }] }));
 
   const run = async (kind, fn) => {
     setBusy(kind); setError(null); setResult(null); setMail(null);
@@ -322,20 +363,16 @@ function TicketImport({ queue }) {
 
   return (
     <div className="stack">
+      <section className="card">
+        <h2>{t('ticket.file')}</h2>
+        <FilePick busy={!!busy} label={t('ticket.file.go')} onFile={(file) => run('file', async () => call('ticket_import_file', { path: await upload(file) }))} />
+        <div className="buttons"><button type="button" className="h-btn" disabled={!!busy} onClick={() => run('mail', () => call('ticket_import_mail', {}))}><Icon name="receipt" />{t('ticket.mail.go')}</button></div>
+      </section>
       <form className="card form" onSubmit={(e) => { e.preventDefault(); run('text', () => call('ticket_import_text', { text })); }}>
-        <textarea rows="8" value={text} onChange={(e) => setText(e.target.value)} placeholder={t('ticket.paste')} aria-label={t('ticket.paste')} />
-        <div className="actions"><button className="btn btn-primary" disabled={!!busy || text.trim().length < 12}><Icon name="receipt" size={18} />{t('ticket.go')}</button></div>
+        <h2>{t('import.text')}</h2>
+        <textarea rows="6" value={text} onChange={(e) => setText(e.target.value)} placeholder={t('ticket.paste')} aria-label={t('ticket.paste')} />
+        <div className="actions"><button className="btn btn-primary" disabled={!!busy || text.trim().length < 12}>{t('ticket.go')}</button></div>
       </form>
-      <div className="two-cards">
-        <form className="card form" onSubmit={(e) => { e.preventDefault(); run('file', () => call('ticket_import_file', { path: file.trim() })); }}>
-          <Field label={t('ticket.file')} hint={t('ticket.file.hint')}><input value={file} onChange={(e) => setFile(e.target.value)} placeholder="C:\Tickets\mercadona.pdf" /></Field>
-          <div className="actions"><button className="btn" disabled={!!busy || !file.trim()}>{t('ticket.file.go')}</button></div>
-        </form>
-        <div className="card form">
-          <h3>{t('ticket.mail')}</h3>
-          <div className="actions"><button className="btn" disabled={!!busy} onClick={() => run('mail', () => call('ticket_import_mail', {}))}><Icon name="receipt" size={18} />{t('ticket.mail.go')}</button></div>
-        </div>
-      </div>
       {busy ? <Spinner label={t('loading')} /> : null}
       <ErrorNote error={error} t={t} />
       {result ? <TicketResult result={result} /> : null}
@@ -352,13 +389,13 @@ function TicketResult({ result }) {
   return (
     <section className="card">
       <h2>{result.duplicate ? t('ticket.duplicate') : t('ticket.result')}</h2>
-      <p className="muted">{ticket.store ?? '—'} · {fmtDate(ticket.date, lang)} · {t('ticket.total')}: {fmtMoney(ticket.total, lang)}</p>
+      <p className="muted">{ticket.store ?? '—'}, {fmtDate(ticket.date, lang)}, {fmtMoney(ticket.total, lang)}</p>
       <div className="chips"><Badge tone="ok">{t('ticket.applied', { n: ticket.applied })}</Badge><Badge tone="neutral">{t('ticket.ignored', { n: ticket.ignored })}</Badge>{ticket.queued ? <Badge tone="warn">{t('ticket.queued', { n: ticket.queued })}</Badge> : null}</div>
       {ticket.warnings.map((w) => <p key={w} className="small muted">{w}</p>)}
       {result.added_to_pantry?.length ? (
         <>
           <h3>{t('ticket.added')}</h3>
-          <ul className="rows">{result.added_to_pantry.map((a) => <li key={a.ingredient_id}><span>{a.name} <small className="muted">{fmtQty(a.qty, lang)} {a.unit} · {t(`pantry.${a.location}`)}</small></span><ExpiryBadge days={daysUntil(a.expiresAt)} kind={a.expiry_kind} /></li>)}</ul>
+          <ul className="rows">{result.added_to_pantry.map((a) => <li key={a.ingredient_id}><span>{a.name} <small className="muted">{fmtQty(a.qty, lang)} {a.unit}, {t(`pantry.${a.location}`).toLowerCase()}</small></span><ExpiryBadge days={daysUntil(a.expiresAt)} kind={a.expiry_kind} /></li>)}</ul>
         </>
       ) : null}
     </section>
@@ -391,7 +428,7 @@ function ReviewQueue({ queue }) {
               {row.suggestion?.name ? <button className="chip" onClick={() => setValues({ ...values, [key]: row.suggestion.name })} title={t('ticket.suggested')}><Icon name="info" size={14} />{t('ticket.suggested')}: {row.suggestion.name}</button> : null}
               <div className="review-actions">
                 <input value={value} onChange={(e) => setValues({ ...values, [key]: e.target.value })} placeholder={t('ticket.is')} aria-label={t('ticket.is')} />
-                <button className="btn btn-primary btn-small" disabled={!value.trim()} onClick={() => act(row, { ingredient: value.trim(), learn: true })}>{t('ticket.apply')}</button>
+                <button className="btn btn-small" disabled={!value.trim()} onClick={() => act(row, { ingredient: value.trim(), learn: true })}>{t('ticket.apply')}</button>
                 <button className="btn btn-small" onClick={() => act(row, { ignore: true })}>{t('ticket.notFood')}</button>
                 <button className="btn btn-small" onClick={() => act(row, { ignore_always: true })}>{t('ticket.always')}</button>
               </div>

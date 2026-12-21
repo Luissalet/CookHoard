@@ -13,6 +13,9 @@ export function fmtQty(value, lang = 'es') {
   return String(rounded).replace('.', lang === 'es' ? ',' : '.');
 }
 
+/** «300 g», «2 raciones»: an amount with its unit. */
+export const fmtAmount = (qty, unit, lang = 'es') => (qty ? `${fmtQty(qty, lang)} ${unit === 'ración' ? (lang === 'es' ? (qty === 1 ? 'ración' : 'raciones') : qty === 1 ? 'serving' : 'servings') : unit ?? ''}`.trim() : '');
+
 export const fmtMoney = (value, lang = 'es') => (value === null || value === undefined ? '—' : `${(Math.round(value * 100) / 100).toFixed(2).replace('.', lang === 'es' ? ',' : '.')} €`);
 export const fmtPrice = (price, unit, lang) => `${fmtMoney(price, lang)}/${unit}`;
 export const fmtMinutes = (m) => (m == null ? '' : m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`);

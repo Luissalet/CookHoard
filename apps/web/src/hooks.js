@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCopilotRefresh } from './copilot-hooks.js';
 
 /** Run an async function when deps change. Keeps the last data while reloading so screens do not flash. */
 export function useAsync(fn, deps = []) {
@@ -25,4 +26,17 @@ export function useLocal(key, initial) {
   const [value, setValue] = useState(() => { try { const raw = localStorage.getItem(key); return raw === null ? initial : JSON.parse(raw); } catch { return initial; } });
   const set = useCallback((next) => { setValue(next); try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* private mode */ } }, [key]);
   return [value, set];
+}
+
+/** Reload when the assistant, a proposal or a gesture changed the kitchen. */
+export function useLiveRefresh(reload) {
+  useCopilotRefresh(reload);
+  const latest = useRef(reload);
+  latest.current = reload;
+  useEffect(() => {
+    const on = () => latest.current();
+    const events = ['cook-changed', 'hoard-proposal-applied'];
+    for (const name of events) document.addEventListener(name, on);
+    return () => { for (const name of events) document.removeEventListener(name, on); };
+  }, []);
 }

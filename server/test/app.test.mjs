@@ -131,7 +131,7 @@ test('saved thumbnails are served under /media, the PWA manifest and worker are 
   assert.equal((await raw(port, { url: '/media/missing.jpg' })).status, 404);
   assert.ok([403, 404].includes((await raw(port, { url: '/media/../kitchen.json' })).status), 'no way out of the media folder');
   const manifest = await (await fetch(`${base}/manifest.webmanifest`)).json();
-  assert.equal(manifest.name, 'CookHoard');
+  assert.equal(manifest.name, 'Cook');
   assert.deepEqual(manifest.icons.map((i) => i.sizes), ['192x192', '512x512']);
   const worker = await (await fetch(`${base}/sw.js`)).text();
   assert.match(worker, /\/assets\//);

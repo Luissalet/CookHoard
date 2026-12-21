@@ -94,7 +94,7 @@ export default function CookingMode({ recipe, servings, onExit, onFinish, keyboa
         <div><small className="muted">{t('cooking.mode')}</small><h1>{recipe.title}</h1></div>
         <div className="cooking-tools">
           <Badge tone={awake ? 'ok' : 'neutral'} title={awake ? t('cooking.awake') : t('cooking.noAwake')}>{awake ? t('cooking.awake') : t('cooking.noAwake')}</Badge>
-          <button className="btn" onClick={() => setShowIngredients(!showIngredients)}>{t('cooking.ingredients')}{servings ? ` · ${servings} p.` : ''}</button>
+          <button className="btn" onClick={() => setShowIngredients(!showIngredients)}>{t('cooking.ingredients')}{servings ? <small className="muted">{servings}</small> : null}</button>
           <button className="btn" onClick={onExit}><Icon name="x" size={16} />{t('cooking.exit')}</button>
         </div>
       </header>

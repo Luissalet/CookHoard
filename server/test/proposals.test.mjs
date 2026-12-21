@@ -21,7 +21,7 @@ const byPlace = (proposal) => Object.fromEntries(proposal.changes.map((c) => [`$
 
 test('an agent changes a recipe, a week and the shopping list; some changes are kept, some discarded and one taken back', async (t) => {
   const { http, agent, file } = await kitchen(t);
-  const { recipe } = await callTool('save_recipe', { title: 'Lentejas de prueba', servings: 4, ingredients: [{ name: 'lentejas', quantity: 320, unit: 'g' }, { name: 'cebolla', quantity: 1, unit: 'ud' }], steps: ['Pica la cebolla.', 'Cuece todo 35 minutos.'] });
+  const { recipe } = await callTool('save_recipe', { title: 'Lentejas de prueba', description: 'De cuchara.', servings: 4, ingredients: [{ name: 'lentejas', quantity: 320, unit: 'g' }, { name: 'cebolla', quantity: 1, unit: 'ud' }], steps: ['Pica la cebolla.', 'Cuece todo 35 minutos.'] });
   await callTool('plan_week');
   const before = file();
   const opened = await agent('proposal_open', { uri: `hoard://cookhoard/recipe/${recipe.id}`, request: 'Hazla para dos y mete zanahoria' });
@@ -35,6 +35,7 @@ test('an agent changes a recipe, a week and the shopping list; some changes are 
   await agent('proposal_ready', { proposal: opened.id, summary: 'Media receta, el miércoles' });
 
   const places = byPlace(await http(`/api/family/proposals/${opened.id}`));
+  assert.equal(places['recipe description'], undefined, 'what the edit does not name stays as it was');
   assert.deepEqual([places['recipe ingredients/lentil/amount'].before, places['recipe ingredients/lentil/amount'].after], ['320 g', '160 g']);
   assert.equal(places['shopping items/line_papel_de_horno'].after.name, 'Papel de horno');
   const meal = Object.values(places).find((c) => c.path.endsWith('/meal'));

@@ -2,16 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import { useAsync } from '../hooks.js';
-import { ErrorNote, Field, Icon, Note, PageHeader, Segmented, Spinner } from '../components/ui.jsx';
+import { ErrorNote, Field, Icon, Note, Page, Segmented, Spinner } from '../components/ui.jsx';
+import { applyTheme } from '../theme.js';
 import { fmtDate } from '../format.js';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 import { changedFields, clipFields, rebaseForm } from '../copilot-context.js';
-
-const THEME_KEY = 'cookhoard.theme';
-export function applyTheme(theme) {
-  document.documentElement.dataset.theme = theme;
-  try { localStorage.setItem(THEME_KEY, theme); } catch { /* private mode */ }
-}
 
 // The form as strings (what the inputs hold), so "unchanged" means what the user sees.
 const formFrom = (s) => ({
@@ -34,7 +29,7 @@ function StatusPanel({ status, t, lang }) {
       <StatusRow label={t('status.vision')} ok={!!vision?.available}>{vision?.available ? (vision.model || t('status.ok')) : t('status.unavailable')}</StatusRow>
       <StatusRow label={t('status.hub')} ok={!!status.hub}>{status.hub ? status.hub.url : t('status.unavailable')}</StatusRow>
       <StatusRow label={t('status.scheduler')} ok={!!sch?.enabled}>
-        {sch?.enabled ? t('status.daily', { time: sch.daily_at }) : t('status.off')}{sch?.last_run ? ` · ${t('status.lastRun', { date: fmtDate(sch.last_run, lang) })}` : ''}
+        {sch?.enabled ? t('status.daily', { time: sch.daily_at }) : t('status.off')}{sch?.last_run ? `. ${t('status.lastRun', { date: fmtDate(sch.last_run, lang) })}` : ''}
       </StatusRow>
       <StatusRow label={t('status.version')} ok>{status.version}</StatusRow>
       <StatusRow label={t('status.data')} ok><code>{status.data_dir}</code></StatusRow>
@@ -84,18 +79,19 @@ function Dictionary({ settings, t, toast, lang }) {
           </select>
         </Field>
         <Field label="Alias" hint={t('settings.supermarkets.hint')}><input value={form.aliases} onChange={(e) => setForm({ ...form, aliases: e.target.value })} /></Field>
+        <p className="muted">{t('settings.shelf')}</p>
         <div className="three">
           {['nevera', 'despensa', 'congelador'].map((k) => (
-            <Field key={k} label={`${t('settings.shelf')} · ${t(`pantry.${k}`)}`}><input type="number" min="1" max="3650" value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></Field>
+            <Field key={k} label={`${t(`pantry.${k}`)}`}><input type="number" min="1" max="3650" value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} /></Field>
           ))}
         </div>
-        <div className="actions end"><button className="btn btn-primary" disabled={busy || !form.name.trim()}><Icon name="plus" size={16} />{t('add')}</button></div>
+        <div className="actions end"><button className="btn" disabled={busy || !form.name.trim()}><Icon name="plus" size={16} />{t('add')}</button></div>
       </form>
       <form className="form" onSubmit={teachAlias}>
         <h3>{t('settings.alias')}</h3>
         <Field label={t('settings.alias.from')}><input required value={alias.alias} onChange={(e) => setAlias({ ...alias, alias: e.target.value })} maxLength={100} /></Field>
         <Field label={t('settings.alias.to')}><input required value={alias.ingredient} onChange={(e) => setAlias({ ...alias, ingredient: e.target.value })} maxLength={100} /></Field>
-        <div className="actions end"><button className="btn btn-primary" disabled={busy || alias.alias.trim().length < 2 || !alias.ingredient.trim()}><Icon name="check" size={16} />{t('save')}</button></div>
+        <div className="actions end"><button className="btn" disabled={busy || alias.alias.trim().length < 2 || !alias.ingredient.trim()}><Icon name="check" size={16} />{t('save')}</button></div>
         <p className="muted small">{lang === 'es' ? 'Se aplica a recetas y tickets nuevos.' : 'Applies to new recipes and tickets.'}</p>
       </form>
     </div>
@@ -182,14 +178,13 @@ export default function Settings() {
   const set = (key) => (e) => setDraft({ ...draft, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
 
   return (
-    <>
-      <PageHeader title={t('settings')} />
+    <Page title={t('settings')}><div className="form-page">
       <ErrorNote error={loaded.error} onRetry={loaded.reload} t={t} />
       {!draft ? <Spinner label={t('loading')} /> : (
         <form onSubmit={save} className="stack">
           <section className="card form">
             <h2>{t('settings.general')}</h2>
-            <div className="two">
+            <div className="form">
               <Field label={t('settings.language')}><Segmented label={t('settings.language')} value={lang} onChange={setLang} options={[{ value: 'es', label: 'Español' }, { value: 'en', label: 'English' }]} /></Field>
               <Field label={t('settings.theme')}><Segmented label={t('settings.theme')} value={theme} onChange={(v) => { setTheme(v); applyTheme(v); }} options={[{ value: 'dark', label: t('theme.dark') }, { value: 'light', label: t('theme.light') }]} /></Field>
               <Field label={t('settings.budget')}><input type="number" min="0" step="0.5" value={draft.weeklyBudget} onChange={set('weeklyBudget')} inputMode="decimal" /></Field>
@@ -215,7 +210,7 @@ export default function Settings() {
           <section className="card form">
             <h2>{t('settings.video')}</h2>
             <Field label={t('settings.ytdlp')} hint={t('settings.ytdlp.hint')}><input value={draft.ytdlp} onChange={set('ytdlp')} placeholder="yt-dlp" /></Field>
-            <div className="two">
+            <div className="form">
               <Field label={t('settings.cookies')}>
                 <select value={draft.cookies_from_browser} onChange={set('cookies_from_browser')}>
                   <option value="none">—</option><option value="edge">Edge</option><option value="chrome">Chrome</option><option value="firefox">Firefox</option>
@@ -227,7 +222,7 @@ export default function Settings() {
             <label className="check"><input type="checkbox" checked={draft.transcript} onChange={set('transcript')} /><span>{t('settings.transcript')}</span></label>
           </section>
 
-          <div className="actions end sticky-save"><button className="btn btn-primary btn-big" disabled={saving}><Icon name="check" size={18} />{t('save')}</button></div>
+          <div className="actions end sticky-save"><button className="btn btn-primary" disabled={saving}><Icon name="check" size={18} />{t('save')}</button></div>
         </form>
       )}
 
@@ -253,8 +248,8 @@ export default function Settings() {
           <button className="btn" onClick={() => fileRef.current?.click()}><Icon name="import" size={16} />{t('settings.import')}</button>
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={restore} />
         </div>
-        {status.data ? <p className="muted small">{Object.entries(status.data.counts).map(([k, v]) => `${t(`count.${k}`)}: ${v}`).join(' · ')}</p> : null}
+        {status.data ? <p className="muted small">{Object.entries(status.data.counts).map(([k, v]) => `${t(`count.${k}`)}: ${v}`).join(', ')}</p> : null}
       </section>
-    </>
+    </div></Page>
   );
 }

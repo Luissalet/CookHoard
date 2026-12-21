@@ -24,6 +24,14 @@ const stepInput = z.union([z.string().trim().min(1).max(1000), z.object({
   text: z.string().trim().min(1).max(1000), timerSec: z.number().int().min(1).max(86400).optional(),
   temperatureC: z.number().int().min(40).max(320).optional(),
 })]);
+/** Figures per serving; `not_counted` names what the food table does not know. */
+function nutritionOf(state, recipe) {
+  const estimate = estimateRecipeNutrition(recipe);
+  if (!estimate) return null;
+  const { missing, ...figures } = estimate;
+  return { ...figures, ...(missing.length ? { not_counted: missing.map((id) => nameOf(state, id)) } : {}) };
+}
+
 export const recipeFields = {
   title: z.string().trim().min(1).max(120), description: z.string().max(1000).default(''),
   ingredients: z.array(ingredientInput).min(1).max(50), steps: z.array(stepInput).min(1).max(50),
@@ -35,6 +43,8 @@ export const recipeFields = {
   cookMin: z.number().int().min(0).optional(), dietFlags: z.array(z.string()).max(20).optional(),
   allergens: z.array(z.string()).max(20).optional(), image: z.string().max(2000).optional(),
 };
+// An edit says only what changes: the defaults of a new recipe must not empty the rest.
+const recipeChanges = Object.fromEntries(Object.entries(recipeFields).map(([key, field]) => [key, (field instanceof z.ZodDefault ? field.removeDefault() : field).optional()]));
 const mapStep = (value) => typeof value === 'string' ? { text: value } : value;
 /** Steps keep their id when the text stays, and an edited one takes that of the step it replaces between two that stayed. */
 function carryStepIds(old, next) {
@@ -126,12 +136,12 @@ export const KITCHEN_TOOLS = [
     } }),
 
   tool({ name: 'get_recipe', readOnly: true, schema: z.object({ recipe_id: z.string().min(1) }),
-    description: 'Read a recipe with ingredients, steps, source, history and cost per serving. Receta completa.\nIncludes nutrition per serving (approximate), the cooking history of this recipe and a cost estimate from the learned price book (says which prices are missing).\nSinónimos: receta completa, pasos, cómo cocinar, cuánto cuesta',
+    description: 'Read a recipe with ingredients, steps, source, history and cost per serving. Receta completa.\nIncludes nutrition per serving (approximate; not_counted names the ingredients left out), the cooking history of this recipe and a cost estimate from the learned price book (says which prices are missing).\nSinónimos: receta completa, pasos, cómo cocinar, cuánto cuesta',
     run: ({ recipe_id }) => {
       const state = readKitchen();
       const recipe = recipesOf(state).find((r) => r.id === recipe_id) || fail('Receta no encontrada.', { status: 404 });
       return { ...recipeSummary(recipe, state), steps: recipe.steps, saved: state.savedIds.includes(recipe.id),
-        nutrition_per_serving: estimateRecipeNutrition(recipe),
+        nutrition_per_serving: nutritionOf(state, recipe),
         cooking_history: state.makes.filter((make) => make.recipeId === recipe.id), cost: costSummary(state, recipe) };
     } }),
 
@@ -383,7 +393,7 @@ export const KITCHEN_TOOLS = [
       return { removed: ingredient_id, shopping: state.shopping };
     } }),
 
-  tool({ name: 'update_recipe', schema: z.object({ recipe_id: z.string().min(1), changes: z.object(recipeFields).partial() }),
+  tool({ name: 'update_recipe', schema: z.object({ recipe_id: z.string().min(1), changes: z.object(recipeChanges) }),
     description: 'Edit a personal recipe: quantities, servings, steps, season. Modificar una receta propia.\nSinónimos: modificar receta, corregir ingredientes, cambiar raciones',
     run: ({ recipe_id, changes }) => {
       const state = updateKitchen((current) => {

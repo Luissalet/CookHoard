@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import { useAsync } from '../hooks.js';
+import { fmtQty } from '../format.js';
 import { useCopilotRefresh } from '../copilot-hooks.js';
 import { Badge, ErrorNote, Spinner } from './ui.jsx';
 
@@ -20,8 +21,7 @@ function StockResult({ recipeId, servings, base }) {
     ...(base && servings ? { servings } : {}) }), [recipeId, servings, base]);
   useCopilotRefresh(result.reload);
   const data = result.data;
-  const number = new Intl.NumberFormat(lang, { maximumSignificantDigits: 12 });
-  const quantity = (value, unit) => value == null ? t('stock.unknown') : `${number.format(value)} ${unit || ''}`.trim();
+  const quantity = (value, unit) => value == null ? t('stock.unknown') : `${fmtQty(value, lang)} ${unit || ''}`.trim();
   const list = rows => <ul className="recipe-stock__list">{rows.map((row, index) => <li key={`${row.ingredient_id}-${index}`}>
     <div className="recipe-stock__row"><b>{row.name}</b><Badge tone={row.stock_status === 'covered' ? 'ok' : row.stock_status === 'to_buy' ? 'warn' : 'info'}>{t(`stock.status.${row.stock_status}`)}</Badge></div>
     <dl>{[['needed', row.quantity], ['covered', row.covered_quantity], ['missing', row.to_buy_quantity]].map(([key, value]) => <div key={key}><dt>{t(`stock.${key}`)}</dt><dd>{quantity(value, row.unit)}</dd></div>)}</dl>

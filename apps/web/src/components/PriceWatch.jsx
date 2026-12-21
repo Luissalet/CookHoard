@@ -35,7 +35,7 @@ export default function PriceWatch({ item }) {
     <form className={item ? 'form' : 'card form'} onSubmit={submit}>
       {!item && <h2>{t('prices.watch')}</h2>}
       <p className="muted small">{t('prices.watch.hint')}</p>
-      <div className="two">
+      <div className="form">
         <Field label={t('import.url')}><input type="url" required value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://" /></Field>
         <Field label={t('prices.watch.name')}><input value={label} onChange={(event) => setLabel(event.target.value)} /></Field>
       </div>
@@ -43,9 +43,9 @@ export default function PriceWatch({ item }) {
       {busy && <Spinner label={t('prices.watch.working')} />}
       {result && <Note tone={result.status === 'ok' ? 'ok' : 'warn'}>
         <span role="status">{t(result.status === 'ok' ? 'prices.watch.ok' : 'prices.watch.unavailable')}</span>
-        {result.uri && <> · <FamilySourceLink key={result.uri} uri={result.uri}>{t('prices.watch.open')}</FamilySourceLink></>}
+        {result.uri && <> <FamilySourceLink key={result.uri} uri={result.uri}>{t('prices.watch.open')}</FamilySourceLink></>}
       </Note>}
-      <div className="actions"><button className="btn btn-primary" disabled={busy || !url.trim()}>{t('prices.watch.go')}</button></div>
+      <div className="actions"><button className="btn" disabled={busy || !url.trim()}>{t('prices.watch.go')}</button></div>
     </form>
   );
 }

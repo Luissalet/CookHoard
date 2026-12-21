@@ -31,12 +31,10 @@ export default function RecipeMenuPlan({ recipeId, servings, base }) {
   }
 
   return <div>
-    <div className="actions">
-      <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <Icon name="menu" size={16} />{t('menu.recipePlan')}
-      </button>
-    </div>
-    {open && <form className="form" onSubmit={save}>
+    <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Icon name="menu" size={16} />{t('menu.recipePlan')}
+    </button>
+    {open && <form className="form" style={{ marginTop: 10 }} onSubmit={save}>
       <Field label={t('menu.selectWeek')}>
         <select value={week} onChange={(event) => setWeek(event.target.value)}>
           <option value="current">{t('menu.week.current')}</option>

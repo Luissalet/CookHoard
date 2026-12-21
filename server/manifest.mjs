@@ -4,8 +4,8 @@ import { version } from './version.mjs';
 
 export function manifest() {
   return {
-    name: 'CookHoard', short_name: 'CookHoard', description: 'Cocina de casa: recetas, despensa, tickets, menú y compra.',
-    start_url: '/', scope: '/', display: 'standalone', background_color: '#15130f', theme_color: '#15130f', lang: 'es',
+    name: 'Cook', short_name: 'Cook', description: 'Cocina de casa: recetas, despensa, tickets, menú y compra.',
+    start_url: '/', scope: '/', display: 'standalone', background_color: '#212120', theme_color: '#212120', lang: 'es',
     icons: [
       { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
       { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },

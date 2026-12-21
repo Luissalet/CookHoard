@@ -174,9 +174,9 @@ test('the recipe page mounts <hoard-related> with the URI only and links the fam
   assert.equal(note, '<small class="muted" data-family-links="">Ver hoard://links/link/7</small>');
   const page = fs.readFileSync(new URL('../../apps/web/src/screens/Recipes.jsx', import.meta.url), 'utf8');
   assert.match(page, /import \{ FamilyLinks, FamilyRelated, FamilySourceLink, useFamilyArrival \} from '\.\.\/family\.js';/);
-  assert.match(page, /<FamilyRelated key=\{r\.id\} recipeId=\{r\.id\} lang=\{lang\} t=\{t\} onCount=\{setRelatedCount\} onImport=\{importRelated\} \/>/);
-  assert.match(page, /<FamilyLinks as="p" className="muted" key=\{r\.description\}>\{r\.description\}<\/FamilyLinks>/);
-  assert.match(page, /<FamilyLinks as="small" className="muted" key=\{m\.notes\}>/);
+  assert.match(page, /<FamilyRelated key=\{r\.id\} recipeId=\{r\.id\} lang=\{lang\} t=\{t\} onImport=\{importRelated\} \/>/);
+  assert.match(page, /<FamilyLinks as="p"[^>]* key=\{r\.description\}[^>]*>\{r\.description\}<\/FamilyLinks>/);
+  assert.match(page, /<FamilyLinks as="p"[^>]* key=\{m\.notes\}>/);
 });
 
 test('related recipe imports keep the exact document page and recognise saved links', () => {

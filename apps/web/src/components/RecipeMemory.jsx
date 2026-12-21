@@ -69,7 +69,7 @@ export default function RecipeMemory({ id, own }) {
       {own && <button type="button" className="btn btn-small" disabled={!!busy} onClick={() => memoryAction(true)}>{labels.publish}</button>}
       {own && status === 'unavailable' && <button type="button" className="btn btn-small" disabled={!!busy} onClick={() => memoryAction()}>{labels.retry}</button>}
     </div>
-    {filed?.uri ? <FamilyLinks as="p" key={filed.uri} role="status">{`${labels.filed} · ${filed.uri}`}</FamilyLinks> : filed && <p role="status">{labels.fileError}</p>}
-    {own && <p className="muted" role="status">{busy ? labels[busy] : status ? `${cached ? `${labels.cached} · ` : ''}${labels[status]}` : ''}</p>}
+    {filed?.uri ? <FamilyLinks as="p" key={filed.uri} role="status">{`${labels.filed}: ${filed.uri}`}</FamilyLinks> : filed && <p role="status">{labels.fileError}</p>}
+    {own && <p className="muted" role="status">{busy ? labels[busy] : status ? `${cached ? `${labels.cached}. ` : ''}${labels[status]}` : ''}</p>}
   </details>;
 }
