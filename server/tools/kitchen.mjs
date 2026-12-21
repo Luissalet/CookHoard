@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import {
   DEFAULT_STAPLES, addDays, recommend, planWeek, replaceMenuDay, buildShoppingList, mergeShopping, manualShoppingItem, estimateRecipeNutrition,
-  expiringSoon, useItUp, computeBadges, parseJsonLdRecipe, findJsonLdRecipe, setPantryItem, addLeftovers, pantryView, recipeTraits, normaliseDiet, normaliseAllergen,
+  expiringSoon, useItUp, computeBadges, findJsonLdRecipe, setPantryItem, addLeftovers, pantryView, recipeTraits, normaliseDiet, normaliseAllergen,
   dishSeasonFit, seasonForMonth, round2, normalizeKitchen, reconcilePantry, getSettings, menuWeekKey, daysBetween,
 } from '@cookhoard/core';
 import { readKitchen, updateKitchen } from '../store.mjs';
@@ -11,7 +11,7 @@ import { menuIngredients, addStockCoverage } from '../menu-ingredients.mjs';
 import { deductRecipeStock, recipeCheck } from '../recipe-check.mjs';
 import { now, nowIso, today } from '../clock.mjs';
 import { emit } from '../hub.mjs';
-import { z, fail, tool, lexOf, nameOf, recipesOf, pantryIds, freshWeek, menuWeek, menuWeekArg, saveMenuWeek, copyMenuDays, archiveMenuSnapshot, archiveMenuRevision, ingredientRef, mapIngredientLine, recipeSummary, costSummary } from './common.mjs';
+import { z, fail, tool, lexOf, nameOf, recipesOf, pantryIds, freshWeek, menuWeek, menuWeekArg, saveMenuWeek, copyMenuDays, archiveMenuSnapshot, archiveMenuRevision, ingredientRef, mapIngredientLine, recipeFromJsonLd, recipeSummary, costSummary, withThingUri } from './common.mjs';
 import { importRecipeUrl } from '../importers/url.mjs';
 
 const freshMenu = (state) => freshWeek(state, menuWeek(now(), 'current'));
@@ -138,7 +138,7 @@ export const KITCHEN_TOOLS = [
         return current;
       });
       const saved = state.recipes.at(-1);
-      return { recipe: recipeSummary(saved, state), steps: saved.steps };
+      return withThingUri({ recipe: recipeSummary(saved, state), steps: saved.steps });
     } }),
 
   tool({ name: 'recommend_recipes', readOnly: true,
@@ -487,14 +487,17 @@ export const KITCHEN_TOOLS = [
       try { parsed = JSON.parse(json_ld); } catch { fail('JSON-LD no válido.'); }
       const raw = findJsonLdRecipe(parsed) || (parsed?.name ? parsed : null);
       if (!raw || typeof raw !== 'object') fail('No se encontró una receta en el JSON-LD.');
-      const recipe = parseJsonLdRecipe(raw, `local-${crypto.randomUUID()}`, 'local') || fail('No se encontró una receta en el JSON-LD.');
-      const state = updateKitchen((current) => { current.recipes.push(withSource(recipe, 'manual')); return current; });
-      return { recipe: recipeSummary(state.recipes.at(-1), state), steps: state.recipes.at(-1).steps };
+      const state = updateKitchen((current) => {
+        const recipe = recipeFromJsonLd(current, raw, `local-${crypto.randomUUID()}`) || fail('No se encontró una receta en el JSON-LD.');
+        current.recipes.push(withSource(recipe, 'manual', typeof raw.url === 'string' && /^(https?|hoard):/.test(raw.url) ? raw.url : undefined));
+        return current;
+      });
+      return withThingUri({ recipe: recipeSummary(state.recipes.at(-1), state), steps: state.recipes.at(-1).steps });
     } }),
 
   tool({ name: 'import_recipe_url', openWorld: true, schema: z.object({ url: z.url().refine((value) => /^https?:\/\//i.test(value), 'Usa un enlace HTTP o HTTPS.') }),
     description: 'Save a recipe from a web page or video link; without structured data, a draft. Receta de un enlace.\nRepeating the URL reuses the saved recipe. For Instagram, TikTok, YouTube or Facebook videos use import_recipe_video.\nSinónimos: importa esta receta, guardar receta de enlace, receta de esta página',
-    run: ({ url }) => importRecipeUrl(url) }),
+    run: async ({ url }) => withThingUri(await importRecipeUrl(url)) }),
 
   tool({ name: 'export_kitchen', readOnly: true, schema: z.object({}),
     description: 'Export the whole kitchen as JSON for a personal backup. Copia de seguridad.\nSinónimos: copia de seguridad, exportar cocina, backup',

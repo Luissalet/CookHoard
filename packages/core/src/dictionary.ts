@@ -141,7 +141,9 @@ Merluza|Hake|pescado|merluza fresca,lomos de merluza,filetes de merluza,merluza 
 Bacalao|Cod|pescado|bacalao fresco,bacalao desalado,lomos de bacalao,bacalao salado,cod,bacalao ahumado,bacalao en salazon|g|a=pescado
 Atún|Tuna|conserva|atun,atún claro,atun claro,atun en aceite,atún en aceite,atún al natural,atun al natural,atun claro en aceite de oliva,atún claro en aceite de girasol,bonito del norte,bonito,ventresca,tuna,lata de atun,latas de atun,atun natural,atun claro natural,atun en aceite de oliva|ud|a=pescado
 Lubina|Sea bass|pescado|lubina fresca,lubinas,dorada,doradas,pescado fresco,pescado blanco,sea bream,lubina salvaje,dorada salvaje|ud|a=pescado
-Sardinas|Sardines|pescado|sardina,boquerones,boquerón,boqueron,anchoas,anchoa,sardinas frescas,caballa,sardinillas,jurel|g|a=pescado
+Boquerones|Fresh anchovies|pescado|boquerón,boqueron,boquerones frescos,boquerones en vinagre|g|a=pescado
+Anchoas|Anchovies|conserva|anchoa,anchoas en aceite,filetes de anchoa,filetes de anchoas,anchovy,anchovies|ud|a=pescado
+Sardinas|Sardines|pescado|sardina,sardinas frescas,caballa,sardinillas,jurel|g|a=pescado
 Gambas|Prawns|marisco|gamba,langostinos,langostino,gambón,gambon,gambas peladas,colas de gamba,langostinos cocidos,prawns,shrimp,gambas cocidas,gambas congeladas|g|a=marisco
 Calamares|Squid|marisco|calamar,chipirones,chipirón,chipiron,sepia,pulpo,anillas de calamar,rabas,octopus,sepia limpia|g|a=marisco
 Mejillones|Mussels|marisco|mejillon,mejillones frescos,mejillones en escabeche,almejas,almeja,berberechos,berberecho,mussels,clams|g|a=marisco
@@ -158,7 +160,8 @@ Garbanzos|Chickpeas|seco|garbanzo,garbanzos cocidos,garbanzos secos,garbanzo ped
 Alubias|Beans|seco|alubia,alubias blancas,alubias pintas,alubias cocidas,judiones,judion,fabes,fabada,faba,frijoles,alubias rojas,habichuelas,beans,alubias de bote,alubias cocidas bote,alubias blanca,habas secas|g
 Cuscús|Couscous|seco|cuscus,couscous,quinoa,bulgur,sémola,semola,mijo,cebada,trigo sarraceno|g|a=gluten
 Avena|Oats|harina|copos de avena,avena en copos,porridge,oat,oats,avena integral,muesli,granola|g|a=gluten
-Tomate frito|Fried tomato sauce|salsa|tomate frito casero,salsa de tomate,tomate frito estilo casero,tomate frito brick,tomate triturado,tomate natural triturado,tomate pelado,tomates pelados,tomate en conserva,tomate troceado,passata,pasta de tomate,tomate concentrado,concentrado de tomate,sofrito,sofrito de tomate,tomate natural,salsa pizza,salsa de tomate casera,tomate rallado|ud
+Tomate triturado|Crushed tomatoes|conserva|tomate natural triturado,tomate pelado,tomates pelados,tomate en conserva,tomate troceado,tomate natural,passata,tomate rallado|g
+Tomate frito|Fried tomato sauce|salsa|tomate frito casero,salsa de tomate,tomate frito estilo casero,tomate frito brick,pasta de tomate,tomate concentrado,concentrado de tomate,sofrito,sofrito de tomate,salsa pizza,salsa de tomate casera|ud
 Mayonesa|Mayonnaise|salsa|mayonesa light,mayonnaise,salsa alioli,alioli,salsa tartara,salsa rosa|ud|a=huevo
 Ketchup|Ketchup|salsa|catsup,kétchup,ketchup heinz|ud
 Mostaza|Mustard|salsa|mostaza antigua,mostaza dijon,mostaza dulce,mostaza en grano,mustard,mostaza amarilla|ud|a=mostaza

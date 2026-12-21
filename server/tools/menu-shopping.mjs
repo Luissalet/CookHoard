@@ -3,6 +3,7 @@ import { now } from '../clock.mjs';
 import { addStockCoverage, menuIngredients } from '../menu-ingredients.mjs';
 import { recipeCheck } from '../recipe-check.mjs';
 import { readKitchen, updateKitchen } from '../store.mjs';
+import { SHOPPING_LIST_URI } from './pantry.mjs';
 import { fail, freshWeek, menuPurchaseOpen, menuPurchaseStatus, menuWeek, menuWeekArg, nameOf, pantryIds, recipesOf, tool, z } from './common.mjs';
 
 const schema = z.object({ week: menuWeekArg, days: z.array(z.number().int().min(1).max(7)).optional() });
@@ -93,7 +94,7 @@ export const PLANNED_SHOPPING_TOOLS = [
       const week = menuWeek(now(), selection);
       let result;
       updateKitchen((current) => {
-        result = addMeasuredShortages(current, menuPreview(current, days, week).rows);
+        result = { ...addMeasuredShortages(current, menuPreview(current, days, week).rows), list: { uri: SHOPPING_LIST_URI } };
         return current;
       });
       return result;
@@ -124,7 +125,7 @@ export const PLANNED_SHOPPING_TOOLS = [
           const item = existing.get(id);
           if (!item.fromRecipes.includes(recipe_id)) item.fromRecipes.push(recipe_id);
         }
-        result = { added, needs_check: [...needsCheck] };
+        result = { added, needs_check: [...needsCheck], list: { uri: SHOPPING_LIST_URI } };
         return current;
       });
       return result;

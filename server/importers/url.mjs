@@ -5,7 +5,7 @@ import { getPage, pageProblem } from '../net-policy.mjs';
 import { findJsonLdRecipe, parseJsonLdRecipe, htmlToText, parseRecipeText, looksLikeVideoUrl } from '@cookhoard/core';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { nowIso } from '../clock.mjs';
-import { recipeSummary } from '../tools/common.mjs';
+import { recipeFromJsonLd, recipeSummary } from '../tools/common.mjs';
 import { createDraft } from './drafts.mjs';
 import { importVideo } from './video.mjs';
 import { recipeSummaryByUrl } from './shared.mjs';
@@ -43,9 +43,10 @@ export async function importRecipeUrl(url, { use_model = true } = {}) {
     const [value] = loadJsonld(body);
     raw = findJsonLdRecipe(value);
   } else raw = recipeFromHtml(body);
-  const recipe = raw ? parseJsonLdRecipe(raw, `local-${crypto.randomUUID()}`, 'local') : null;
-  if (recipe && recipe.ingredients.length && recipe.steps.length) {
-    const state = updateKitchen((current) => { current.recipes.push(withSource(recipe, finalUrl)); return current; });
+  const id = `local-${crypto.randomUUID()}`;
+  const read = raw ? parseJsonLdRecipe(raw, id, 'local') : null;
+  if (read?.ingredients.length && read.steps.length) {
+    const state = updateKitchen((current) => { current.recipes.push(withSource(recipeFromJsonLd(current, raw, id), finalUrl)); return current; });
     const saved = state.recipes.at(-1);
     return { recipe: recipeSummary(saved, state), steps: saved.steps, already_imported: false };
   }

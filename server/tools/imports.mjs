@@ -7,7 +7,9 @@ import { callApp, emit } from '../hub.mjs';
 import { parse as parseFamilyUri } from '../hoard-commons/fam-open.js';
 import { importVideo } from '../importers/video.mjs';
 import { createDraft, findDraft } from '../importers/drafts.mjs';
-import { z, fail, tool, lexOf, recipeSummary } from './common.mjs';
+import { z, fail, tool, lexOf, recipeSummary, withThingUri } from './common.mjs';
+import { docsExtract } from '../hoard-commons/fam-services.js';
+import { deleteUpload } from '../uploads.mjs';
 
 export const draftSummary = (draft) => ({ id: draft.id, kind: draft.kind, title: draft.title, url: draft.url ?? null, platform: draft.media?.platform ?? null,
   uploader: draft.media?.uploader ?? null, thumbnail: draft.media?.thumbnail ?? null, created_at: draft.createdAt, confidence: draft.confidence,
@@ -60,7 +62,7 @@ async function importTextDraft({ text, title, url, use_model }) {
     fail(`No he reconocido una receta en el texto${missingModel ? ' y no hay modelo local para estructurarlo' : ''}.`,
       { code: missingModel ? 'recipe_text_no_model' : 'recipe_text_unrecognised' });
   }
-  return { status: 'draft', draft, summary: draftSummary(draft) };
+  return withThingUri({ status: 'draft', draft, summary: draftSummary(draft) });
 }
 
 export const IMPORT_TOOLS = [
@@ -70,13 +72,24 @@ export const IMPORT_TOOLS = [
     description: 'Read a recipe from a video or reel link into a draft to review. Receta desde un vídeo o reel.\nReads the caption, subtitles, the spoken audio (transcribed by Funes) and text on screen, then structures it; every line keeps its evidence and nothing is saved until recipe_draft_accept. caption / transcript_text can supply text the platform did not give. Says exactly which step could not run (no yt-dlp, login needed, no model).\nSinónimos: receta de este reel, receta de un vídeo, importar de Instagram, receta de TikTok, receta de YouTube',
     run: async ({ url, caption, transcript_text, use_model, force }) => {
       const result = await importVideo({ url, caption, transcript_text, use_model, force });
-      if (result.status === 'draft') return { ...result, draft: result.draft, summary: draftSummary(result.draft) };
-      return result;
+      return withThingUri(result.status === 'draft' ? { ...result, summary: draftSummary(result.draft) } : result);
     } }),
 
   tool({ name: 'import_recipe_text', schema: z.object({ text: z.string().trim().min(10).max(60000), title: z.string().trim().max(120).optional(), url: z.string().max(2000).optional(), use_model: z.boolean().default(true) }),
     description: 'Read a recipe from pasted text (Spanish or English) into a draft to review. Receta desde texto pegado.\nUnderstands ingredient lists with quantities, numbered steps, times and servings; unclear parts are filled by the local model when available and flagged. Nothing is saved until recipe_draft_accept.\nSinónimos: pega esta receta, receta de un mensaje, apunta esta receta, receta del WhatsApp, copiar receta',
     run: importTextDraft }),
+
+  tool({ name: 'import_recipe_file', openWorld: true, schema: z.object({ path: z.string().trim().min(3).max(1000), title: z.string().trim().max(120).optional(), use_model: z.boolean().default(true) }),
+    description: 'Read a recipe from a photo, PDF or document into a draft to review. Receta desde una foto o un PDF.\nTakes an absolute path on this computer; the paperwork app reads the text (OCR for photos and scans). Nothing is saved until recipe_draft_accept.\nSinónimos: foto de una receta, receta de un libro, receta escaneada, receta escrita a mano, PDF con receta',
+    run: async ({ path: file, title, use_model }) => {
+      const read = await docsExtract(file, { maxPages: 12, timeoutS: 240 });
+      const text = String(read.text ?? '').trim().slice(0, 60_000);
+      if (!read.ok) return { status: 'reader_unavailable', why: read.error };
+      if (text.length < 20) return { status: 'no_text' };
+      const result = await importTextDraft({ text, title, use_model });
+      deleteUpload(file);
+      return result;
+    } }),
 
   tool({ name: 'import_recipe_family_link', openWorld: true,
     schema: z.object({ uri: z.string().trim().min(1), use_model: z.boolean().default(true) }),

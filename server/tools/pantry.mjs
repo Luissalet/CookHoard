@@ -16,6 +16,7 @@ const checkbox = /^(?:[-*+]\s+)?\[([ x])\]\s+/i;
 const amount = '(\\d+(?:[.,]\\d+)?)';
 const unit = '(kg|g|ml|l|ud|uds|unidades?|raci[oó]n(?:es)?|servings?)';
 const amountLast = new RegExp(`^(.+?)[,;·]\\s*${amount}\\s*${unit}?$`, 'i');
+const amountEnd = new RegExp(`^(.+?)\\s+${amount}\\s*${unit}$`, 'i');
 const amountFirst = new RegExp(`^${amount}\\s*${unit}?\\s+(?:de\\s+)?(.+)$`, 'i');
 
 export function shoppingEntries(text, { includeChecked = false } = {}) {
@@ -26,7 +27,7 @@ export function shoppingEntries(text, { includeChecked = false } = {}) {
     if ((!includeChecked && box?.[1].toLowerCase() === 'x') || (checklist && !box) || /^#{1,6}\s|^hoard:\/\//.test(line)) return [];
     const item = line.slice(box?.[0].length ?? 0).replace(/^(?:[-*+•]|\d+[.)])\s+/, '').trim();
     if (!item) return [];
-    const last = amountLast.exec(item);
+    const last = amountLast.exec(item) ?? amountEnd.exec(item);
     const first = last ? null : amountFirst.exec(item);
     if (!last && !first) return [{ name: item }];
     const [name, raw, symbol] = last ? last.slice(1) : [first[3], first[1], first[2]];
@@ -38,15 +39,25 @@ export function shoppingEntries(text, { includeChecked = false } = {}) {
   });
 }
 
+const HOUSEHOLD = 'limpieza';
+const lineId = (name) => 'line_' + (fold(name).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'item');
+
+/** The dictionary keeps one entry for everything that is not food, so baking paper and bin bags get a line of their own with the name typed. */
+function householdLine(state, name) {
+  const { id } = resolveName(name, lexOf(state));
+  return id && id !== name && ingredientInfo(id, lexOf(state)).category === HOUSEHOLD ? lineId(name) : null;
+}
+
 function queueShoppingEntries(state, entries) {
   const items = new Map(state.shopping.map((item) => [item.ingredientId, item]));
   const added = new Set();
   const skipped = new Set();
   for (const { name, qty, unit } of entries) {
-    const id = ingredientRef(state, name, { create: true });
+    const household = householdLine(state, name);
+    const id = household ?? ingredientRef(state, name, { create: true });
     let item = items.get(id);
     if (!item) {
-      item = manualShoppingItem(id);
+      item = manualShoppingItem(id, household ? { name, category: HOUSEHOLD } : {});
       state.shopping.push(item);
       items.set(id, item);
     }
@@ -70,13 +81,14 @@ function queueShoppingEntries(state, entries) {
 
 export function importShoppingText(text) {
   const entries = shoppingEntries(text);
-  if (!entries.length) return { added: [], skipped: [] };
+  const list = { uri: SHOPPING_LIST_URI };
+  if (!entries.length) return { added: [], skipped: [], list };
   let result;
   updateKitchen((state) => {
     result = queueShoppingEntries(state, entries);
     return state;
   });
-  return result;
+  return { ...result, list };
 }
 
 export const SHOPPING_LIST_URI = 'hoard://cookhoard/shopping/current';
@@ -85,9 +97,10 @@ const LINE_UNITS = { ud: 'ud', unit: 'ud', units: 'ud', unidad: 'ud', unidades: 
 /** A known ingredient keeps its id; anything else becomes a free-text line, so other apps never add words to the dictionary. */
 function lineIngredient(state, name) {
   const found = resolveName(name, lexOf(state));
-  if (found.id && found.via !== 'fuzzy') return found.id;
-  const slug = 'line_' + (fold(name).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 60) || 'item');
-  if (!state.shopping.some((item) => item.ingredientId === slug)) state.shopping.push(manualShoppingItem(slug, { name }));
+  const household = householdLine(state, name);
+  if (found.id && found.via !== 'fuzzy' && !household) return found.id;
+  const slug = household ?? lineId(name);
+  if (!state.shopping.some((item) => item.ingredientId === slug)) state.shopping.push(manualShoppingItem(slug, { name, ...(household ? { category: HOUSEHOLD } : {}) }));
   return slug;
 }
 
@@ -131,7 +144,7 @@ export function shoppingView(state) {
   const rows = state.shopping.filter(isShoppingPending).map((item) => {
     const { qty, unit } = item.toBuy ?? item;
     const info = ingredientInfo(item.ingredientId, lex);
-    const section = categoryOf(info.category).section;
+    const section = categoryOf(item.category ?? info.category).section;
     const price = priceFor(state, item.ingredientId, today());
     let estimate = null;
     if (price && qty && unit) {

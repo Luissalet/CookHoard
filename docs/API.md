@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 109 tools (41 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 111 tools (42 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -73,6 +73,7 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`shopping_import_document`](#shopping_import_document)
 - [`import_recipe_video`](#import_recipe_video)
 - [`import_recipe_text`](#import_recipe_text)
+- [`import_recipe_file`](#import_recipe_file)
 - [`import_recipe_family_link`](#import_recipe_family_link)
 - [`import_recipe_family_document`](#import_recipe_family_document)
 - [`recipe_drafts_list`](#recipe_drafts_list)
@@ -133,6 +134,7 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`menu_cost`](#menu_cost)
 - [`food_spending`](#food_spending)
 - [`what_to_cook`](#what_to_cook)
+- [`cookhoard_link_health`](#cookhoard_link_health)
 - [`cookhoard_status`](#cookhoard_status)
 - [`settings_get`](#settings_get)
 - [`settings_set`](#settings_set)
@@ -797,6 +799,22 @@ Understands ingredient lists with quantities, numbered steps, times and servings
 | `use_model` | boolean | no | `true` |
 
 Phrases: pega esta receta, receta de un mensaje, apunta esta receta, receta del WhatsApp, copiar receta
+
+### `import_recipe_file`
+
+Read a recipe from a photo, PDF or document into a draft to review. Receta desde una foto o un PDF.
+
+Takes an absolute path on this computer; the paperwork app reads the text (OCR for photos and scans). Nothing is saved until recipe_draft_accept.
+
+*writes, uses the network or other apps*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `path` | string | yes |  |
+| `title` | string | no |  |
+| `use_model` | boolean | no | `true` |
+
+Phrases: foto de una receta, receta de un libro, receta escaneada, receta escrita a mano, PDF con receta
 
 ### `import_recipe_family_link`
 
@@ -1710,6 +1728,16 @@ Filters: max_minutes, diet, avoid_allergens, only_have, allow_missing, avoid_day
 
 Phrases: qué ceno, qué cocino hoy, qué hago de cenar, qué puedo cocinar rápido, sin gluten, gasta lo que caduca, sobras
 
+### `cookhoard_link_health`
+
+Check the HTTP tool connection. Comprobar la conexión HTTP de herramientas.
+
+*read-only*
+
+No arguments.
+
+Phrases: sonda HTTP, salud del enlace
+
 ### `cookhoard_status`
 
 CookHoard status: version, counts, yt-dlp, ffmpeg, local model, hub, daily routine. Estado de CookHoard.
@@ -1775,15 +1803,3 @@ Uses the watcher in Ajustes or a "CookHoard" watcher it creates. Returns the fam
 | `watcher_id` | string | no |  |
 
 Phrases: vigila el precio, avísame si baja, seguir precio, producto en oferta
-
-CookHoard has 57 tools (26 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
-- [`cookhoard_link_health`](#cookhoard_link_health)
-### `cookhoard_link_health`
-
-Check the HTTP tool connection. Comprobar la conexión HTTP de herramientas.
-
-*read-only*
-
-No arguments.
-
-Phrases: sonda HTTP, salud del enlace

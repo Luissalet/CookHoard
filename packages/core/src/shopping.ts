@@ -13,6 +13,7 @@ export interface ShoppingItem {
   ingredientId: string;   // canonical dictionary id, or a free-text slug for custom items
   fromRecipes: string[];  // recipe ids that need it (empty for manually added items)
   name?: string;          // custom label for free-text items not in the dictionary
+  category?: string;      // section of a free-text item (household lines)
   qty?: number;           // optional amount
   unit?: ShopUnit;        // optional unit for the amount
   checked?: boolean;      // true = you have it (in the fridge); false/undefined = to buy
@@ -24,12 +25,13 @@ export const isShoppingPending = (item: ShoppingItem): boolean => !item.checked 
 /** Build a manual item (free-text or resolved dictionary id). */
 export function manualShoppingItem(
   ingredientId: string,
-  opts: { name?: string; qty?: number; unit?: ShopUnit; checked?: boolean } = {},
+  opts: { name?: string; category?: string; qty?: number; unit?: ShopUnit; checked?: boolean } = {},
 ): ShoppingItem {
   return {
     ingredientId,
     fromRecipes: [],
     name: opts.name,
+    ...(opts.category ? { category: opts.category } : {}),
     qty: opts.qty,
     unit: opts.unit,
     checked: opts.checked ?? false,

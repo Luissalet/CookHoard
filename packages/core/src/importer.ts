@@ -13,6 +13,9 @@ export interface JsonLdRecipe {
   ingredients?: string[]; // legacy key
   recipeInstructions?: unknown;
   image?: unknown;
+  prepTime?: string;
+  cookTime?: string;
+  totalTime?: string;
 }
 
 /** Find a Recipe node in a JSON-LD object, including common @graph and array wrappers. */
@@ -38,6 +41,10 @@ function parseInstructions(ri: unknown): string[] {
   if (typeof ri === 'string') return ri.split(/\r?\n+/).map((s) => s.trim()).filter(Boolean);
   if (Array.isArray(ri)) {
     return ri
+      .flatMap((step) => {
+        const inner = step && typeof step === 'object' ? (step as Record<string, unknown>).itemListElement : undefined;
+        return inner ? parseInstructions(Array.isArray(inner) ? inner : [inner]) : [step];
+      })
       .map((step) => {
         if (typeof step === 'string') return step;
         if (step && typeof step === 'object') {
@@ -58,6 +65,13 @@ function parseServings(y: JsonLdRecipe['recipeYield']): number | undefined {
   if (typeof v === 'number') return v;
   const m = String(v).match(/\d+/);
   return m ? Number(m[0]) : undefined;
+}
+
+/** Minutes of an ISO 8601 duration ("PT1H20M", "P0DT45M"). */
+function isoMinutes(value: unknown): number | undefined {
+  const m = /^P(?:(\d+)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:\d+(?:\.\d+)?S)?)?$/i.exec(String(value ?? '').trim());
+  if (!m) return undefined;
+  return Math.round(Number(m[1] ?? 0) * 1440 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0)) || undefined;
 }
 
 function stripQty(line: string): string {
@@ -99,6 +113,9 @@ export function parseJsonLdRecipe(json: JsonLdRecipe, id: string, authorId = 'im
   }));
   const steps = parseInstructions(json.recipeInstructions).map((text) => ({ text, timerSec: detectTimer(text) }));
   const cuisine = Array.isArray(json.recipeCuisine) ? json.recipeCuisine[0] : json.recipeCuisine;
+  const prepMin = isoMinutes(json.prepTime);
+  const totalMin = isoMinutes(json.totalTime);
+  const cookMin = isoMinutes(json.cookTime) ?? (totalMin && totalMin > (prepMin ?? 0) ? totalMin - (prepMin ?? 0) : undefined);
   const tags = inferTags([json.name ?? '', ...rawIngredients].join(' '));
 
   return {
@@ -110,6 +127,8 @@ export function parseJsonLdRecipe(json: JsonLdRecipe, id: string, authorId = 'im
     image: extractImage(json.image),
     cuisine: cuisine ? String(cuisine).toLowerCase() : undefined,
     servings: parseServings(json.recipeYield),
+    ...(prepMin ? { prepMin } : {}),
+    ...(cookMin ? { cookMin } : {}),
     temperature: tags.temperature,
     heaviness: tags.heaviness,
     seasonAffinity: tags.seasonAffinity,

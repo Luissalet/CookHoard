@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import {
-  DEFAULT_STAPLES, SEED_RECIPES, addDays, menuWeekKey, planWeek, ingredientInfo, ingredientName, resolveName, resolveOrCreate, knownId, recipeTraits, recipeCost, reconcilePantry,
+  DEFAULT_STAPLES, SEED_RECIPES, addDays, menuWeekKey, planWeek, ingredientInfo, ingredientName, resolveName, resolveOrCreate, knownId, parseIngredientLine, parseJsonLdRecipe, recipeTraits, recipeCost, reconcilePantry,
 } from '@cookhoard/core';
 import { today } from '../clock.mjs';
 
@@ -116,6 +116,17 @@ export function mapIngredientLine(state, value) {
   return { ingredientId: id, quantity: input.quantity, unit: input.unit, optional: input.optional, isCore: input.isCore, note: input.note || input.name };
 }
 
+/** A schema.org Recipe as a recipe of this kitchen: the lines go through the same reader and dictionary as any other text. */
+export function recipeFromJsonLd(state, raw, id) {
+  const recipe = parseJsonLdRecipe(raw, id, 'local');
+  if (!recipe) return null;
+  recipe.ingredients = recipe.ingredients.map((line) => {
+    const read = parseIngredientLine(line.note);
+    return read?.name ? mapIngredientLine(state, { name: read.name.slice(0, 100), quantity: read.quantity ?? undefined, unit: read.unit ?? undefined, optional: read.optional || undefined, note: line.note }) : line;
+  });
+  return recipe;
+}
+
 export function recipeSummary(recipe, state) {
   const lex = lexOf(state);
   const traits = recipeTraits(recipe, lex);
@@ -134,6 +145,12 @@ export function recipeSummary(recipe, state) {
     ingredients: recipe.ingredients.map((ingredient) => ({ ...ingredient, name: nameOf(state, ingredient.ingredientId) })),
   };
 }
+
+/** An import answers with a recipe or with a draft to review: `uri` is the address of whichever it left. */
+export const withThingUri = (result) => {
+  const [kind, id] = result?.recipe?.id ? ['recipe', result.recipe.id] : result?.draft?.id ? ['recipe-draft', result.draft.id] : [];
+  return id ? { ...result, uri: `hoard://cookhoard/${kind}/${encodeURIComponent(id)}` } : result;
+};
 
 export function costSummary(state, recipe, options = {}) {
   const cost = recipeCost(state, recipe, today(), options);

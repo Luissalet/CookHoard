@@ -9,6 +9,7 @@ import { nowIso, today } from './clock.mjs';
 import { ask, callApp, whyFailed } from './hub.mjs';
 import { docsExtract } from './hoard-commons/fam-services.js';
 import { fail, lexOf, nameOf } from './tools/common.mjs';
+import { deleteUpload } from './uploads.mjs';
 
 const SUGGEST_SCHEMA = { type: 'object', properties: { lines: { type: 'array', items: { type: 'object',
   properties: { raw: { type: 'string' }, name: { type: ['string', 'null'] }, food: { type: 'boolean' } }, required: ['raw', 'food'] } } }, required: ['lines'] };
@@ -165,6 +166,7 @@ export async function importTicketFile(path, options = {}) {
   if (got.text.length < 20) return { status: 'no_text', ...(got.docId ? { doc_id: got.docId } : {}), why: 'Kafka no ha podido leer texto en el fichero (¿foto borrosa o sin OCR disponible?). Pega el texto con ticket_import_text.' };
   const fileName = got.fileName ?? String(path).split(/[\\/]/).pop();
   const imported = await importTicketText(got.text, { ...options, source: 'file', ...(got.docId ? { docId: got.docId } : {}), fileName });
+  deleteUpload(path);
   return { status: 'imported', ...(got.docId ? { doc_id: got.docId } : {}), ...imported };
 }
 
