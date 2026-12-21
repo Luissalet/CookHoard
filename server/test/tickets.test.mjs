@@ -112,7 +112,7 @@ test('Kafka unreachable or unable to read the photo: clear status, nothing inven
   const down = await callTool('ticket_import_file', { path: '/tmp/x.pdf' });
   assert.equal(down.status, 'kafka_unavailable');
   assert.match(down.why, /Hoard Hub/);
-  assert.match(down.why, /ticket_import_text/);
+  assert.match(down.why, /pega el texto del ticket/i);
   fakeHub({ calls: { 'kafka.doc_add_file': () => ({ created: 1, documents: [{ id: 'd_2' }] }), 'kafka.doc_get': () => ({ pages: [{ page: 1, text: '' }] }) } });
   const empty = await callTool('ticket_import_file', { path: '/tmp/x.jpg' });
   assert.equal(empty.status, 'no_text');
@@ -180,7 +180,7 @@ test('a scan that Kafka is still reading is followed to the end; an empty or fai
   fakeHub({ calls: { 'kafka.doc_extract': () => ({ kind: 'image', text: '', units: [], needs_ocr: true, notes: ['OCR no disponible'], pages_ocr: 0 }) } });
   const blank = await callTool('ticket_import_file', { path: '/tmp/blurry.jpg' });
   assert.equal(blank.status, 'no_text');
-  assert.match(blank.why, /ticket_import_text/);
+  assert.match(blank.why, /pega el texto del ticket/i);
   fakeHub({ calls: { 'kafka.doc_extract': () => ({ __error: 'unsupported file type', status: 400 }) } });
   const bad = await callTool('ticket_import_file', { path: '/tmp/x.bin' });
   assert.equal(bad.status, 'kafka_unavailable');

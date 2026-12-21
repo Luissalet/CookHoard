@@ -17,15 +17,18 @@ export function Proposed({ uri, lang, onChange }) {
   latest.current = onChange;
   useEffect(() => {
     let handle;
+    let again;
     let alive = true;
     const applied = () => latest.current?.();
     load().then((module) => {
       if (!alive || !module) return;
       setReady(true);
       handle = module.watch(host.current.parentElement, { uri, lang });
+      again = () => module.store(uri).refresh();
+      document.addEventListener('cook-proposed', again);
     });
     document.addEventListener('hoard-proposal-applied', applied);
-    return () => { alive = false; handle?.disconnect(); document.removeEventListener('hoard-proposal-applied', applied); };
+    return () => { alive = false; handle?.disconnect(); if (again) document.removeEventListener('cook-proposed', again); document.removeEventListener('hoard-proposal-applied', applied); };
   }, [uri, lang]);
   return createElement('div', { ref: host, className: 'proposed' }, ready ? createElement('hoard-proposal', { uri, lang, brief: '' }) : null);
 }

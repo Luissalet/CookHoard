@@ -161,9 +161,9 @@ export async function importTicketFile(path, options = {}) {
   const got = await readReceiptFile(path);
   if (got.failure) {
     const { status, why } = got.failure;
-    return { ...got.failure, ...(status === 'kafka_unavailable' ? { why: `${why} CookHoard lee los tickets en fichero a través de Kafka (OCR). Mientras tanto puedes pegar el texto con ticket_import_text.` } : {}) };
+    return { ...got.failure, ...(status === 'kafka_unavailable' ? { why: `${why} Las fotos y los PDF los lee Kafka. Mientras tanto, pega el texto del ticket.` } : {}) };
   }
-  if (got.text.length < 20) return { status: 'no_text', ...(got.docId ? { doc_id: got.docId } : {}), why: 'Kafka no ha podido leer texto en el fichero (¿foto borrosa o sin OCR disponible?). Pega el texto con ticket_import_text.' };
+  if (got.text.length < 20) return { status: 'no_text', ...(got.docId ? { doc_id: got.docId } : {}), why: 'Kafka no ha podido leer texto en el fichero (¿foto borrosa o sin OCR disponible?). Pega el texto del ticket.' };
   const fileName = got.fileName ?? String(path).split(/[\\/]/).pop();
   const imported = await importTicketText(got.text, { ...options, source: 'file', ...(got.docId ? { docId: got.docId } : {}), fileName });
   deleteUpload(path);

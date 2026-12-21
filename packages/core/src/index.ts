@@ -35,3 +35,4 @@ export * from './draft';
 export * from './diet';
 export * from './prices';
 export * from './cook';
+export * from './fit';

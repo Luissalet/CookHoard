@@ -1,5 +1,6 @@
 // The original 25 tools (recipes, fridge/shopping list, weekly menu, history, import/export), unchanged in name, arguments and behaviour,
 // now on top of the version 2 kitchen: places, estimated expiry, user ingredients, leftovers.
+import { fitMenu } from '../week-fit.mjs';
 import crypto from 'node:crypto';
 import {
   DEFAULT_STAPLES, addDays, recommend, planWeek, replaceMenuDay, buildShoppingList, mergeShopping, manualShoppingItem, estimateRecipeNutrition,
@@ -232,6 +233,10 @@ export const KITCHEN_TOOLS = [
       emit('cookhoard.menu.planned', { week });
       return { week, menu: freshWeek(state, week) };
     } }),
+
+  tool({ name: 'menu_fit_week', readOnly: true, openWorld: true, schema: z.object({ week: menuWeekArg, diet: z.array(z.string().min(1)).max(4).default([]) }),
+    description: 'Fit the planned week to the family agenda and to what expires. Ajustar la semana.\nReads the family agenda through the Hub (events between 18:30 and 21:30 leave less time to cook), the pantry with its dates and what was cooked lately, and looks for the fewest changes: what expires is cooked in time, busy evenings get quick dishes. Past and pinned days stay. The menu is not written: the result is a proposal on the week, with a reason per day, that the person keeps or discards in the menu. No model.\nSinónimos: ajustar el menú, adaptar la semana, tardes ocupadas, aprovechar lo que caduca, no tirar comida',
+    run: fitMenu }),
 
   tool({ name: 'change_menu_day', schema: z.object({ week: menuWeekArg, day: z.number().int().min(1).max(7) }),
     description: 'Change one day’s recipe without touching the other six. Cambiar un día del menú.\nSinónimos: cambiar un día, sustituir receta, variar menú, otro plato para el martes',

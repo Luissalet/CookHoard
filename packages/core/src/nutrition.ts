@@ -52,10 +52,10 @@ export function estimateRecipeNutrition(recipe: Recipe): RecipeNutrition | null 
     if (!row) { missing.push(ri.ingredientId); continue; }
     known++;
     const g = grams(ri.ingredientId, ri.unit, ri.quantity) / 100;
-    row.forEach((value, i) => { total[i] += value * g; });
+    row.forEach((value, i) => { total[i] = (total[i] ?? 0) + value * g; });
   }
   if (known === 0) return null;
   const s = recipe.servings && recipe.servings > 0 ? recipe.servings : 1;
-  const [kcal, protein, carbs, fat] = total.map((value) => Math.round(value / s));
+  const [kcal = 0, protein = 0, carbs = 0, fat = 0] = total.map((value) => Math.round(value / s));
   return { kcal, protein, carbs, fat, missing };
 }

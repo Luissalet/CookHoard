@@ -3,6 +3,7 @@
 // serves its pages without it calls installGestures(app, { root }) and passes its HTML through injectGestures.
 // ESM, Node 18+, no npm dependencies.
 
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -22,6 +23,8 @@ export const GET_ALLOWED = /^\/api\/(apps|open|(things|materials|tray|night|prop
 export const POST_ALLOWED = /^\/api\/(search|open|apps\/[^/]+\/open|things\/refresh|materials\/(convert|convert\/resume|redo)|tray\/.*|night\/.*|proposals\/.*)$/;
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TAG = `<script type="module" src="${SCRIPT_PATH}"></script>`;
+/** Routes that answer bytes (an image, a sound), where only the status can say that there are none. */
+export const FILES = /\/(asset|thumb|material|file|preview\.png)(\/|$)/;
 const MAX_BODY = 90 * 1024 * 1024;
 const PASS = ["content-type", "content-length", "content-range", "accept-ranges", "content-disposition", "cache-control", "etag", "last-modified"];
 
@@ -83,8 +86,13 @@ export function installGestures(app, { root = process.cwd(), app: appId = "", na
   if (read("gestures.js") === null) return { installed: false, reason: "gestures.js is not in this copy of hoard-commons" };
   const manifest = findManifest(root);
   const send = (res, body, type, cache = "no-cache") => { res.setHeader("Cache-Control", cache); res.setHeader("Content-Type", type); res.end(body); };
-  app.get(SCRIPT_PATH, (req, res) => send(res, read("gestures.js"), "application/javascript; charset=utf-8"));
-  app.get(THEME_PATH, (req, res) => send(res, read("hoard-theme.css") || "", "text/css; charset=utf-8"));
+  const marked = (req, res, body, type) => {
+    const mark = `"${createHash("sha1").update(body).digest("hex").slice(0, 20)}"`; res.setHeader("ETag", mark);
+    if (req.headers["if-none-match"] === mark) { res.setHeader("Cache-Control", "no-cache"); res.statusCode = 304; return res.end(); }
+    return send(res, body, type);
+  };
+  app.get(SCRIPT_PATH, (req, res) => marked(req, res, read("gestures.js"), "application/javascript; charset=utf-8"));
+  app.get(THEME_PATH, (req, res) => marked(req, res, read("hoard-theme.css") || "", "text/css; charset=utf-8"));
   app.get(INFO_PATH, (req, res) => send(res, JSON.stringify(describe(manifest, { app: appId || familyStatus().app || "", name, things: hasRoute(app, "/api/family/things/preview") })), "application/json", "no-store"));
   for (const file of FONTS) {
     app.get(FONTS_PATH + file, (req, res) => {
@@ -111,7 +119,8 @@ export function installGestures(app, { root = process.cwd(), app: appId = "", na
       return stream.pipe(res);
     } catch (error) {
       if (res.headersSent) return res.destroy();
-      return res.status(error?.status || 503).json({ ok: false, reason: error?.status === 413 ? "too_large" : "hub_unavailable" });
+      // an answer the page reads, not a failure: a Hub that is off must not fill the console of every app
+      return res.status(error?.status || (FILES.test(where) ? 503 : 200)).json({ ok: false, reason: error?.status === 413 ? "too_large" : "hub_unavailable" });
     }
   };
   const under = new RegExp(`^${HUB_PATH}/`);

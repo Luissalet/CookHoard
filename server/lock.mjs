@@ -14,6 +14,26 @@ function readLock(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
 }
 
+/**
+ * Removes an abandoned lock. Between reading it and removing it its owner may have released it and another process taken it, so
+ * only one contender at a time looks again, and it removes the very lock that was judged abandoned, never a newer one.
+ */
+function takeOver(lock, seen) {
+  const guard = `${lock}.takeover`;
+  try { fs.closeSync(fs.openSync(guard, 'wx')); } catch {
+    try { if (Date.now() - fs.statSync(guard).mtimeMs > 5000) fs.rmSync(guard, { force: true }); } catch { /* gone */ }
+    return false;
+  }
+  try {
+    const now = readLock(lock);
+    if ((now?.token ?? null) !== (seen?.token ?? null) || (!now && !fs.existsSync(lock))) return false;
+    const aside = `${lock}.stale.${process.pid}.${Date.now()}`;
+    fs.renameSync(lock, aside);
+    fs.rmSync(aside, { force: true });
+    return true;
+  } catch { return false; } finally { fs.rmSync(guard, { force: true }); }
+}
+
 export function withFileLock(file, fn, { timeoutMs = 15000, staleMs = 10000 } = {}) {
   const lock = `${file}.lock`;
   const deadline = Date.now() + timeoutMs;
@@ -38,13 +58,7 @@ export function withFileLock(file, fn, { timeoutMs = 15000, staleMs = 10000 } = 
       if (held) stale = !alive(held.pid) || Date.now() - (held.at || 0) > staleMs;
       else { try { stale = Date.now() - fs.statSync(lock).mtimeMs > 2000; } catch { continue; } }
       if (stale) {
-        // Only one contender wins the rename; the others see ENOENT and retry the exclusive create.
-        const aside = `${lock}.stale.${process.pid}.${Date.now()}`;
-        try {
-          fs.renameSync(lock, aside);
-          fs.rmSync(aside, { force: true });
-          continue;
-        } catch { /* wait before retrying a failed takeover */ }
+        if (takeOver(lock, held)) continue;
       }
       waited = Math.min(waited + 5, 40);
       sleepSync(waited);

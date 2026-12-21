@@ -55,6 +55,12 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date, shopping }) {
   const plan = () => act(() => call('plan_week', { week }));
   const change = (day) => act(() => call('change_menu_day', { day, week }));
   const addMissing = () => act(() => call('add_menu_missing', { week }), t('menu.added'));
+  /** The week against the agenda and what expires: the answer comes as a proposal, shown on the days themselves. */
+  const fit = () => act(async () => {
+    const out = await call('menu_fit_week', { week });
+    document.dispatchEvent(new CustomEvent('cook-proposed'));
+    if (!out.changes.length) toast(out.agenda_read ? t('menu.fitNothing') : t('menu.fitNoAgenda'));
+  });
   const archiveMenu = () => act(async () => {
     const result = await call('menu_archive_document', { week });
     if (result.status !== 'filed') throw new Error(t('menu.archiveUnavailable'));
@@ -141,6 +147,7 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date, shopping }) {
       search={<Segmented label={t('menu.selectWeek')} value={week} options={['current', 'next'].map((value) => ({ value, label: t(`menu.week.${value}`) }))} onChange={(value) => (value === 'next' ? go('menu', 'next') : go('menu'))} />}
       tools={<Tools label={t('more')} items={[
         week && { primary: true, icon: 'menu', label: menu ? t('menu.replan') : t('menu.plan'), onClick: plan, disabled: busy },
+        week && menu && { icon: 'clock', label: t('menu.fit'), onClick: fit, disabled: busy },
         week && menu && { icon: 'shopping', label: t('menu.addMissing'), onClick: addMissing, disabled: busy },
         menu && week !== 'next' && { label: t('menu.copyNextWeek'), onClick: copyToNextWeek, disabled: busy, menu: true },
         week && menu && !archive?.current && { label: t(archive ? 'menu.archiveUpdate' : 'menu.archive'), onClick: archiveMenu, disabled: busy, menu: true },

@@ -100,6 +100,24 @@ test('concurrent writers in separate processes never lose an update', async (t) 
   assert.ok(!fs.existsSync(`${dataFile()}.lock`), 'the lock is released');
 });
 
+test('a lock judged abandoned is not removed when another process has taken it meanwhile', (t) => {
+  const s = scratch(); t.after(() => s.done());
+  const file = dataFile();
+  const lock = `${file}.lock`;
+  const gone = JSON.stringify({ pid: 2 ** 30, at: Date.now(), token: 'gone' });
+  const live = JSON.stringify({ pid: process.pid, at: Date.now(), token: 'live' });
+  fs.writeFileSync(lock, gone);
+  const read = fs.readFileSync;
+  let first = true;
+  t.mock.method(fs, 'readFileSync', (target, ...rest) => {
+    const text = read(target, ...rest);
+    if (target === lock && first) { first = false; fs.writeFileSync(lock, live); }      // released and taken right after the look
+    return text;
+  });
+  assert.throws(() => withFileLock(file, () => 'mine', { timeoutMs: 120 }), /otro proceso/);
+  assert.equal(JSON.parse(read(lock, 'utf8')).token, 'live');
+});
+
 test('Windows EPERM contention retries a readable live lock, but a permission denial still throws', async (t) => {
   const s = scratch(); t.after(() => s.done());
   const file = dataFile();

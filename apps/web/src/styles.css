@@ -32,6 +32,7 @@ details[open] > summary::before { transform: rotate(45deg); }
 .find { color: var(--hoard-tinta-3); } .find kbd { margin-left: 14px; font: inherit; font-size: var(--hoard-f1); }
 .h-app > .tabbar { display: none; }
 .page-title { font-weight: 600; font-size: var(--hoard-f3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.h-herr > .page-title { flex: 0 1 auto; min-width: 64px; }
 .page-title small { margin-left: 8px; font-weight: 400; font-size: var(--hoard-f1); color: var(--hoard-tinta-3); }
 .h-herr .h-campo[type=search] { width: 236px; flex: none; }
 .h-seg button { white-space: nowrap; } .field-body > .h-seg { align-self: flex-start; } .h-herr > .h-seg { flex: none; }
@@ -43,6 +44,7 @@ details[open] > summary::before { transform: rotate(45deg); }
 .spinner-row { display: flex; flex-direction: column; gap: 9px; padding: 16px 12px; }
 .h-dialogo { padding: 0; max-height: calc(100dvh - 32px); display: flex; flex-direction: column; } .h-dialogo.wide { width: min(720px, calc(100vw - 24px)); }
 .h-dialogo > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 10px 4px 16px; } .h-dialogo > header h2 { margin: 0; }
+.form-page > .actions { padding: 10px 16px 0; margin: 0; } .form-page .card h2 { margin-top: 4px; } .form-page .card > .form, .form-page .card > section { margin-top: 18px; } .purchase-lines td, .purchase-lines th:not(:first-child) { text-align: right; } .purchase-lines tbody th { padding-block: 6px; } .form-page .table { margin-top: 10px; }
 .dialog-body { padding: 8px 16px 16px; overflow: auto; }
 
 /* detail panel */
@@ -112,7 +114,7 @@ ins { text-decoration: none; background: color-mix(in srgb, var(--hoard-bien) 26
 @media (max-width: 760px) {
   .only-narrow { display: inline-flex !important; }
   html[data-hoard-app="cookhoard"] { --hoard-copilot-bottom: 70px; --hoard-copilot-right: 10px; }
-  html[data-hoard-app="cookhoard"]:has(.cooking) { --hoard-copilot-bottom: 152px; }
+  html[data-hoard-app="cookhoard"]:has(.cooking) { --hoard-copilot-bottom: 152px; } html[data-hoard-app="cookhoard"]:has(.foot-bar) { --hoard-copilot-bottom: 126px; } html[data-hoard-app="cookhoard"]:has(.h-dialogo, .sticky-save) { --hoard-copilot-bottom: -70px; }
   .h-app, .h-app:not(:has(> .h-estado)) { grid-template: "b" 48px "c" minmax(0, 1fr) "t" calc(56px + env(safe-area-inset-bottom)) / minmax(0, 1fr); }
   .h-app > .tabbar { grid-area: t; display: flex; gap: 0; padding: 0; padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--hoard-linea); }
   .tabbar a { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; text-decoration: none; color: var(--hoard-tinta-2); font-size: var(--hoard-f0); } .tabbar a[aria-current] { color: var(--hoard-tinta); font-weight: 600; }

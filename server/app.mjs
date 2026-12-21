@@ -23,6 +23,7 @@ import { installMenuAgenda } from './agenda.mjs';
 import { installKitchenMaterials } from './materials.mjs';
 import { installUploads } from './uploads.mjs';
 import { installProposals, kitchenProposals } from './proposals.mjs';
+import { useProposals } from './week-fit.mjs';
 
 export { ROOT };
 
@@ -60,6 +61,7 @@ export function createApp({ dataDir, allowedHosts = process.env.COOKHOARD_ALLOWE
 
   const proposals = kitchenProposals({ dataDir: directory, tools: TOOLS, call: (name, args) => callToolNow(name, args) });
   installProposals(app, proposals);
+  useProposals(proposals);
 
   // GET /api/agent/tools and POST /api/agent/call: Bearer token, result cap, one error envelope and the agent.call event of the family bus.
   makeAgentRoutes({ app: 'cookhoard', tools: TOOLS.map((t) => ({ ...t, annotations: annotationsOf(t) })), z, token, instructions: INSTRUCTIONS, capLimit: AGENT_RESULT_BYTES, proposals,
