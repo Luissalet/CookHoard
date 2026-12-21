@@ -79,9 +79,11 @@ CookHoard es una aplicación web local (Express y React, en `http://127.0.0.1:52
 Requiere Node 22.13 o superior. Links Hoard, yt-dlp y ffmpeg son opcionales.
 
 ```sh
+git clone https://github.com/Luissalet/CookHoard.git
+cd CookHoard
 npm install
-npm run build        # compila la interfaz web en apps/web/dist
-npm start            # aplicación en http://127.0.0.1:5210
+npm run build
+npm start   # http://127.0.0.1:5210
 ```
 
 En Windows puedes instalar yt-dlp y ffmpeg con `winget install yt-dlp` y `winget install Gyan.FFmpeg`. Si un sitio exige una sesión, elige Edge, Chrome o Firefox en Ajustes, o indica la ruta de un fichero `cookies.txt`. El fichero tiene prioridad sobre el navegador. Si has configurado una ruta de yt-dlp en Ajustes o con `COOKHOARD_YTDLP`, o has configurado las cookies, se prueba primero la vía local cuando está disponible. Se prueba la siguiente vía si la primera no está disponible.
