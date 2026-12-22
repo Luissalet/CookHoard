@@ -33,16 +33,18 @@ async function connect(env) {
   return client;
 }
 const json = (result) => JSON.parse(result.content[0].text);
+// Windows keeps the files of a process until it has gone.
+const drop = (dir) => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
 const killApp = (dir) => { try { process.kill(Number(fs.readFileSync(path.join(dir, 'app.pid'), 'utf8')), 'SIGTERM'); } catch { /* already gone */ } };
 
 test('the bridge proxies to the running app, which records the call', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cookhoard-bridge-'));
   const hub = await fakeHub();
   const app = spawn(process.execPath, [appMain], { env: { ...process.env, COOKHOARD_DATA_DIR: dir, COOKHOARD_PORT: '5397', PORT_STRICT: '1', COOKHOARD_SCHEDULER: '0', HOARD_HUB_URL: hub.url }, stdio: 'ignore' });
-  t.after(() => { app.kill(); hub.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  let client;
+  t.after(async () => { await client?.close(); const gone = new Promise((resolve) => app.once('exit', resolve)); if (app.kill()) await gone; hub.close(); drop(dir); });
   assert.ok(await until(async () => { try { return (await fetch('http://127.0.0.1:5397/api/health')).ok; } catch { return false; } }), 'the app starts');
-  const client = await connect({ COOKHOARD_DATA_DIR: dir, COOKHOARD_URL: 'http://127.0.0.1:5397', COOKHOARD_AUTOSTART: '0' });
-  t.after(() => client.close());
+  client = await connect({ COOKHOARD_DATA_DIR: dir, COOKHOARD_URL: 'http://127.0.0.1:5397', COOKHOARD_AUTOSTART: '0' });
   const added = json(await client.callTool({ name: 'add_kitchen_item', arguments: { name: 'yogur', checked: true } }));
   assert.equal(added.item.ingredientId, 'yogur');
   assert.ok(await until(() => hub.events.some((e) => e.type === 'agent.call' && e.data.tool === 'add_kitchen_item' && e.data.ok === true)), 'the app saw the call');
@@ -66,7 +68,7 @@ test('when the app is not running the bridge starts it and keeps working', async
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cookhoard-autostart-'));
   const hub = await fakeHub();
   const client = await connect({ COOKHOARD_DATA_DIR: dir, COOKHOARD_PORT: '5398', COOKHOARD_SCHEDULER: '0', HOARD_HUB_URL: hub.url });
-  t.after(async () => { await client.close(); killApp(dir); hub.close(); await wait(300); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(async () => { await client.close(); killApp(dir); hub.close(); await wait(300); drop(dir); });
   const result = json(await client.callTool({ name: 'add_kitchen_item', arguments: { name: 'leche', checked: true } }));
   assert.equal(result.item.ingredientId, 'leche');
   assert.equal((await (await fetch('http://127.0.0.1:5398/api/health')).json()).service, 'cookhoard', 'the app is up now');
@@ -76,7 +78,7 @@ test('when the app is not running the bridge starts it and keeps working', async
 test('without the app and without autostart the same tools run in the bridge process; a lost answer to a write is reported as unknown', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cookhoard-fallback-'));
   const client = await connect({ COOKHOARD_DATA_DIR: dir, COOKHOARD_AUTOSTART: '0', COOKHOARD_PORT: '5399' });
-  t.after(async () => { await client.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+  t.after(async () => { await client.close(); drop(dir); });
   const local = json(await client.callTool({ name: 'add_kitchen_item', arguments: { name: 'tomate', checked: true } }));
   assert.equal(local.item.ingredientId, 'tomato');
   assert.ok(fs.existsSync(path.join(dir, 'kitchen.json')));
