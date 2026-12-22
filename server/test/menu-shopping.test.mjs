@@ -287,7 +287,8 @@ test('upcoming meals appear in the family calendar and resolve by date when the 
   fakeHub();
   const { recipe } = await callTool('save_recipe', { title: 'Calendar stew', servings: 2, ingredients: ['arroz'], steps: ['Cook.'] });
   await callTool('set_menu_day', { week: 'next', day: 4, recipe_id: recipe.id, servings: 4, plan_if_missing: true });
-  const server = createApp({ serveStatic: false }).app.listen(0, 'localhost');
+  const made = createApp({ serveStatic: false });
+  const server = made.app.listen(0, 'localhost');
   t.after(() => new Promise((resolve) => server.close(resolve)));
   if (!server.listening) await new Promise((resolve) => server.once('listening', resolve));
   const agenda = `http://localhost:${server.address().port}/api/family/agenda?from=2026-09-17&to=2026-09-17`;
@@ -298,6 +299,18 @@ test('upcoming meals appear in the family calendar and resolve by date when the 
   const [event] = (await response()).items;
   assert.deepEqual([event.title, event.start, event.all_day, event.url],
     [recipe.title, '2026-09-17', true, 'hoard://cookhoard/menu-day/2026-09-17']);
+  const change = async (body, headers = { Authorization: `Bearer ${made.token}` }) => {
+    const reply = await fetch(agenda.replace(/\?.*/, '/change'), { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    return { status: reply.status, ...(await reply.json()) };
+  };
+  assert.deepEqual([event.kind, event.can, event.busy], ['meal', ['move'], false]);
+  assert.equal((await change({ id: event.id, action: 'move', start: '2026-09-15' }, {})).status, 401);
+  const moved = await change({ id: event.id, action: 'move', start: '2026-09-15' });
+  assert.equal(moved.id, 'cookhoard:menu:2026-09-15');
+  assert.equal((await callTool('kitchen_state', { day_date: '2026-09-15' })).menu.days[1].title, recipe.title);
+  assert.equal((await change({ id: moved.id, action: 'move', start: '2026-09-30' })).code, 'fixed');
+  await change(moved.undo);
+  assert.equal((await response()).items[0].title, recipe.title);
   const date = '2026-09-17';
   assert.equal((await callTool('kitchen_state', { day_date: date })).menu_selection, 'next');
   fixedClock('2026-09-14T10:00:00');

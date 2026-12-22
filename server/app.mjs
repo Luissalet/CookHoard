@@ -86,7 +86,7 @@ export function createApp({ dataDir, allowedHosts = process.env.COOKHOARD_ALLOWE
   // «family links» (hoard:// URIs written in descriptions and cooking notes open the item in its own app).
   installRecipeRelated(app);
   installOpen(app);
-  installMenuAgenda(app);
+  installMenuAgenda(app, token);
   installKitchenMaterials(app);
   installKitchenMilestones(app);
 
