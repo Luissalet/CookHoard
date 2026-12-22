@@ -16,7 +16,7 @@ export default function PurchaseTicketLink({ order, onUpdate }) {
   const candidates = useAsync(() => open ? call('menu_purchase_ticket_candidates', { purchase_id: order.id }) : null, [open, order.id]);
   const tickets = candidates.data?.tickets ?? [];
   const ticket = tickets.find((entry) => entry.id === ticketId) ?? tickets[0];
-  const label = (entry) => [entry.store, fmtDate(entry.date, lang), fmtMoney(entry.total, lang)].filter(Boolean).join(' · ');
+  const label = (entry) => [entry.store, fmtDate(entry.date, lang), fmtMoney(entry.total, lang)].filter(Boolean).join(', ');
 
   async function link(event) {
     event.preventDefault();

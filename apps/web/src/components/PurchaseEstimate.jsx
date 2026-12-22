@@ -39,7 +39,7 @@ export default function PurchaseEstimate({ order }) {
       {!data.loading && !data.error && estimate && <>
         <div className="two">
           {['ordered', 'pending'].map((key) => <div key={key}>
-            <b>{t(key === 'ordered' ? 'purchase.estimatedOrder' : 'purchase.estimatedPending')} · {fmtMoney(estimate[key].subtotal, lang)}</b>
+            <b>{t(key === 'ordered' ? 'purchase.estimatedOrder' : 'purchase.estimatedPending')}: {fmtMoney(estimate[key].subtotal, lang)}</b>
             {estimate[key].missing > 0 && <div className="small muted">{t('purchase.estimateMissing', { count: estimate[key].missing })}</div>}
           </div>)}
         </div>
@@ -48,12 +48,12 @@ export default function PurchaseEstimate({ order }) {
             <div>
               <b>{line.name}</b>
               <div className="small muted">{line.price
-                ? [fmtPrice(line.price.unit_price, line.price.price_unit, lang), line.price.store, fmtDate(line.price.date, lang)].filter(Boolean).join(' · ')
+                ? [fmtPrice(line.price.unit_price, line.price.price_unit, lang), line.price.store, fmtDate(line.price.date, lang)].filter(Boolean).join(', ')
                 : t('purchase.noCompatiblePrice')}</div>
             </div>
             {line.cost != null && <div className="small">
               {line.approximate && '≈ '}{fmtMoney(line.cost, lang)}
-              {line.pending > 0 && <div className="muted">{t('purchase.estimatedPending')} · {fmtMoney(line.pending_cost, lang)}</div>}
+              {line.pending > 0 && <div className="muted">{t('purchase.estimatedPending')}: {fmtMoney(line.pending_cost, lang)}</div>}
             </div>}
             {line.cost == null && <button type="button" className="btn btn-small" onClick={() => recordPrice(line)}>{t('prices.add')}</button>}
           </li>)}

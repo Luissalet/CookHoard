@@ -49,7 +49,7 @@ function stampOf(key, revision) {
 const lineText = (line, es) => [amount(line.quantity, line.unit, es), line.name].filter(Boolean).join(' ') + (line.optional ? (es ? ' (opcional)' : ' (optional)') : '');
 const recipeLines = (state, recipe) => recipe.ingredients.map((i) => ({ name: nameOf(state, i.ingredientId), quantity: i.quantity, unit: i.unit, optional: i.optional }));
 const draftLines = (draft) => draft.ingredients.map((i) => ({ name: i.name, quantity: i.quantity, unit: i.unit, optional: i.optional }));
-const timesText = (r, es) => [r.servings ? `${r.servings} ${es ? 'raciones' : 'servings'}` : '', (r.prepMin ?? 0) + (r.cookMin ?? 0) ? `${(r.prepMin ?? 0) + (r.cookMin ?? 0)} min` : ''].filter(Boolean).join(' · ');
+const timesText = (r, es) => [r.servings ? `${r.servings} ${es ? 'raciones' : 'servings'}` : '', (r.prepMin ?? 0) + (r.cookMin ?? 0) ? `${(r.prepMin ?? 0) + (r.cookMin ?? 0)} min` : ''].filter(Boolean).join(', ');
 
 function recipeMarkdown(recipe, lines, es) {
   return [`# ${recipe.title}`, recipe.description, timesText(recipe, es),
@@ -61,7 +61,7 @@ function recipeMarkdown(recipe, lines, es) {
 function recipeHtml(recipe, lines, es) {
   return `<!doctype html><html lang="${es ? 'es' : 'en'}"><meta charset="utf-8"><title>${html(recipe.title)}</title>
 <style>body{font:16px/1.5 Georgia,serif;max-width:44em;margin:2em auto;padding:0 1em}h1{margin:0}ul{columns:2;padding-left:1.2em}li{break-inside:avoid;margin:.3em 0}</style>
-<h1>${html(recipe.title)}</h1><p>${html([recipe.description, timesText(recipe, es)].filter(Boolean).join(' · '))}</p>
+<h1>${html(recipe.title)}</h1><p>${html([recipe.description, timesText(recipe, es)].filter(Boolean).join(', '))}</p>
 <h2>${es ? 'Ingredientes' : 'Ingredients'}</h2><ul>${lines.map((line) => `<li>${html(lineText(line, es))}</li>`).join('')}</ul>
 <h2>${es ? 'Preparación' : 'Method'}</h2><ol>${recipe.steps.map((step) => `<li>${html(step.text)}</li>`).join('')}</ol></html>\n`;
 }
@@ -95,7 +95,7 @@ function recipeThing(state, recipe, cooked) {
   return thing('recipe', recipe.id, recipe.title, { ...(/^https?:/.test(web ?? '') ? { web } : {}), created: recipe.createdAt, updated: recipe.updatedAt ?? recipe.source?.importedAt ?? recipe.createdAt,
     revision: `r-${recipe.revision ?? digest(recipe)}`,
     summary: [timesText(recipe, es), recipe.ingredients.slice(0, 4).map((i) => nameOf(state, i.ingredientId).toLowerCase()).join(', '),
-      mine.length ? (es ? `hecha ${mine.length === 1 ? 'una vez' : `${mine.length} veces`}` : `cooked ${mine.length === 1 ? 'once' : `${mine.length} times`}`) : ''].filter(Boolean).join(' · ') });
+      mine.length ? (es ? `hecha ${mine.length === 1 ? 'una vez' : `${mine.length} veces`}` : `cooked ${mine.length === 1 ? 'once' : `${mine.length} times`}`) : ''].filter(Boolean).join(', ') });
 }
 
 // ───────────────────────────── the week ─────────────────────────────
@@ -151,7 +151,7 @@ export function kitchenThings(q, state = readKitchen()) {
   for (const draft of state.drafts) {
     if (!wanted('recipe-draft', draft.id)) continue;
     out.push(thing('recipe-draft', draft.id, draft.title, { ...(/^https?:/.test(draft.url ?? '') ? { web: draft.url } : {}), created: draft.createdAt, updated: draft.createdAt, revision: `r-${digest(draft)}`,
-      summary: es ? `Por revisar · ${draft.ingredients.length} ingredientes, ${draft.steps.length} pasos` : `To review · ${draft.ingredients.length} ingredients, ${draft.steps.length} steps` }));
+      summary: es ? `Por revisar, ${draft.ingredients.length} ingredientes, ${draft.steps.length} pasos` : `To review, ${draft.ingredients.length} ingredients, ${draft.steps.length} steps` }));
   }
   if (q.wants('menu-day')) {
     const week = q.id && /^\d{4}-\d\d-\d\d$/.test(q.id) ? mondayOf(q.id) : null;
@@ -182,19 +182,19 @@ export function kitchenThings(q, state = readKitchen()) {
       if (!wanted('pantry-item', item.ingredientId)) continue;
       const revision = itemRevision(item);
       out.push(thing('pantry-item', item.ingredientId, item.name, { updated: stampOf(`pantry-item/${item.ingredientId}`, revision), revision,
-        summary: [PLACE_NAMES[item.location][es ? 0 : 1], amount(item.qty, item.unit, es), item.expiresAt ? `${es ? 'caduca' : 'expires'} ${expiryText(item, es)}` : ''].filter(Boolean).join(' · ') }));
+        summary: [PLACE_NAMES[item.location][es ? 0 : 1], amount(item.qty, item.unit, es), item.expiresAt ? `${es ? 'caduca' : 'expires'} ${expiryText(item, es)}` : ''].filter(Boolean).join(', ') }));
     }
   }
   for (const saved of state.tickets) {
     if (!wanted('ticket', saved.id)) continue;
     out.push(thing('ticket', saved.id, ticketTitle(saved, es), { created: saved.importedAt, updated: saved.importedAt, revision: `r-${digest(saved.lines)}`,
-      summary: [money(saved.total, es), `${saved.lines.length} ${es ? 'líneas' : 'lines'}`].filter(Boolean).join(' · ') }));
+      summary: [money(saved.total, es), `${saved.lines.length} ${es ? 'líneas' : 'lines'}`].filter(Boolean).join(', ') }));
   }
   for (const order of state.menuPurchases ?? []) {
     if (!wanted('menu-purchase', order.id)) continue;
     const revision = `r-${order.revision}-${digest([order.lines, order.merchant, order.expected_on])}`;
     out.push(thing('menu-purchase', order.id, orderTitle(order, es), { updated: stampOf(`menu-purchase/${order.id}`, revision), revision,
-      summary: [ORDER_STATUS[menuPurchaseStatus(order)]?.[es ? 0 : 1], order.lines.map((line) => line.name.toLowerCase()).join(', '), order.expected_on ? `${es ? 'llega' : 'due'} ${longDate(order.expected_on, es)}` : ''].filter(Boolean).join(' · ') }));
+      summary: [ORDER_STATUS[menuPurchaseStatus(order)]?.[es ? 0 : 1], order.lines.map((line) => line.name.toLowerCase()).join(', '), order.expected_on ? `${es ? 'llega' : 'due'} ${longDate(order.expected_on, es)}` : ''].filter(Boolean).join(', ') }));
   }
   return out;
 }

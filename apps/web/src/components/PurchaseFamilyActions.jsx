@@ -56,7 +56,7 @@ function MovementPicker({ initialQuery, currency, selected, onSelect, lang, t })
         <option value="">{t('purchase.chooseMovement')}</option>
         {movements.map(({ reference, date, label, account, amount_minor }) => <option key={reference.uri} value={reference.uri}>
           {[label, fmtDate(date, lang), currencyFormat(currency, lang).format(amount_minor / powerOfCurrency(currency)),
-            account !== label ? account : null].filter(Boolean).join(' · ')}
+            account !== label ? account : null].filter(Boolean).join(', ')}
         </option>)}
       </select>
     </Field> : <p className="small muted" role="status">{t('purchase.movementEmpty', { currency })}</p>)}
@@ -284,7 +284,7 @@ export default function PurchaseFamilyActions({ order, onUpdate, startReconcilia
         const money = (minor) => currencyFormat(action.currency, lang).format(minor / powerOfCurrency(action.currency));
         return <li key={action.request_id}>
           <div>
-            <span>{t(payment ? 'purchase.reconcile' : 'purchase.track')} · {t(`purchase.action.${action.status}`)}</span>
+            <span>{t(payment ? 'purchase.reconcile' : 'purchase.track')}: {t(`purchase.action.${action.status}`)}</span>
             {action.document && <p className="small">
               <FamilySourceLink uri={familyReferenceHref(action.document)}>{t('purchase.sentReceipt')}</FamilySourceLink>
             </p>}
@@ -302,7 +302,7 @@ export default function PurchaseFamilyActions({ order, onUpdate, startReconcilia
     {order.outside_payments?.length > 0 && <ul className="rows" aria-label={t('purchase.paidElsewhere')}>
       {order.outside_payments.map((row) => <li key={row.request_id}>
         <div>
-          <span>{t('purchase.paidElsewhere')} · {currencyFormat(row.currency, lang).format(row.paid_minor / powerOfCurrency(row.currency))}</span>
+          <span>{t('purchase.paidElsewhere')}: {currencyFormat(row.currency, lang).format(row.paid_minor / powerOfCurrency(row.currency))}</span>
           <p className="small"><FamilySourceLink uri={familyReferenceHref(row.origin)}>{t('purchase.paidOrigin')}</FamilySourceLink></p>
         </div>
         <FamilySourceLink uri={row.movement}>{t('purchase.openMovement')}</FamilySourceLink>
@@ -349,7 +349,7 @@ export default function PurchaseFamilyActions({ order, onUpdate, startReconcilia
           }}>
             <option value="">{t('purchase.noLinkedReceipt')}</option>
             {linkedTickets.map((ticket) => <option key={ticket.ticket_id} value={ticket.ticket_id}>
-              {[ticket.store, fmtDate(ticket.date, lang), fmtMoney(ticket.total, lang)].filter(Boolean).join(' · ') || t('purchase.openTicket')}
+              {[ticket.store, fmtDate(ticket.date, lang), fmtMoney(ticket.total, lang)].filter(Boolean).join(', ') || t('purchase.openTicket')}
             </option>)}
           </select>
         </Field>}
