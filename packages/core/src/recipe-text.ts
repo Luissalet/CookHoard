@@ -64,8 +64,11 @@ export function parseMinutes(text: string): number | null {
 
 const bulletRe = /^(?:[-•·*▪▫●○◦‣⁃►▶→✔✓✅☑☐❖➤➔➜✦♦◆■□]+|\d+\s*[.)\-:]\s+(?=\D))\s*/;
 
+/** Markdown as it is pasted from a note or a page: headings, bold, checkboxes and links read as plain text. */
+const plain = (line: string): string => line.replace(/^\s*#{1,6}\s+/, '').replace(/^(\s*[-*+]\s+)\[[ xX]\]\s+/, '$1').replace(/(\*\*|__)(?=\S)(.+?)\1/g, '$2').replace(/!?\[([^\]]*)\]\([^)\s]*\)/g, '$1');
+
 function cleanLine(line: string): string {
-  return stripEmoji(line.replace(/\t/g, ' ')).replace(/^[\s"'“”«»]+|[\s"'“”«»]+$/g, '').trim();
+  return stripEmoji(plain(line.replace(/\t/g, ' '))).replace(/^[\s"'“”«»]+|[\s"'“”«»]+$/g, '').trim();
 }
 
 function isHeader(folded: string, re: RegExp): boolean {

@@ -116,6 +116,10 @@ test('recipe text parser: sections, bullets, fractions, units, steps with timers
   assert.equal(r.steps[2]!.timerSec, 240);
   assert.equal(r.plausible, true);
 
+  const md = parseRecipeText('# Tortitas de avena\n\n**Raciones:** 2\n\n## Ingredientes\n\n- [ ] 100 g de avena\n- [x] 2 huevos\n- 1 [plátano](https://example.org/platano)\n\n## Preparación\n\n1. **Tritura** todo.\n2. Cocina 2 minutos por cada lado.\n');
+  assert.deepEqual([md.title, md.servings, md.steps.map((s) => s.text)], ['Tortitas de avena', 2, ['Tritura todo.', 'Cocina 2 minutos por cada lado.']]);
+  assert.deepEqual(md.ingredients.map((i) => [i.quantity, i.unit, i.name]), [[100, 'g', 'avena'], [2, null, 'huevos'], [1, null, 'plátano']]);
+
   const cap = parseRecipeText(F.RECIPE_CAPTION);
   assert.deepEqual(cap.ingredients.map((i) => [i.quantity, i.unit, i.name, i.optional]), [[200, 'g', 'harina', false], [1.5, 'taza', 'leche', false], [2, null, 'huevos', false], [1, 'pizca', 'sal', false], [1, 'cda', 'azúcar', true]]);
   assert.ok(cap.steps.length >= 1 && cap.steps[0]!.timerSec === 120);
