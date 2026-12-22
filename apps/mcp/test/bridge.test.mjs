@@ -48,6 +48,15 @@ test('the bridge proxies to the running app, which records the call', async (t) 
   assert.ok(await until(() => hub.events.some((e) => e.type === 'agent.call' && e.data.tool === 'add_kitchen_item' && e.data.ok === true)), 'the app saw the call');
   const state = await (await fetch('http://127.0.0.1:5397/api/tools/kitchen_state', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).json();
   assert.ok(state.shopping.some((i) => i.ingredientId === 'yogur'));
+  // What a conversation proposes stays apart, and only for that conversation.
+  const { recipe } = json(await client.callTool({ name: 'save_recipe', arguments: { title: 'Sopa de prueba', servings: 4, ingredients: [{ name: 'cebolla', quantity: 1, unit: 'ud' }], steps: ['Hervir.'] } }));
+  const talk = (name, args, session) => client.callTool({ name, arguments: args, _meta: { 'hoard/agent': 'faustus', 'hoard/session': session } });
+  const servings = async () => json(await client.callTool({ name: 'get_recipe', arguments: { recipe_id: recipe.id } })).servings;
+  const opened = json(await talk('proposal_open', { uri: `hoard://cookhoard/recipe/${recipe.id}`, request: 'Para dos' }, 'talk-1'));
+  assert.equal(json(await talk('update_recipe', { recipe_id: recipe.id, changes: { servings: 2 } }, 'talk-1')).proposal.id, opened.id);
+  assert.equal(await servings(), 4, 'the recipe waits for the person');
+  await talk('update_recipe', { recipe_id: recipe.id, changes: { servings: 6 } }, 'talk-2');
+  assert.equal(await servings(), 6, 'another conversation writes as always');
   const bad = await client.callTool({ name: 'find_recipes', arguments: { limit: 999 } });
   assert.equal(bad.isError, true);
   assert.match(bad.content[0].text, /limit/);

@@ -7,12 +7,14 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { z } from 'zod';
 import { TOOLS, INSTRUCTIONS, callTool, mcpResult } from '../../server/tools/index.mjs';
 import { annotationsOf } from '../../server/tools/common.mjs';
 import { dataDir } from '../../server/store.mjs';
 import { version } from '../../server/version.mjs';
 import * as family from '../../server/hoard-link.js';
-import { skillsInstructions, installSkills } from '../../server/hoard-commons/express.js';
+import { agentHeaders, skillsInstructions, installSkills } from '../../server/hoard-commons/express.js';
+import { proposalTools } from '../../server/hoard-commons/fam-proposals.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const directory = dataDir();
@@ -59,11 +61,11 @@ async function ensureRunning() {
 class Unreachable extends Error {}
 class OutcomeUnknown extends Error {}
 
-async function proxy(tool, args) {
+async function proxy(tool, args, meta) {
   let token;
   try { token = readToken(); } catch { throw new Unreachable('sin token'); }
   try {
-    const response = await fetch(new URL('/api/agent/call', baseUrl()), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    const response = await fetch(new URL('/api/agent/call', baseUrl()), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...agentHeaders(process.env, meta) },
       body: JSON.stringify({ name: tool.name, arguments: args }), signal: AbortSignal.timeout(tool.openWorld ? 900000 : 120000) });
     const body = await response.json().catch(() => ({}));
     if (response.status === 401) throw new Unreachable('token rechazado');
@@ -77,23 +79,29 @@ async function proxy(tool, args) {
   }
 }
 
-async function dispatch(tool, args) {
-  if (process.env.COOKHOARD_MODE === 'inprocess') return callTool(tool.name, args);
-  try { return await proxy(tool, args); }
+// Changes to propose are kept by the app: without it they cannot be left apart, and they are never made instead.
+const inProcess = (tool, args) => {
+  if (PROPOSALS.includes(tool)) throw Object.assign(new Error('Abre CookHoard para dejar cambios propuestos: no se ha cambiado nada.'), { code: 'not_running' });
+  return callTool(tool.name, args);
+};
+async function dispatch(tool, args, meta) {
+  if (process.env.COOKHOARD_MODE === 'inprocess') return inProcess(tool, args);
+  try { return await proxy(tool, args, meta); }
   catch (error) {
     if (!(error instanceof Unreachable)) throw error;
     if (await ensureRunning()) {
-      try { return await proxy(tool, args); } catch (again) { if (!(again instanceof Unreachable)) throw again; }
+      try { return await proxy(tool, args, meta); } catch (again) { if (!(again instanceof Unreachable)) throw again; }
     }
-    return callTool(tool.name, args);
+    return inProcess(tool, args);
   }
 }
 
+const PROPOSALS = proposalTools(z);                     // the family's tools to leave changes for the person to decide
 const skillsDir = path.join(directory, 'skills');      // procedures from the family's library, copied beside the kitchen file
 const server = new McpServer({ name: 'cookhoard-local', version }, { instructions: skillsInstructions(skillsDir, INSTRUCTIONS) });
-for (const tool of TOOLS) {
-  server.registerTool(tool.name, { description: tool.description, inputSchema: tool.schema, annotations: annotationsOf(tool) }, async (args) => {
-    try { return mcpResult(await dispatch(tool, args)); }
+for (const tool of [...TOOLS, ...PROPOSALS]) {
+  server.registerTool(tool.name, { description: tool.description, inputSchema: tool.schema, annotations: tool.annotations ?? annotationsOf(tool) }, async (args, extra) => {
+    try { return mcpResult(await dispatch(tool, args, extra?._meta)); }
     catch (error) {
       if (error instanceof OutcomeUnknown) {
         return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: 'No se recibió la respuesta. El cambio puede haberse aplicado: consulta el estado antes de repetirlo.', status: 'outcome_unknown', outcome_unknown: true, reconcile_action: 'read_current_state_before_retry' }) }] };
