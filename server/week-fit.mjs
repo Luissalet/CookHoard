@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import { DEFAULT_STAPLES, addDays, fitWeek, getSettings, pantryView } from '@cookhoard/core';
 import { now, today } from './clock.mjs';
 import { status } from './hoard-link.js';
+import { mealTitle } from './proposals.mjs';
 import { readKitchen } from './store.mjs';
 import { fail, freshWeek, lexOf, menuWeek, recipesOf } from './tools/common.mjs';
 
@@ -79,10 +80,9 @@ export async function fitMenu({ week: selection = 'current', diet = [] } = {}) {
   if (!changes.length || !proposals) return { ...base, proposal: null };
   const uri = `hoard://cookhoard/menu-day/${monday}`;
   for (const old of (await proposals.list({ uri })).proposals) if (old.agent === 'cook' && old.uri === uri) await proposals.withdraw(old.id);
-  const twin = (title, id) => (state.recipes.some((r) => r.title === title) && !state.recipes.some((r) => r.id === id) ? `${title} (de ejemplo)` : title);
   const opened = await proposals.open(uri, en ? 'Fit the week' : 'Ajustar la semana', { agent: 'cook', bind: false,
     // Of two dishes that swap days, the second hangs from the first: they are kept or dropped together.
-    changes: changes.map((change, i) => { const pair = fitted.changes[i].swapped; return { ref: change.date, path: `days/${change.date}/meal`, after: twin(change.after, change.recipe_id), reason: change.reason, ...(pair && pair < change.date ? { depends_on: [pair] } : {}) }; }) });
+    changes: changes.map((change, i) => { const pair = fitted.changes[i].swapped; return { ref: change.date, path: `days/${change.date}/meal`, after: mealTitle(state, { recipeId: change.recipe_id, title: change.after }), reason: change.reason, ...(pair && pair < change.date ? { depends_on: [pair] } : {}) }; }) });
   const saved = fitted.wasted_before.filter((name) => !fitted.wasted_after.includes(name));
   await proposals.ready(opened.id, [saved.length ? (en ? `Uses up ${list(saved, 'and').toLowerCase()}` : `Aprovecha ${list(saved, 'y').toLowerCase()}`) : '',
     evenings.length ? (en ? `Busy evenings: ${evenings.length}` : `Tardes ocupadas: ${evenings.length}`) : agenda.ok ? '' : en ? 'The family agenda did not answer' : 'La agenda de la familia no ha contestado'].filter(Boolean).join('. '));

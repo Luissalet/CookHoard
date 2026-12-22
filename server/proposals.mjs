@@ -106,12 +106,17 @@ const recipe = {
 
 // ───────────────────────────── a week ─────────────────────────────
 
-/** Titles as the week shows them; a sample recipe with the title of an own one says so, and the title finds its recipe again. */
-const mealTitle = (state, day) => {
-  const twin = !state.recipes.some((r) => r.id === day.recipeId) && state.recipes.some((r) => r.title === day.title);
-  return twin ? `${day.title} (de ejemplo)` : day.title;
+/** Titles as the week shows them; a sample recipe with the title of an own one says so, the second own one with a title carries
+ *  its number, and the title finds its recipe again. */
+export const mealTitle = (state, day) => {
+  const own = state.recipes.filter((r) => r.title === day.title);
+  const at = own.findIndex((r) => r.id === day.recipeId);
+  return at > 0 ? `${day.title} (${at + 1})` : at < 0 && own.length && !state.recipes.some((r) => r.id === day.recipeId) ? `${day.title} (de ejemplo)` : day.title;
 };
 function recipeByTitle(state, title) {
+  const numbered = /^(.*) \((\d+)\)$/s.exec(String(title));
+  const twin = numbered && !recipesOf(state).some((r) => r.title === title) && state.recipes.filter((r) => r.title === numbered[1])[numbered[2] - 1];
+  if (twin) return twin;
   const plain = String(title).replace(/ \(de ejemplo\)$/, '');
   const pool = plain === title ? recipesOf(state) : recipesOf(state).filter((r) => !state.recipes.includes(r));
   return pool.find((r) => r.title === plain) ?? pool.find((r) => fold(r.title) === fold(plain)) ?? fail(`No está la receta «${plain}».`, { code: 'not_found', status: 404 });

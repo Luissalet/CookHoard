@@ -79,6 +79,18 @@ test('an agent changes a recipe, a week and the shopping list; some changes are 
   assert.equal((await callTool('get_recipe', { recipe_id: recipe.id })).servings, 2);
 });
 
+test('of two own recipes called the same, the proposed one goes on the menu', async (t) => {
+  const { http, agent } = await kitchen(t);
+  const made = [];
+  for (const servings of [2, 6]) made.push((await callTool('save_recipe', { title: 'Tortilla', servings, ingredients: [{ name: 'huevo', quantity: servings, unit: 'ud' }], steps: [`Cuaja ${servings} huevos.`] })).recipe.id);
+  await callTool('plan_week');
+  const opened = await agent('proposal_open', { uri: 'hoard://cookhoard/shopping/current', request: 'Pon la tortilla grande' });
+  await agent('set_menu_day', { day: 5, recipe_id: made[1] });
+  const { failed } = await http(`/api/family/proposals/${opened.id}/decide`, { keep: 'all' });
+  assert.deepEqual(failed, []);
+  assert.equal((await callTool('kitchen_state')).menu.days[4].recipeId, made[1]);
+});
+
 test('a change of the pantry waits, and one the person made meanwhile is not overwritten', async (t) => {
   const { http, agent } = await kitchen(t);
   await callTool('pantry_set', { ingredient: 'salmón', place: 'nevera', qty: 400, unit: 'g' });
