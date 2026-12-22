@@ -129,6 +129,8 @@ Each turn supplies the current view, relevant open objects and fields from open 
 
 **Proposals.** An agent can work on a proposal: what it changes in recipes, the weekly menu, the shopping list and the pantry is kept apart (`proposals.db` in the data folder) and shows in its place: the amount, the step, the dish or the shopping line struck through with the new value beside it, with keep and discard for each change. Its reads see its own changes. The app adds the family's common `proposal_*` tools; the code is in `server/proposals.mjs`.
 
+**Changes.** What an agent writes at once in recipes, the weekly menu, the shopping list and the pantry is kept place by place in `agent_journal.jsonl`, with the value before and after, and any of it can be taken back from Changes in the Hub: an imported recipe, a planned week or one line of a pasted list. A recipe that is on the menu stays until the menu changes.
+
 **Materials.** Recipes, drafts, weekly menus, the shopping list, pantry shelves and foods, receipts and orders can be previewed and exported by the Hub and the other apps: recipes as schema.org JSON, Markdown or a printable page, menus also as a calendar, lists and receipts as CSV. The app takes recipes, texts, links, photos and documents, and items to put on the shopping list. The declaration is in `x-family.materials` of the manifest and the code in `server/materials.mjs`.
 
 **Skills.** `faustus-plugin.json` declares `recipe-import-and-menu-planning` and `web-to-clean-markdown`. When the bridge has skills in the data folder, it offers `skills_list`, `skill_read` and a prompt for each skill.

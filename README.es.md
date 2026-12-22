@@ -131,6 +131,8 @@ Cada turno envía la vista actual, los objetos abiertos pertinentes y campos de 
 
 **Propuestas.** Un agente puede trabajar en una propuesta: lo que cambia en las recetas, el menú de la semana, la compra y la despensa se guarda aparte (`proposals.db` en la carpeta de datos) y se ve en su sitio: la cantidad, el paso, el plato o la línea de la compra tachados con el valor nuevo al lado, con conservar y descartar en cada cambio. Sus lecturas ven sus propios cambios. La app añade las herramientas comunes `proposal_*` de la familia; el código está en `server/proposals.mjs`.
 
+**Cambios.** Lo que un agente escribe sin preguntar en las recetas, el menú de la semana, la compra y la despensa queda sitio por sitio en `agent_journal.jsonl`, con lo que había y lo que hay, y se deshace desde Cambios, en el Hub: una receta importada, una semana planificada o una sola línea de una lista pegada. Una receta que está en el menú se queda hasta que cambie el menú.
+
 **Materiales.** El Hub y las demás apps pueden ver y sacar las recetas, los borradores, los menús, la lista de la compra, los estantes y alimentos de la despensa, los tickets y los pedidos: las recetas en JSON de schema.org, Markdown o una página para imprimir; los menús también como calendario; las listas y los tickets en CSV. La app recibe recetas, textos, enlaces, fotos y documentos, y cosas que apuntar en la compra. La declaración está en `x-family.materials` del manifiesto y el código en `server/materials.mjs`.
 
 **Skills.** `faustus-plugin.json` declara `recipe-import-and-menu-planning` y `web-to-clean-markdown`. Si hay skills en la carpeta de datos, el puente ofrece `skills_list`, `skill_read` y un prompt por skill.

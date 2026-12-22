@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { DEFAULT_STAPLES, PLACES, addDays, fold, getSettings, menuWeekKey, planWeek, pantryView, reconcilePantry, setPantryItem, useUp } from '@cookhoard/core';
 import { now, nowIso, today } from './clock.mjs';
 import { createProposals, installProposals, MISSING } from './hoard-commons/fam-proposals.js';
-import { readKitchen, rehearse, updateKitchen } from './store.mjs';
+import { readKitchen, rehearse, updateKitchen, watchKitchen } from './store.mjs';
 import { fail, freshWeek, ingredientRef, menuWeek, nameOf, pantryIds, recipesOf, saveMenuWeek } from './tools/common.mjs';
 import { shoppingView } from './tools/pantry.mjs';
 
@@ -212,8 +212,12 @@ let real = null;       // the kitchen on disk while a rehearsal runs
 const text = (value) => JSON.stringify(value);
 
 function touched(name, args, result) {
-  if (result === null || result === undefined) return args.recipe_id && String(args.recipe_id).startsWith('local-') && /^(update|delete)_recipe$/.test(name) ? [uriOf('recipe', args.recipe_id)] : [];
-  const draft = readKitchen();
+  if (!real || result === null || result === undefined) return args.recipe_id && String(args.recipe_id).startsWith('local-') && /^(update|delete)_recipe$/.test(name) ? [uriOf('recipe', args.recipe_id)] : [];
+  return between(real, readKitchen());
+}
+
+/** The addresses of what is not the same in two kitchens. */
+function between(real, draft) {
   const out = [];
   const known = new Map(real.recipes.map((r) => [r.id, r]));
   for (const r of draft.recipes) if (text(known.get(r.id)) !== text(r)) out.push(uriOf('recipe', r.id));
@@ -225,6 +229,13 @@ function touched(name, args, result) {
   if (text(shoppingDoc(real)) !== text(shoppingDoc(draft))) out.push(uriOf('shopping', 'current'));
   for (const id of new Set([...Object.keys(real.pantry), ...Object.keys(draft.pantry)])) if (text(pantryDoc(real, id)) !== text(pantryDoc(draft, id))) out.push(uriOf('pantry-item', id));
   return out;
+}
+
+/** A thing of the kitchen as it was in `state`; null when it was not there. */
+function was(state, uri) {
+  const [kind, id] = uri.split('/').slice(3).map(decodeURIComponent);
+  if (kind === 'recipe') { const found = state.recipes.find((r) => r.id === id); return found ? recipeDoc(state, found) : null; }
+  return kind === 'menu-day' ? weekDoc(state, id) : kind === 'shopping' ? shoppingDoc(state) : pantryDoc(state, id);
 }
 
 // ───────────────────────────── labels ─────────────────────────────
@@ -264,6 +275,8 @@ export function kitchenProposals({ dataDir, tools, call }) {
   const plan = proposals.plan.bind(proposals);
   proposals.plan = (name, args, options) => plan(name, args, name === 'menu_fit_week' ? { ...options, write: false } : options);
   proposals.tools(tools, { call, rehearse: REHEARSED, things: touched });
+  // What a call changes is known when it writes: a recipe that arrives, a week that is planned, a list that is pasted.
+  watchKitchen((before, after) => { try { for (const uri of between(before, after)) proposals.changes.was(uri, was(before, uri)); } catch { /* the write is done; its line will say there is no record */ } });
   return proposals;
 }
 

@@ -47,6 +47,10 @@ function keepVersionOne(file) {
   } catch { /* unreadable file: normalizeKitchen reports it before we get here */ }
 }
 
+let watching = null;
+/** `fn(before, after)` sees the kitchen at each write, as it was and as it is left: the record of what agents change needs both. */
+export const watchKitchen = (fn) => { watching = fn; };
+
 /** Read, transform and write under the cross-process lock. Returning null skips the write. A throw writes nothing. */
 export function updateKitchen(transform, file = dataFile()) {
   if (draft && file === dataFile()) {
@@ -61,6 +65,7 @@ export function updateKitchen(transform, file = dataFile()) {
     if (next === null) return current;
     keepVersionOne(file);
     writeKitchen(next, file);
+    watching?.(current, next);
     return next;
   });
 }

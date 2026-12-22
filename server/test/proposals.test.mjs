@@ -15,8 +15,32 @@ async function kitchen(t) {
   const base = `http://127.0.0.1:${server.address().port}`;
   const http = async (where, body, headers = {}) => (await fetch(base + where, body ? { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) } : {})).json();
   const agent = (name, args = {}) => http('/api/agent/call', { name, arguments: args, reason: 'Aprovechar lo que caduca' }, { authorization: `Bearer ${token}`, 'x-agent-session': 's1', 'x-agent-id': 'faustus' });
-  return { http, agent, file: () => fs.readFileSync(path.join(fixture.dir, 'kitchen.json'), 'utf8') };
+  return { http, agent, token, dir: fixture.dir, file: () => fs.readFileSync(path.join(fixture.dir, 'kitchen.json'), 'utf8') };
 }
+test('what an agent writes at once is written down place by place, and goes back', async (t) => {
+  const { http, agent, file, token, dir } = await kitchen(t);
+  const last = () => JSON.parse(fs.readFileSync(path.join(dir, 'agent_journal.jsonl'), 'utf8').trim().split('\n').at(-1));
+  const put = (body) => http('/api/agent/changes/put', body, { authorization: `Bearer ${token}` });
+  const steps = () => (last().changes ?? []).map((c) => `${c.uri.split('/')[3]} ${c.op} ${c.path}`);
+  const { recipe } = await agent('import_recipe_jsonld', { json_ld: JSON.stringify({ '@type': 'Recipe', name: 'Sopa de prueba', recipeIngredient: ['200 g de fideos', '1 cebolla'], recipeInstructions: ['Cuece todo.'] }) });
+  assert.deepEqual(steps(), ['recipe insert ']);
+  const uri = last().changes[0].uri; const whole = last().changes[0].after;
+  assert.equal(whole.title, 'Sopa de prueba'); assert.ok(recipe === undefined || uri.endsWith(encodeURIComponent(recipe.id)));
+  await agent('shopping_import_text', { text: 'Zanahoria 500 g\nPapel de horno' });
+  assert.deepEqual([last().seen, steps().sort()], ['all', ['shopping insert items/carrot', 'shopping insert items/line_papel_de_horno']]);
+  const line = last().changes.find((c) => c.path.endsWith('horno'));
+  assert.equal((await put({ uri: line.uri, path: line.path, op: 'delete' })).ok, true);
+  assert.deepEqual((await callTool('shopping_list')).sections.flatMap((s) => s.items.map((i) => i.ingredient_id)), ['carrot']);
+  assert.equal((await put({ uri, op: 'delete' })).ok, true);
+  assert.equal(JSON.parse(file()).recipes.length, 0);
+  assert.equal((await put({ uri, op: 'insert', value: whole })).ok, true);
+  assert.equal(JSON.parse(file()).recipes[0].title, 'Sopa de prueba');
+  await agent('plan_week');
+  assert.deepEqual([last().seen, steps()], ['all', ['menu-day insert ']]);
+  const before = file();
+  await callTool('shopping_import_text', { text: 'Sal' });                  // the person, on the page: no agent wrote it
+  assert.notEqual(file(), before); assert.equal(last().tool, 'plan_week');
+});
 const byPlace = (proposal) => Object.fromEntries(proposal.changes.map((c) => [`${c.uri.split('/')[3]} ${c.path}`, c]));
 
 test('an agent changes a recipe, a week and the shopping list; some changes are kept, some discarded and one taken back', async (t) => {
