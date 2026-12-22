@@ -41,6 +41,26 @@ test('what an agent writes at once is written down place by place, and goes back
   await callTool('shopping_import_text', { text: 'Sal' });                  // the person, on the page: no agent wrote it
   assert.notEqual(file(), before); assert.equal(last().tool, 'plan_week');
 });
+test('a ticket an agent pasted goes away with its prices and what it put on the shelves, and can come back or be pasted again', async (t) => {
+  const { http, agent, file, token, dir } = await kitchen(t);
+  const journal = () => fs.readFileSync(path.join(dir, 'agent_journal.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line));
+  const put = (body) => http('/api/agent/changes/put', body, { authorization: `Bearer ${token}` });
+  const text = 'MERCADONA S.A.\n20/12/2026 18:32\n1 LECHE ENTERA 1L 0,95\n1 HARINA DE TRIGO 1KG 0,80\nTOTAL (€) 1,75';
+  const { ticket } = await agent('ticket_import_text', { text });
+  const { changes, tool } = journal().at(-1);
+  const whole = changes.find((c) => c.uri === `hoard://cookhoard/ticket/${ticket.id}`);
+  assert.deepEqual([tool, whole.op, whole.path], ['ticket_import_text', 'insert', '']);
+  const kept = JSON.parse(file());
+  assert.ok(kept.priceBook.length && changes.some((c) => c.uri.includes('/pantry-item/')), JSON.stringify(changes.map((c) => c.uri)));
+  for (const change of [...changes].reverse()) assert.equal((await put({ uri: change.uri, path: change.path, op: 'delete' })).ok, true, change.uri);
+  const now = JSON.parse(file());
+  assert.deepEqual([now.tickets, now.priceBook, (await callTool('pantry_list')).items], [[], [], []]);
+  assert.equal((await put({ uri: whole.uri, op: 'insert', value: whole.after })).ok, true);
+  assert.deepEqual([JSON.parse(file()).tickets, JSON.parse(file()).priceBook], [kept.tickets, kept.priceBook]);
+  assert.equal((await agent('ticket_import_text', { text })).duplicate, true);
+  await put({ uri: whole.uri, op: 'delete' });
+  assert.equal((await agent('ticket_import_text', { text })).duplicate, false);
+});
 const byPlace = (proposal) => Object.fromEntries(proposal.changes.map((c) => [`${c.uri.split('/')[3]} ${c.path}`, c]));
 
 test('an agent changes a recipe, a week and the shopping list; some changes are kept, some discarded and one taken back', async (t) => {

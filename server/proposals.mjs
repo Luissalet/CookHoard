@@ -211,6 +211,30 @@ const pantryItem = {
   },
 };
 
+// A ticket whole: what was read of it and the prices it taught. What it put on the shelves goes back with each shelf.
+const ticketDoc = (state, id) => {
+  const found = state.tickets.find((entry) => entry.id === id);
+  return found ? structuredClone({ ...found, prices: state.priceBook.filter((price) => price.ticketId === id) }) : null;
+};
+const ticket = {
+  load: (id) => ticketDoc(readKitchen(), id),
+  apply(ref, value) {
+    updateKitchen((state) => {
+      const at = state.tickets.findIndex((entry) => entry.id === ref.id);
+      const gone = value === MISSING && !ref.parts.length;
+      if (gone && (state.menuPurchases ?? []).some((order) => order.tickets?.some((entry) => entry.ticket_id === ref.id))) {
+        fail('Ese ticket está unido a una compra del menú.', { code: 'conflict', status: 409 });
+      }
+      const others = state.priceBook.filter((price) => price.ticketId !== ref.id);
+      if (gone) { if (at >= 0) state.tickets.splice(at, 1); state.priceBook = others; return state; }
+      const { prices, ...saved } = ref.parts.length ? edit(ticketDoc(state, ref.id) ?? fail('Ese ticket ya no está.', { code: 'not_found', status: 404 }), ref, value) : value;
+      if (at >= 0) state.tickets[at] = saved; else state.tickets.unshift(saved);
+      state.priceBook = [...others, ...(prices ?? [])];
+      return state;
+    });
+  },
+};
+
 // ───────────────────────────── what a rehearsed tool touched ─────────────────────────────
 
 let real = null;       // the kitchen on disk while a rehearsal runs
@@ -233,6 +257,7 @@ function between(real, draft) {
   }
   if (text(shoppingDoc(real)) !== text(shoppingDoc(draft))) out.push(uriOf('shopping', 'current'));
   for (const id of new Set([...Object.keys(real.pantry), ...Object.keys(draft.pantry)])) if (text(pantryDoc(real, id)) !== text(pantryDoc(draft, id))) out.push(uriOf('pantry-item', id));
+  for (const id of new Set([...real.tickets, ...draft.tickets].map((entry) => entry.id))) if (text(ticketDoc(real, id)) !== text(ticketDoc(draft, id))) out.push(uriOf('ticket', id));
   return out;
 }
 
@@ -240,14 +265,15 @@ function between(real, draft) {
 function was(state, uri) {
   const [kind, id] = uri.split('/').slice(3).map(decodeURIComponent);
   if (kind === 'recipe') { const found = state.recipes.find((r) => r.id === id); return found ? recipeDoc(state, found) : null; }
-  return kind === 'menu-day' ? weekDoc(state, id) : kind === 'shopping' ? shoppingDoc(state) : pantryDoc(state, id);
+  return kind === 'menu-day' ? weekDoc(state, id) : kind === 'shopping' ? shoppingDoc(state) : kind === 'ticket' ? ticketDoc(state, id) : pantryDoc(state, id);
 }
 
 // ───────────────────────────── labels ─────────────────────────────
 
 const FIELDS = { title: ['Título', 'Title'], description: ['Descripción', 'Description'], servings: ['Raciones', 'Servings'], prepMin: ['Minutos de preparación', 'Preparation minutes'], cookMin: ['Minutos de cocción', 'Cooking minutes'],
   cuisine: ['Cocina', 'Cuisine'], season: ['Temporada', 'Season'], difficulty: ['Dificultad', 'Difficulty'], name: ['Nombre', 'Name'], amount: ['Cantidad', 'Amount'], optional: ['Opcional', 'Optional'], text: ['Texto', 'Text'], minutes: ['Minutos', 'Minutes'],
-  temperature: ['Temperatura', 'Temperature'], meal: ['Plato', 'Meal'], pinned: ['Fijado', 'Pinned'], place: ['Sitio', 'Place'], expires: ['Caduca', 'Expires'], opened: ['Abierto', 'Opened'], note: ['Nota', 'Note'] };
+  temperature: ['Temperatura', 'Temperature'], meal: ['Plato', 'Meal'], pinned: ['Fijado', 'Pinned'], place: ['Sitio', 'Place'], expires: ['Caduca', 'Expires'], opened: ['Abierto', 'Opened'], note: ['Nota', 'Note'],
+  lines: ['Líneas', 'Lines'], prices: ['Precios', 'Prices'], total: ['Total', 'Total'], store: ['Tienda', 'Store'], date: ['Fecha', 'Date'], status: ['Estado', 'Status'], ingredientId: ['Ingrediente', 'Ingredient'] };
 const say = (pair) => pair?.[getSettings(readKitchen()).lang === 'en' ? 1 : 0];
 const field = (key) => say(FIELDS[key]) ?? key;
 const parts = (path) => path.split('/').filter(Boolean).map(decodeURIComponent);
@@ -268,6 +294,7 @@ export function kitchenProposals({ dataDir, tools, call }) {
   proposals.kind('menu-day', { ...week, whole: true, label, title: (id) => { const day = new Date(`${mondayOf(id)}T12:00:00`); return `${say(['Menú del', 'Menu for the week of'])} ${day.toLocaleDateString(say(['es-ES', 'en-GB']), { day: 'numeric', month: 'long' })}`; }, url: (id) => `/#/menu/date/${id}` });
   proposals.kind('shopping', { ...shopping, label, title: () => say(['Lista de la compra', 'Shopping list']), url: () => '/#/shopping' });
   proposals.kind('pantry-item', { ...pantryItem, whole: true, label, title: titled(pantryItem), url: (id) => `/#/pantry/${encodeURIComponent(id)}` });
+  proposals.kind('ticket', { ...ticket, whole: true, label, title: (id) => { const found = ticket.load(id); return found ? [found.store || say(['Ticket de compra', 'Receipt']), found.date].filter(Boolean).join(', ') : ''; }, url: () => '/#/pantry' });
   // The pantry shows its shelves together: the proposals of a place are those that touch what is kept.
   const list = proposals.list.bind(proposals);
   const ofShelves = async (options) => {
