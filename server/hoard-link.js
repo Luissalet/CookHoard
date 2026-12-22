@@ -35,9 +35,31 @@ import { fileURLToPath } from "node:url";
 
 export const FAMILY_VERSION = "0.8.2";
 const DEFAULT_URL = "http://127.0.0.1:8810";
+/** The folder this file is installed in, `<app>/server`; the Hub's app host says it when it lends its own copy (host_worker.mjs). */
+const INSTALL_DIR = globalThis[Symbol.for("hoard.installed")] || path.dirname(fileURLToPath(import.meta.url));
 export const TRACE_HEADER = "X-Hoard-Trace";
 const ROOT_PARENT = "0".repeat(32);
 const traceContext = new AsyncLocalStorage();
+
+/** Who waits for each call to the model (hoard-commons/fam-modelq.js, docs/commons/model-queue.md). One for the whole process. */
+export const modelQueue = (globalThis[Symbol.for("hoard.modelq")] ||= {
+  NEEDS: ["person", "sight", "due", "back", "night"], TURN: /^[a-z0-9-]{1,20}\.[a-z0-9._-]{1,60}\.\d{9,11}\.[A-Za-z0-9]{6,40}$/, store: new AsyncLocalStorage(), calls: new Map(),
+  newTurn(how = "page", app = "") { return `${String(how).toLowerCase().replace(/[^a-z0-9-]+/g, "-").slice(0, 20) || "page"}.${String(app || "app").toLowerCase().replace(/[^a-z0-9_-]+/g, "-")}.${Math.floor(Date.now() / 1000)}.${randomBytes(4).toString("hex")}`; },
+  said(more = {}) { const { where, auto, ...c } = { ...this.store.getStore(), ...Object.fromEntries(Object.entries(more).filter(([, v]) => v !== undefined && v !== null && v !== "")) }; if (where && !c.task) c.task = where; if (auto && !c.work) c.work = auto; return c; },
+  need(c = this.said()) {
+    if (c.turn && (!c.need || c.need === "person")) return Date.now() / 1000 - Number(c.turn.split(".")[2]) <= 900 ? "person" : "sight";
+    return c.need === "person" ? "sight" : c.need || (c.due ? "due" : "back");
+  },
+  headers(more, app) {
+    const c = this.said(more); const plain = (v) => String(v).replace(/[^\x20-\x7e]/g, "").slice(0, 200);
+    return Object.fromEntries(Object.entries({ "X-Hoard-App": app, "X-Hoard-For": c.task, "X-Hoard-Class": c.need, "X-Hoard-Turn": c.turn, "X-Hoard-Due": c.due, "X-Hoard-Work": c.work, "X-Hoard-Fresh": c.fresh ? "1" : "", "X-Hoard-Ticket": c.ticket }).filter(([, v]) => v).map(([k, v]) => [k, plain(v)]));
+  },
+  passing() { const c = this.said(); const need = c.need || c.turn ? this.need(c) : ""; return { ...(c.turn && ["person", "sight"].includes(need) ? { "X-Hoard-Turn": c.turn } : {}), ...(need ? { "X-Hoard-Class": need } : {}), ...(c.work ? { "X-Hoard-Work": String(c.work).slice(0, 200) } : {}) }; },
+  known() { try { return Boolean(JSON.parse(fs.readFileSync(path.join(process.env.HOARD_HOME || path.join(os.homedir(), ".hoard"), "model-queue.json"), "utf8")).base); } catch { return false; } },
+  waits() { return [...this.calls.values()].filter((r) => r.told).map(({ stop, told, ...r }) => r); },
+  cancel(ticket) { const row = this.calls.get(ticket); if (!row) return false; row.stop(); this.calls.delete(ticket); return true; },
+});
+const IN_LINE = new Set(["waiting", "paused", "away"]);
 
 const state = { app: "", tokenFile: "", hub: null, enabled: true, sent: 0, dropped: 0, lastError: "" };
 let configuredDataDir = "";
@@ -54,7 +76,7 @@ function findHubUrl() {
   if (process.env.HOARD_HUB_DATA_DIR) candidates.push(path.join(process.env.HOARD_HUB_DATA_DIR, "url"));
   if (process.env.HOARD_LINK_DIR) candidates.push(path.join(process.env.HOARD_LINK_DIR, "data", "url"));
   // this file lives in <app>/server/ (vendored) or <HoardLink>/js/ (the source)
-  const here = path.dirname(fileURLToPath(import.meta.url));
+  const here = INSTALL_DIR;
   for (const up of [path.resolve(here, "..", ".."), path.resolve(here, "..")]) {
     for (const name of ["HoardLink", "Hoard Link", "hoard-link"]) candidates.push(path.join(up, name, "data", "url"));
   }
@@ -125,6 +147,7 @@ async function post(p, body, timeoutMs, traceCall = false) {
       request.headers[TRACE_HEADER] = trace;
       request.redirect = "manual";
     }
+    if (traceCall) Object.assign(request.headers, modelQueue.passing());      // what it asks the model there is waited for by whoever waits here
     let res = await fetch(url, request);
     if (trace && [301, 302, 303, 307, 308].includes(res.status) && res.headers.has("Location")) {
       // Keep the original fetch redirect behavior without forwarding the trace to a redirected host.
@@ -186,6 +209,13 @@ export function emit(type, data = {}, { block = false, timeoutMs = 3000 } = {}) 
   return p;
 }
 
+/** A plain question to the hub (`/api/…`): `{ status, body }`, status 0 when it does not answer. */
+export async function askHub(route, body = {}, { timeoutMs = 5000 } = {}) {
+  if (!state.app || state.enabled === false) return { status: 0, body: null };
+  const { status, data } = await post(route, body, timeoutMs);
+  return { status: Number(status) || 0, body: data };
+}
+
 /** Call a tool of another app through the hub. Same shape as the hub's proxy. */
 export async function call(app, tool, args = {}, { timeoutMs = 120000 } = {}) {
   if (reach(`${app}.${tool}`)) return { ok: false, app, tool, status: null, error: "rehearsal" };
@@ -214,8 +244,10 @@ function toBase64(img) {
  * `no_model` (nothing can serve it), `timeout`, `hub_down` or `http_<code>` (`code` has the hub's own word,
  * e.g. gpu_busy, bad_request, backend_error). `timeoutMs` is how long the hub may take (queue and model);
  * `graceMs` is the extra time before this client gives up on a hub that stopped answering. The evidence for any answer is the text you sent: keep it.
+ * `task`, `need`, `due`, `work` and `fresh` say what it is for in the model's queue (hoard-commons/fam-modelq.js); `onWait(place)` is
+ * called while it waits there. With the model unloaded `code` is `model_away` and `detail` says when it is back.
  */
-export async function chat({ messages, capability = "llm", images, json, effort, maxTokens, temperature, timeoutMs = 300000, graceMs = 15000, chatTemplateKwargs } = {}) {
+export async function chat({ messages, capability = "llm", images, json, effort, maxTokens, temperature, timeoutMs = 300000, graceMs = 15000, chatTemplateKwargs, task, need, due, work, fresh, onWait } = {}) {
   if (reach("the model")) return { ok: false, error: "rehearsal", text: "", json: null, model: null, provider: null };
   const body = { capability, messages: messages || [] };
   if (images && images.length) body.images = images.map(toBase64);
@@ -225,13 +257,22 @@ export async function chat({ messages, capability = "llm", images, json, effort,
   if (maxTokens) body.max_tokens = maxTokens;
   if (temperature !== undefined && temperature !== null) body.temperature = temperature;
   body.timeout_s = timeoutMs / 1000;
+  const said = modelQueue.said({ task, need, due, work, fresh }); for (const k of ["task", "need", "turn", "due", "work", "fresh", "title"]) if (said[k]) body[k] = said[k];
+  if (capability === "llm" && (onWait || ["due", "back", "night"].includes(modelQueue.need(said))) && modelQueue.known()) {
+    // It may wait for as long as people are asking, so it is asked for in pieces: what it waits is not time of the call.
+    let last = {}; for await (last of events(body, { timeoutMs, graceMs })) if (last.type === "status" && last.es) onWait?.(last);
+    return answerOf(last.type === "finish" && last.ok ? 200 : last.status || 500, last);
+  }
   // The hub answers 504 at timeout_s; the abort is only the net for a hub that stopped answering at all.
   const { status: st, data, aborted } = await post("/api/link/chat", body, timeoutMs + graceMs);
   if (st === null) {
     return aborted ? { ok: false, error: "timeout", detail: `no answer from the hub within ${Math.round(timeoutMs / 1000)}s`, text: "", json: null, model: null, provider: null }
                    : { ok: false, error: "hub_down", detail: `hub not reachable at ${findHubUrl()}`, text: "", json: null, model: null, provider: null };
   }
-  const d = data && typeof data === "object" ? data : {};
+  return answerOf(st, data && typeof data === "object" ? data : {});
+}
+
+function answerOf(st, d) {
   if (st === 200 && d.ok) {
     return { ok: true, text: d.text ?? "", json: d.json ?? null, model: d.model ?? null, provider: d.provider ?? null,
              ms: d.ms ?? null, usage: d.usage ?? null,
@@ -240,7 +281,8 @@ export async function chat({ messages, capability = "llm", images, json, effort,
              ...(d.json_error ? { json_error: d.json_error } : {}), error: null, detail: null };
   }
   const code = d.error || "";
-  const error = code === "no_model" || code === "timeout" ? code : `http_${st}`;
+  if (code === "model_away") return { ok: false, error: "no_model", code, detail: d.detail || d.es || code, es: d.es, en: d.en, back_at: d.back_at ?? null, retry_after: d.retry_after ?? null, text: "", json: null, model: null, provider: null };
+  const error = ["no_model", "timeout", "hub_down"].includes(code) ? code : `http_${st}`;
   const detail = st === 401 ? `the hub refused this app's token (${state.tokenFile || "no token file"})` : (d.detail || code || "");
   return { ok: false, error, code, detail, text: "", json: null, model: null, provider: null };
 }
@@ -250,7 +292,7 @@ export async function chat({ messages, capability = "llm", images, json, effort,
  * Heartbeats are waiting events. A length finish has completed:false. Never retries.
  */
 export async function* streamChat({ messages, capability = "llm", images, json, effort, maxTokens, temperature,
-    tools, toolChoice, timeoutMs = 300000, idleTimeoutMs = 120000, signal, graceMs = 15000, chatTemplateKwargs } = {}) {
+    tools, toolChoice, timeoutMs = 300000, idleTimeoutMs = 120000, signal, graceMs = 15000, chatTemplateKwargs, task, need, due, work, fresh } = {}) {
   const body = { messages: messages || [], capability, stream: true, timeout_s: timeoutMs / 1000,
                  idle_timeout_s: idleTimeoutMs / 1000 };
   if (images?.length) body.images = images.map(toBase64);
@@ -261,12 +303,21 @@ export async function* streamChat({ messages, capability = "llm", images, json, 
   if (tools !== undefined) body.tools = tools;
   if (toolChoice !== undefined) body.tool_choice = toolChoice;
   if (chatTemplateKwargs !== undefined) body.chat_template_kwargs = chatTemplateKwargs;
+  const said = modelQueue.said({ task, need, due, work, fresh }); for (const k of ["task", "need", "turn", "due", "work", "fresh", "title"]) if (said[k]) body[k] = said[k];
+  yield* events(body, { timeoutMs, graceMs, signal });
+}
+
+async function* events(body, { timeoutMs, graceMs, signal }) {
+  body.stream = true;
   const ctl = new AbortController();
   let why = null, reader;
   const abort = () => { why = "cancelled"; ctl.abort(); };
   signal?.addEventListener("abort", abort, { once: true });
   if (signal?.aborted) abort();
-  const timer = setTimeout(() => { why = "timeout"; ctl.abort(); }, timeoutMs + graceMs);
+  // The time in the model's queue is not counted.
+  let left = timeoutMs + graceMs, since = Date.now(), timer = null, row = null;
+  const count = (on) => { if (on === (timer !== null)) return; if (on) { since = Date.now(); timer = setTimeout(() => { why = "timeout"; ctl.abort(); }, left); } else { clearTimeout(timer); timer = null; left -= Date.now() - since; } };
+  count(true);
   let text = "", reasoning = "";
   const toolCallDeltas = [];
   try {
@@ -296,6 +347,11 @@ export async function* streamChat({ messages, capability = "llm", images, json, 
           if (item.type === "text") text += item.delta || "";
           if (item.type === "reasoning") reasoning += item.delta || "";
           if (item.type === "tool_call") toolCallDeltas.push(item.delta);
+          if (item.type !== "heartbeat") count(!IN_LINE.has(item.state));
+          if (item.type === "status" && item.ticket) {
+            row ||= { ticket: item.ticket, task: body.task || "", title: body.title || "", class: modelQueue.need(body), turn: body.turn || "", since: Date.now() / 1000, told: true, stop: abort }; modelQueue.calls.set(row.ticket, row);
+            for (const k of ["state", "place", "eta_s", "es", "en"]) row[k] = item[k];
+          }
           yield item;
           if (item.type === "finish" || item.type === "error") return;
         }
@@ -308,7 +364,7 @@ export async function* streamChat({ messages, capability = "llm", images, json, 
     yield { type: "error", ok: false, error: why || "hub_down", detail: String(e?.message || e),
             text, reasoning, tool_call_deltas: toolCallDeltas, partial: Boolean(text || reasoning || toolCallDeltas.length) };
   } finally {
-    clearTimeout(timer);
+    clearTimeout(timer); if (row) modelQueue.calls.delete(row.ticket);
     signal?.removeEventListener("abort", abort);
     ctl.abort();
     if (reader) { try { await reader.cancel(); } catch { /* disconnected */ } reader.releaseLock(); }
@@ -893,7 +949,7 @@ const MAIL_ISOLATION_ERRORS = {
   hub: "sin pasarela en un Hub de pruebas: correo desactivado / no mail gateway in a test hub: mail is off",
   data: "sin pasarela con datos de pruebas: correo desactivado / no mail gateway with test data: mail is off",
 };
-const INSTALL_DATA = fileURLToPath(new URL("../data", import.meta.url));
+const INSTALL_DATA = path.join(INSTALL_DIR, "..", "data");
 
 function mailHubOrigin(value) {
   try {
@@ -936,7 +992,7 @@ export function mailIsolation() {
  *  folder above (five levels), the usual places (E:\Development\IA\Faustus, ~/faustus ...), then `extra`. Sync; the hub's own hint is faustusHubHint(). */
 export function faustusDir(setting = null, { env = process.env, extra = [], searchParents = true, commonPaths = COMMON_FAUSTUS_PATHS } = {}) {
   const candidates = [callValue(setting), ...FAUSTUS_ENV.map((k) => env[k])].filter(nonEmpty).map(expandHome);
-  let dir = path.dirname(fileURLToPath(import.meta.url));
+  let dir = INSTALL_DIR;
   for (let i = 0; searchParents && i < 5; i += 1) {
     dir = path.dirname(dir);
     candidates.push(path.join(dir, "faustus"), path.join(dir, "Faustus"));
@@ -1202,14 +1258,28 @@ export function famMailRouter({ runHelper = null, helperAvailable = null, source
 //
 // Call it before the app's SPA catch-all route (Express matches routes in order). The bearer token is the app's own
 // (state.tokenFile, read on every request). A provider that throws gives { ok: false, error, items: [] }, never a 500.
-// Item keys: id, title, start (YYYY-MM-DD or an ISO date-time), end, all_day, kind (deadline, delivery, birthday,
-// followup, maintenance, release, review, cards, incident, publish, renewal, exam, other), priority (low, normal, high,
-// urgent), url, detail, sphere. A Date object works for start/end (it is written as a UTC date-time).
+// Item keys: id, title, start (YYYY-MM-DD or an ISO date-time), end, all_day, kind (AGENDA_KINDS), priority (low, normal,
+// high, urgent), url, detail, sphere. A Date object works for start/end (it is written as a UTC date-time).
+// Optional: uri, same (other addresses of the same thing), origin {uri, key, revision} (a copy of another app's date), tz /
+// end_tz (the zone whose clock start / end are read on), place, person, busy, minutes (how long the work takes), can (move,
+// time, resize, done, remove, rename) and fixed {es, en} (who sets a date that cannot be moved).
+//
+// `can` needs a function that does it:
+//
+//   family.installAgenda(app, provider, { change: async (c) => {     // c.action, c.ref, c.start, c.end, c.allDay, c.title…
+//     const row = get(c.ref);
+//     if (!row) throw family.agendaError("gone", "Ese recordatorio ya no existe", "That reminder is gone");
+//     update(c.ref, { due: c.start });
+//     return { undo: { action: "move", start: row.due } };          // what puts it back
+//   } });
 
 export const AGENDA_PATH = "/api/family/agenda";
-const AGENDA_KINDS = ["deadline", "delivery", "birthday", "followup", "maintenance", "release", "review", "cards", "incident", "publish", "renewal", "exam", "other"];
+export const AGENDA_KINDS = ["deadline", "delivery", "birthday", "followup", "maintenance", "release", "review", "cards", "incident", "publish", "renewal", "exam",
+  "appointment", "task", "block", "trip", "travel", "stay", "play", "meal", "print", "other"];
+const AGENDA_CAN = ["move", "time", "resize", "done", "remove", "rename"];
+const AGENDA_ACTIONS = ["move", "done", "reopen", "remove", "rename", "add"];
 const AGENDA_PRIORITIES = ["low", "normal", "high", "urgent"];
-const AGENDA_MAX_ITEMS = 500;
+const AGENDA_MAX_ITEMS = 2000;
 const AGENDA_MAX_SPAN_DAYS = 400;
 
 const agendaPad = (n) => String(n).padStart(2, "0");
@@ -1276,7 +1346,43 @@ export function agendaNormalizeItem(raw, { app = "", defaultSphere = "" } = {}) 
     sphere: agendaClip(raw.sphere, 40).toLowerCase() || defaultSphere,
   };
   if (outEnd) item.end = outEnd;
-  return item;
+  return Object.assign(item, agendaExtras(raw));
+}
+
+const agendaWords = (value, n = 120) => {
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const lang of ["es", "en"]) if (agendaClip(value[lang], n)) out[lang] = agendaClip(value[lang], n);
+    return Object.keys(out).length ? out : "";
+  }
+  return agendaClip(value, n);
+};
+
+/** The optional keys, only those that say something. */
+function agendaExtras(raw) {
+  const out = {};
+  for (const [key, size] of [["dedupe_key", 200], ["place", 200], ["tz", 60], ["end_tz", 60], ["person", 120], ["due", 25]]) {
+    const text = agendaClip(raw[key], size);
+    if (text) out[key] = text;
+  }
+  const uri = agendaClip(raw.uri, 300);
+  if (/^hoard:\/\//i.test(uri)) out.uri = uri;
+  const same = (Array.isArray(raw.same) ? raw.same : [raw.same]).filter(Boolean).map((x) => agendaClip(x, 300)).slice(0, 8);
+  if (same.length) out.same = same;
+  const details = raw.details && typeof raw.details === "object" ? raw.details : {};
+  const origin = raw.origin && typeof raw.origin === "object" ? raw.origin : details.original;
+  if (origin && typeof origin === "object" && agendaClip(origin.uri, 300)) {
+    const key = agendaClip(origin.key || details.key, 160);
+    out.origin = { uri: agendaClip(origin.uri, 300), ...(key && { key }), ...(origin.revision != null && { revision: agendaClip(origin.revision, 120) }) };
+  }
+  const minutes = Math.trunc(Number(raw.minutes) || 0);
+  if (minutes > 0 && minutes <= 60000) out.minutes = minutes;
+  if (typeof raw.busy === "boolean") out.busy = raw.busy;
+  const can = Array.isArray(raw.can) ? AGENDA_CAN.filter((c) => raw.can.includes(c)) : [];
+  if (can.length) out.can = can;
+  const fixed = agendaWords(raw.fixed);
+  if (fixed) out.fixed = fixed;
+  return out;
 }
 
 export function agendaNormalizeItems(result, opts = {}) {
@@ -1325,17 +1431,67 @@ function agendaTokenOk(given, tokenFile) {
   return diff === 0;
 }
 
-/** Express: add GET /api/family/agenda. The caller must send this app's own bearer token. Returns { installed, path }. */
-export function installAgenda(app, provider, { path = AGENDA_PATH, tokenFile = null } = {}) {
-  app.get(path, async (req, res) => {
+/** A change that cannot be made. code: gone, fixed, conflict, invalid; the words go to the person. */
+export function agendaError(code, es, en) {
+  return Object.assign(new Error(en || es || code), { agenda: { code, error: { es: es || en || code, en: en || es || code } } });
+}
+
+/** The body of a change request, checked: { action, id, kind, ref, start, end, allDay, title, minutes, tz, person, place, notes, rule }. */
+export function agendaParseChange(raw) {
+  if (!raw || typeof raw !== "object" || !AGENDA_ACTIONS.includes(raw.action)) throw agendaError("invalid", "No entiendo ese cambio", "That change is not understood");
+  const id = agendaClip(raw.id, 200);
+  if (raw.action !== "add" && !id) throw agendaError("invalid", "Falta qué cambiar", "What to change is missing");
+  const start = agendaParseWhen(raw.start), end = agendaParseWhen(raw.end);
+  if (["move", "add"].includes(raw.action) && !start) throw agendaError("invalid", "Falta la fecha", "The date is missing");
+  const allDay = !start || start.time === null || raw.all_day === true;
+  const value = (when) => (!when ? null : allDay || when.time === null ? when.day : `${when.day}T${when.time}`);
+  const title = agendaClip(raw.title, 200);
+  if (["rename", "add"].includes(raw.action) && !title) throw agendaError("invalid", "Falta el nombre", "The name is missing");
+  const parts = id.split(":");
+  return { action: raw.action, id, kind: String(raw.kind || (parts.length > 2 ? parts[1] : "")), ref: parts.length > 2 ? parts.slice(2).join(":") : parts.at(-1),
+    start: value(start), end: value(end), allDay, title, minutes: Math.trunc(Number(raw.minutes) || 0) || null, tz: agendaClip(raw.tz, 60),
+    person: agendaClip(raw.person, 120), place: agendaClip(raw.place, 200), notes: String(raw.notes || "").slice(0, 2000), rule: agendaClip(raw.rule, 200), raw };
+}
+
+/** Run a change and return { status, body }. Never throws. */
+export async function agendaAnswerChange(change, raw) {
+  try {
+    const asked = agendaParseChange(raw);
+    const { id, undo, item, ...rest } = (await change(asked)) || {};
+    return { status: 200, body: { ok: true, id: id || asked.id, action: asked.action, ...rest, ...(undo && { undo: { id: asked.id, ...undo } }),
+      ...(item && { item: agendaNormalizeItem(item, { app: state.app || "" }) }) } };
+  } catch (e) {
+    if (e && e.agenda) return { status: { gone: 404, invalid: 400 }[e.agenda.code] || 409, body: { ok: false, ...e.agenda } };
+    const text = `${(e && e.name) || "Error"}: ${(e && e.message) || e}`.slice(0, 300);
+    return { status: 500, body: { ok: false, code: "error", error: { es: text, en: text } } };
+  }
+}
+
+/** Express: add GET /api/family/agenda and, with `change`, POST /api/family/agenda/change. The caller must send this app's own
+ *  bearer token. Returns { installed, path, change }. */
+export function installAgenda(app, provider, { path = AGENDA_PATH, tokenFile = null, change = null } = {}) {
+  const allowed = (req) => {
     const auth = String((req.headers && req.headers.authorization) || "");
-    const given = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
-    if (!agendaTokenOk(given, tokenFile)) return res.status(401).json({ ok: false, error: "a family bearer token is required", items: [] });
+    return agendaTokenOk(auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "", tokenFile);
+  };
+  if (change) app.post(`${path}/change`, async (req, res) => {
+    if (!allowed(req)) return res.status(401).json({ ok: false, error: "a family bearer token is required" });
+    let raw = req.body;
+    if (raw === undefined) {                       // before the app's own JSON parser
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      try { raw = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { raw = null; }
+    }
+    const { status, body } = await agendaAnswerChange(change, raw);
+    return res.status(status).json(body);
+  });
+  app.get(path, async (req, res) => {
+    if (!allowed(req)) return res.status(401).json({ ok: false, error: "a family bearer token is required", items: [] });
     const q = req.query || {};
     const one = (v) => (Array.isArray(v) ? v[0] : v);
     return res.json(await agendaAnswer(provider, one(q.from), one(q.to), one(q.sphere) || ""));
   });
-  return { installed: true, path };
+  return { installed: true, path, ...(change && { change: true }) };
 }
 
 // refs.js — references between apps, from a Node app (part of hoard-link.js; the coordinator merges js/parts/*.js
