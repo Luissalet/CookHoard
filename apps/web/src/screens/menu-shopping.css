@@ -1,0 +1,28 @@
+.menu-shopping {
+  min-width: 0;
+}
+
+.menu-shopping__days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  min-inline-size: 0;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 0;
+}
+
+.menu-shopping__days legend {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.menu-shopping__day {
+  min-height: 44px;
+}
+
+.menu-shopping .table tbody th {
+  color: inherit;
+  font-size: inherit;
+  overflow-wrap: anywhere;
+}

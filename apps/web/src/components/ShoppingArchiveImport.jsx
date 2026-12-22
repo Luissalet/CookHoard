@@ -38,7 +38,7 @@ export default function ShoppingArchiveImport({ onAdded }) {
     }
   }
 
-  return <section className="no-print">
+  return <section className="card no-print">
     <form className="add-row" onSubmit={(event) => {
       event.preventDefault();
       const next = text.trim();
@@ -52,13 +52,13 @@ export default function ShoppingArchiveImport({ onAdded }) {
     <ErrorNote error={search.error ?? (search.data?.status === 'unavailable' ? new Error(t('shopping.archiveReadError')) : null)} onRetry={search.reload} t={t} />
     <ErrorNote error={error} t={t} />
     {!search.loading && search.data?.status === 'ok' && !documents.length && <p className="muted small">{t('shopping.archiveEmpty')}</p>}
-    {result && <p role="status">{t(result.added.length ? 'shopping.pasteAdded' : 'shopping.pasteEmpty', { n: result.added.length })} <FamilySourceLink uri={result.source_uri}>{t('shopping.archiveSource')}</FamilySourceLink></p>}
+    {result && <p role="status">{t(result.added.length ? 'shopping.pasteAdded' : 'shopping.pasteEmpty', { n: result.added.length })} · <FamilySourceLink uri={result.source_uri}>{t('shopping.archiveSource')}</FamilySourceLink></p>}
     {result?.skipped.length > 0 && <p className="muted">{t('shopping.pasteUnits', { items: result.skipped.join(', ') })}</p>}
     {!search.loading && documents.length > 0 && <ul className="rows">
       {documents.map((document) => {
         const title = document.title || t('shopping.archiveUntitled');
         return <li key={document.uri}>
-          <div>{title}{document.date && <small className="muted"> {fmtDate(document.date, lang)}</small>}</div>
+          <div>{title}{document.date && <small className="muted"> · {fmtDate(document.date, lang)}</small>}</div>
           <button type="button" className="btn btn-small" aria-label={t('shopping.archiveAdd', { title })}
             disabled={Boolean(importing)} onClick={() => useDocument(document)}>{t('add')}</button>
           <button type="button" className="btn btn-small" aria-label={t('shopping.archiveOrder', { title })}

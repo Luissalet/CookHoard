@@ -3,11 +3,10 @@ import { PLACES } from '@cookhoard/core';
 import { call } from '../api.js';
 import { useApp } from '../App.jsx';
 import { FamilyRelated, FamilySourceLink, familyReferenceHref, useFamilyArrival } from '../family.js';
-import { thing } from '../gestures.js';
 import { useCopilotRefresh } from '../copilot-hooks.js';
 import { fmtDate, fmtQty } from '../format.js';
 import { useAsync } from '../hooks.js';
-import { Badge, Empty, ErrorNote, Field, Icon, Page, Segmented, Spinner, Tools } from '../components/ui.jsx';
+import { Badge, Empty, ErrorNote, Field, Icon, PageHeader, Segmented, Spinner } from '../components/ui.jsx';
 import PurchaseFamilyActions from '../components/PurchaseFamilyActions.jsx';
 import PurchaseTicketLink from '../components/PurchaseTicketLink.jsx';
 import PurchaseTracking from '../components/PurchaseTracking.jsx';
@@ -59,13 +58,13 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
     if (payment.unassigned_lines) labels.push(t('purchase.paymentUnassigned', { count: payment.unassigned_lines }));
     if (payment.in_progress) labels.push(t('purchase.paymentSent'));
     if (!labels.length && payment.completed) labels.push(t('purchase.paymentSettled'));
-    return labels.join(', ');
+    return labels.join(' · ');
   };
   const weekLabel = (week) => t('menu.week', { date: fmtDate(week, lang) });
   const purchaseLabel = (entry, includeType = true) => {
     const name = entry.merchant.name || (entry.source && includeType ? t(entry.source.kind === 'repeat' ? 'purchase.repeatedOrder' : 'purchase.listOrder') : '');
     const date = entry.source ? fmtDate(entry.source.date, lang) : weekLabel(entry.week);
-    return [name, date, entry.merchant.reference].filter(Boolean).join(', ');
+    return [name, date, entry.merchant.reference].filter(Boolean).join(' · ');
   };
   const arrival = useFamilyArrival(route.fromFamily && Boolean(id) && !focusedLine && !focusedReceipt && !focusReceive, order && purchaseLabel(order), (title) => toast(t('family.arrived', { title })));
   const archiveIsCurrent = order?.archive && order.archive.revision === order.revision;
@@ -99,45 +98,72 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
     }
   }
 
-  return <Page title={t(!id ? 'purchase.orders' : order?.source?.kind === 'repeat' ? 'purchase.repeatedOrder' : order?.source ? 'purchase.listOrder' : 'purchase.title')}
-    count={order ? [purchaseLabel(order, false), orderStatus(order), paymentStatus(order)].filter(Boolean).join(', ') : ''} arrivalRef={arrival}
-    back={{ go: () => (id ? go(...orderPath(status, initialQuery)) : go('shopping')), label: t(id ? 'purchase.orders' : 'shopping') }}
-    search={!id ? <input type="search" className="h-campo" value={search} placeholder={t('purchase.searchHint')} aria-label={t('purchase.search')} onChange={(event) => setSearch(event.target.value)} /> : null}
-    tools={id ? <Tools label={t('more')} items={[
-      order?.menu_date && { label: t('purchase.openMenu'), onClick: () => go('menu', 'date', order.menu_date) },
-      order?.source?.kind === 'shopping' && { label: t('purchase.openList'), onClick: () => go('shopping') },
-      { label: t('purchase.refresh'), onClick: data.reload, disabled: data.loading, menu: true },
-      order?.lines.some(({ received }) => received > 0) && { label: t(headerAction === 'repeat' ? 'loading' : 'purchase.repeatReceived'), onClick: repeatOrder, disabled: Boolean(headerAction), menu: true },
-      order && !archiveIsCurrent && { label: t(headerAction === 'archive' ? 'loading' : order.archive ? 'purchase.archiveUpdate' : 'purchase.archive'), onClick: archive, disabled: Boolean(headerAction), menu: true },
-      order && { label: t('family.related'), onClick: () => setRelatedOpen(!relatedOpen), menu: true },
-    ]} /> : <Segmented label={t('purchase.orders')} value={status} onChange={(filter) => go(...orderPath(filter, search.trim()))}
-      options={['all', 'open', 'finished', 'unreconciled'].map((value) => ({ value, label: t(`purchase.filter.${value}`) }))} />}>
-    <div className={id ? 'form-page' : ''}>
+  return <>
+    <button className="link back" onClick={() => id ? go(...orderPath(status, initialQuery)) : go('shopping')}>
+      <Icon name="left" size={16} />{t(id ? 'purchase.orders' : 'shopping')}
+    </button>
+    <PageHeader title={t(!id ? 'purchase.orders' : order?.source?.kind === 'repeat' ? 'purchase.repeatedOrder' : order?.source ? 'purchase.listOrder' : 'purchase.title')}
+      sub={order ? [purchaseLabel(order, false), orderStatus(order), paymentStatus(order)].filter(Boolean).join(' · ') : ''} arrivalRef={arrival}>
+      {order?.menu_date && <button className="btn" onClick={() => go('menu', 'date', order.menu_date)}>{t('purchase.openMenu')}</button>}
+      {order?.source?.kind === 'shopping' && <button className="btn" onClick={() => go('shopping')}>{t('purchase.openList')}</button>}
+      {id && <button className="btn" onClick={data.reload} disabled={data.loading}>{t('purchase.refresh')}</button>}
+      {order?.lines.some(({ received }) => received > 0) && <button className="btn" onClick={repeatOrder} disabled={Boolean(headerAction)}>
+        {t(headerAction === 'repeat' ? 'loading' : 'purchase.repeatReceived')}
+      </button>}
+      {order && !archiveIsCurrent && <button className="btn" onClick={archive} disabled={Boolean(headerAction)}>
+        <Icon name="receipt" size={16} />{t(headerAction === 'archive' ? 'loading' : order.archive ? 'purchase.archiveUpdate' : 'purchase.archive')}
+      </button>}
+    </PageHeader>
     {order?.handoffs.some(({ operation, status }) => operation === 'track_purchase_lines' && status === 'done')
       && <PurchaseTracking purchaseId={order.id} onUpdate={updateOrder} />}
     {order && <PurchaseEstimate order={order} />}
-    {order && relatedOpen && <FamilyRelated uri={order.uri} lang={lang} t={t} />}
-    {order?.source?.uri && <p className="pad">
+    {order && <>
+      <div className="actions"><button type="button" className="btn btn-small" aria-expanded={relatedOpen}
+        onClick={() => setRelatedOpen(!relatedOpen)}>{t('family.related')}</button></div>
+      {relatedOpen && <FamilyRelated uri={order.uri} lang={lang} t={t} />}
+    </>}
+    {order?.source?.uri && <p className="small">
       <FamilySourceLink key={order.source.uri} uri={order.source.uri}>{t(order.source.kind === 'repeat' ? 'purchase.openSourceOrder' : 'shopping.archiveSource')}</FamilySourceLink>
     </p>}
-    {order?.archive && <p className="pad">
+    {order?.archive && <p className="small">
       <FamilySourceLink key={order.archive.uri} uri={order.archive.uri}>{t('purchase.archiveOpen')}</FamilySourceLink>
-      {!archiveIsCurrent && <span className="muted"> ({t('purchase.archiveEarlier').toLowerCase()})</span>}
+      {!archiveIsCurrent && <span className="muted"> · {t('purchase.archiveEarlier')}</span>}
     </p>}
     <ErrorNote error={headerError?.problem} onRetry={headerError?.action === 'repeat' ? repeatOrder : archive} t={t} />
     <ErrorNote error={data.error} onRetry={data.reload} t={t} />
+    {!id && <>
+      <div className="purchase-search">
+        <Field label={t('purchase.search')}>
+          <input type="search" value={search} placeholder={t('purchase.searchHint')} onChange={(event) => setSearch(event.target.value)} />
+        </Field>
+      </div>
+      <Segmented label={t('purchase.orders')} value={status} onChange={(filter) => go(...orderPath(filter, search.trim()))}
+        options={['all', 'open', 'finished', 'unreconciled'].map((value) => ({ value, label: t(`purchase.filter.${value}`) }))} />
+    </>}
     {!(order || orders) && (data.loading || waitingForSearch) && <Spinner label={t('loading')} />}
     {order && <MenuPurchaseDetail key={order.id} order={order} focusedLine={focusedLine} focusedReceipt={focusedReceipt}
       startReconciliation={startReconciliation} focusReceive={focusReceive} onUpdate={updateOrder} />}
-    {orders && (orders.length ? orders.map((entry) => <div key={entry.id} className="thing" tabIndex={0} {...thing('menu-purchase', entry.id, purchaseLabel(entry))}
-      onClick={() => go(...orderPath(status, query), entry.id)} onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) go(...orderPath(status, query), entry.id); }}>
-      <span className="h-crece">{purchaseLabel(entry)}{!entry.source && ` (${entry.days.map((day) => t(`day.${day}`)).join(', ')})`}{entry.parent_id && ` (${t('purchase.additional').toLowerCase()})`} <span className="muted">{entry.lines.map((line) => line.name).join(', ')}</span></span>
-      <small>{[orderStatus(entry), paymentStatus(entry)].filter(Boolean).join(', ')}</small>
-      {status === 'open' && <button className="h-btn h-btn-s" onClick={(e) => { e.stopPropagation(); go(...orderPath(status, query), entry.id, 'receive'); }}>{t('purchase.record')}</button>}
-      {status === 'unreconciled' && <button className="h-btn h-btn-s" onClick={(e) => { e.stopPropagation(); go(...orderPath(status, query), entry.id, 'reconcile'); }}>{t('purchase.reconcile')}</button>}
-    </div>) : <Empty>{t(query ? 'purchase.searchEmpty' : status === 'all' ? 'purchase.empty' : `purchase.empty.${status}`)}</Empty>)}
-    </div>
-  </Page>;
+    {orders && (orders.length ? <ul className="rows card">
+      {orders.map((entry) => <li key={entry.id}>
+        <div>
+          <button className="link" onClick={() => go(...orderPath(status, query), entry.id)}>
+            {purchaseLabel(entry)}
+            {!entry.source && ` · ${entry.days.map((day) => t(`day.${day}`)).join(', ')}`}
+            {entry.parent_id && ` · ${t('purchase.additional')}`}
+          </button>
+          <div className="muted small">{entry.lines.map((line) => line.name).join(', ')}</div>
+          {paymentStatus(entry) && <div className="small">{paymentStatus(entry)}</div>}
+        </div>
+        <div className="purchase-list-actions">
+          <Badge tone={entry.status === 'received' ? 'ok' : entry.status === 'closed' ? 'neutral' : 'info'}>{orderStatus(entry)}</Badge>
+          {status === 'open' && <button className="btn btn-small"
+            onClick={() => go(...orderPath(status, query), entry.id, 'receive')}>{t('purchase.record')}</button>}
+          {status === 'unreconciled' && <button className="btn btn-small"
+            onClick={() => go(...orderPath(status, query), entry.id, 'reconcile')}>{t('purchase.reconcile')}</button>}
+        </div>
+      </li>)}
+    </ul> : <Empty icon="shopping">{t(query ? 'purchase.searchEmpty' : status === 'all' ? 'purchase.empty' : `purchase.empty.${status}`)}</Empty>)}
+  </>;
 }
 
 function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt, startReconciliation, focusReceive }) {
@@ -395,7 +421,7 @@ function MenuPurchaseDetail({ order, onUpdate, focusedLine, focusedReceipt, star
             <b>{deliveryLabel(delivery)}</b>
             <div className="meta">
               {delivery.lines.map((entry, index) => <FamilySourceLink key={`${entry.line_id}:${index}`} uri={familyReferenceHref(entry.item)}>
-                {entry.name} ({shown(entry.quantity, entry.unit)})
+                {entry.name} · {shown(entry.quantity, entry.unit)}
               </FamilySourceLink>)}
             </div>
             <div className="meta">
