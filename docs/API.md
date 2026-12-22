@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 112 tools (43 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 112 tools (42 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -304,7 +304,7 @@ Fit the planned week to the family agenda and to what expires. Ajustar la semana
 
 Reads the family agenda through the Hub (events between 18:30 and 21:30 leave less time to cook), the pantry with its dates and what was cooked lately, and looks for the fewest changes: what expires is cooked in time, busy evenings get quick dishes. Past and pinned days stay. The menu is not written: the result is a proposal on the week, with a reason per day, that the person keeps or discards in the menu. No model.
 
-*read-only, uses the network or other apps*
+*writes, uses the network or other apps*
 
 | Argument | Type | Required | Default |
 | --- | --- | --- | --- |

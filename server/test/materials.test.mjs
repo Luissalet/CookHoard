@@ -35,6 +35,16 @@ test('a recipe leaves as JSON-LD and comes back as the same recipe', async (t) =
   assert.match(preview.body.blocks[0].text, /300 g Arroz/);
 });
 
+test('a recipe says which page it came from, and one of your own does not', async (t) => {
+  const { get } = await kitchen(t);
+  const page = 'https://example.org/arroz';
+  const { uri } = await callTool('import_recipe_jsonld', { json_ld: JSON.stringify({ '@type': 'Recipe', url: page, name: 'Arroz de la página', recipeIngredient: ['300 g de arroz'], recipeInstructions: ['Cuece el arroz.'] }) });
+  const own = await callTool('save_recipe', { title: 'Arroz de casa', servings: 2, ingredients: [{ name: 'arroz', quantity: 100, unit: 'g' }], steps: ['Cuece el arroz.'] });
+  const { things } = (await get('/api/family/things?kind=recipe')).body;
+  assert.equal(things.find((x) => x.uri === uri).web, page);
+  assert.equal(things.find((x) => x.uri === own.uri).web, undefined);
+});
+
 test('a menu keeps its revision until a meal changes, and any day of the week opens it', async (t) => {
   const { get } = await kitchen(t);
   await callTool('plan_week');

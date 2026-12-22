@@ -260,6 +260,9 @@ export function kitchenProposals({ dataDir, tools, call }) {
     return { ...all, proposals: rows, counts: { proposals: rows.length, pending: rows.reduce((n, p) => n + p.counts.pending, 0) } };
   };
   proposals.list = (options = {}) => (String(options.uri ?? '').startsWith('hoard://cookhoard/pantry-place/') ? ofShelves(options) : list(options));
+  // Fitting the week only opens a proposal of its own: it runs as always, also when the agent has been asked to propose.
+  const plan = proposals.plan.bind(proposals);
+  proposals.plan = (name, args, options) => plan(name, args, name === 'menu_fit_week' ? { ...options, write: false } : options);
   proposals.tools(tools, { call, rehearse: REHEARSED, things: touched });
   return proposals;
 }

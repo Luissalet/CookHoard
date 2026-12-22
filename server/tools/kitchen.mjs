@@ -234,7 +234,7 @@ export const KITCHEN_TOOLS = [
       return { week, menu: freshWeek(state, week) };
     } }),
 
-  tool({ name: 'menu_fit_week', readOnly: true, openWorld: true, schema: z.object({ week: menuWeekArg, diet: z.array(z.string().min(1)).max(4).default([]) }),
+  tool({ name: 'menu_fit_week', openWorld: true, schema: z.object({ week: menuWeekArg, diet: z.array(z.string().min(1)).max(4).default([]) }),
     description: 'Fit the planned week to the family agenda and to what expires. Ajustar la semana.\nReads the family agenda through the Hub (events between 18:30 and 21:30 leave less time to cook), the pantry with its dates and what was cooked lately, and looks for the fewest changes: what expires is cooked in time, busy evenings get quick dishes. Past and pinned days stay. The menu is not written: the result is a proposal on the week, with a reason per day, that the person keeps or discards in the menu. No model.\nSinónimos: ajustar el menú, adaptar la semana, tardes ocupadas, aprovechar lo que caduca, no tirar comida',
     run: fitMenu }),
 

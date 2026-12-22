@@ -91,7 +91,8 @@ function recipeBlocks(recipe, lines, es) {
 function recipeThing(state, recipe, cooked) {
   const es = isSpanish(state);
   const mine = cooked.get(recipe.id) ?? [];
-  return thing('recipe', recipe.id, recipe.title, { created: recipe.createdAt, updated: recipe.updatedAt ?? recipe.source?.importedAt ?? recipe.createdAt,
+  const web = recipe.sourceUrl || recipe.source?.url;
+  return thing('recipe', recipe.id, recipe.title, { ...(/^https?:/.test(web ?? '') ? { web } : {}), created: recipe.createdAt, updated: recipe.updatedAt ?? recipe.source?.importedAt ?? recipe.createdAt,
     revision: `r-${recipe.revision ?? digest(recipe)}`,
     summary: [timesText(recipe, es), recipe.ingredients.slice(0, 4).map((i) => nameOf(state, i.ingredientId).toLowerCase()).join(', '),
       mine.length ? (es ? `hecha ${mine.length === 1 ? 'una vez' : `${mine.length} veces`}` : `cooked ${mine.length === 1 ? 'once' : `${mine.length} times`}`) : ''].filter(Boolean).join(' · ') });
@@ -149,7 +150,7 @@ export function kitchenThings(q, state = readKitchen()) {
   }
   for (const draft of state.drafts) {
     if (!wanted('recipe-draft', draft.id)) continue;
-    out.push(thing('recipe-draft', draft.id, draft.title, { created: draft.createdAt, updated: draft.createdAt, revision: `r-${digest(draft)}`,
+    out.push(thing('recipe-draft', draft.id, draft.title, { ...(/^https?:/.test(draft.url ?? '') ? { web: draft.url } : {}), created: draft.createdAt, updated: draft.createdAt, revision: `r-${digest(draft)}`,
       summary: es ? `Por revisar · ${draft.ingredients.length} ingredientes, ${draft.steps.length} pasos` : `To review · ${draft.ingredients.length} ingredients, ${draft.steps.length} steps` }));
   }
   if (q.wants('menu-day')) {
