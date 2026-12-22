@@ -70,7 +70,7 @@ CookHoard is a local web app (Express and React, on `http://127.0.0.1:5210` by d
 - **Orders** searches by store, reference or ingredient and filters orders in progress or finished. The order detail's back button keeps the search. Set or clear **Expected delivery** in the order detail. **Today** shows upcoming deliveries for this week and next week and overdue deliveries, with direct links to the orders. The family calendar also shows open deliveries with an expected date while CookHoard is running. Each entry opens the exact order.
 - The daily routine runs from 09:00 local time, with a catch-up at startup if today's run was missed. It emits `cookhoard.pantry.expiring` on the family bus for items that are overdue or due within two days.
 
-**Interface.** Tables with a detail panel: Today (the dish of the day, the week, dinner ideas, what expires), Recipes (a list with filters and each recipe as a printable sheet), Menu, Pantry (three shelves sorted by expiry), Shopping by aisle, Prices, Import and Settings. On a phone the detail fills the screen and the buttons stay within reach. The arrows walk the lists, Space shows a quick look, Ctrl K finds recipes and food and runs commands, and a long press does the same on a phone. Spanish and English, dark and light. The web app is installable.
+**Interface.** Family links land directly on recipes, recipe drafts, pantry items and price histories. From a recipe, jump to related items and open them in their own app. Spanish and a dark theme by default, with English and a light theme available in Settings. The web app is installable and has a mobile layout. Screens include Today, Recipes, Import, Pantry, Menu, Shopping, Prices and Settings.
 
 ## How to run it
 
