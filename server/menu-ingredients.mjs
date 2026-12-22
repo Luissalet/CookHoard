@@ -7,7 +7,7 @@ export function menuIngredients(menu, recipes, pantryIds, selectedDays) {
   for (const [index, day] of menu.days.entries()) {
     if (selectedDays && !selectedDays.includes(index + 1)) continue;
     const recipe = recipes.find((item) => item.id === day.recipeId);
-    if (!recipe) throw new Error(`Receta no encontrada para el día ${index + 1}.`);
+    if (!recipe) throw Object.assign(new Error(`Receta no encontrada para el día ${index + 1}.`), { status: 404, code: 'not_found' });
     const hasBase = Number.isFinite(recipe.servings) && recipe.servings > 0;
     if (day.servings != null && (!Number.isFinite(day.servings) || day.servings <= 0 || !hasBase)) {
       throw invalidQuantities(`No se pueden escalar las raciones del día ${index + 1}: revisa las raciones base de la receta y las del menú.`);

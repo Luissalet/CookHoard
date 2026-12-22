@@ -5,7 +5,7 @@ import { getPage, pageProblem } from '../net-policy.mjs';
 import { findJsonLdRecipe, parseJsonLdRecipe, htmlToText, parseRecipeText, looksLikeVideoUrl } from '@cookhoard/core';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { nowIso } from '../clock.mjs';
-import { recipeFromJsonLd, recipeSummary } from '../tools/common.mjs';
+import { fail, recipeFromJsonLd, recipeSummary } from '../tools/common.mjs';
 import { createDraft } from './drafts.mjs';
 import { importVideo } from './video.mjs';
 import { recipeSummaryByUrl } from './shared.mjs';
@@ -23,8 +23,8 @@ export function recipeFromHtml(html) {
 /** The page at `url` as { body, type, finalUrl }; a page that cannot be read throws a sentence for the person. */
 async function fetchPage(url) {
   const res = await getPage(url, { accept: 'html', timeoutMs: 10000, maxBytes: 2_000_000 });
-  if (!res.ok) throw new Error(pageProblem(res));
-  if (res.truncated || res.text_truncated) throw new Error('La página es demasiado grande para importar.');
+  if (!res.ok) fail(pageProblem(res));
+  if (res.truncated || res.text_truncated) fail('La página es demasiado grande para importar.');
   return { body: String(res.text ?? ''), type: String(res.content_type || res.headers?.['content-type'] || ''), finalUrl: res.final_url || res.url || url };
 }
 
@@ -55,5 +55,5 @@ export async function importRecipeUrl(url, { use_model = true } = {}) {
     const draft = await createDraft({ kind: 'web', url, canonicalUrl: finalUrl, sources: { web: text }, notes: { web: 'sin datos estructurados: leído del texto de la página' }, useModel: use_model });
     return { status: 'draft', draft, already_imported: false };
   }
-  throw new Error('No se encontró una receta en la página (ni datos estructurados ni una lista de ingredientes legible).');
+  fail('No se encontró una receta en la página (ni datos estructurados ni una lista de ingredientes legible).');
 }

@@ -259,7 +259,7 @@ test('a page without structured data becomes a draft; an invalid page keeps the 
   assert.equal(result.status, 'draft');
   assert.equal(result.draft.kind, 'web');
   assert.ok(result.draft.ingredients.length >= 4);
-  await assert.rejects(callTool('import_recipe_url', { url: `${base}/otra` }), /No se encontró una receta/);
+  await assert.rejects(callTool('import_recipe_url', { url: `${base}/otra` }), (error) => error.status === 400 && /No se encontró una receta/.test(error.message));
   const discarded = await callTool('recipe_draft_discard', { draft_id: result.draft.id });
   assert.equal(discarded.drafts_left, 0);
 });
