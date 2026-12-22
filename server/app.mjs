@@ -21,6 +21,7 @@ import { installRecipeRelated } from './related.mjs';
 import { installOpen } from './hoard-commons/fam-open.js';
 import { installMenuAgenda } from './agenda.mjs';
 import { installKitchenMaterials } from './materials.mjs';
+import { installKitchenMilestones } from './milestones.mjs';
 import { installUploads } from './uploads.mjs';
 import { installProposals, kitchenProposals } from './proposals.mjs';
 import { useProposals } from './week-fit.mjs';
@@ -87,6 +88,7 @@ export function createApp({ dataDir, allowedHosts = process.env.COOKHOARD_ALLOWE
   installOpen(app);
   installMenuAgenda(app);
   installKitchenMaterials(app);
+  installKitchenMilestones(app);
 
   if (serveStatic) {
     installCookCopilot(app, path.dirname(tokenFile));

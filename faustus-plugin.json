@@ -107,6 +107,7 @@
     ]
   },
   "x-family": {
+    "milestones": {"v": 1},
     "link_check": {"health_tool": "cookhoard_link_health"},
     "agenda": true,
     "materials": {
