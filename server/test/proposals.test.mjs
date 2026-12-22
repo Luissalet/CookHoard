@@ -69,3 +69,18 @@ test('a change of the pantry waits, and one the person made meanwhile is not ove
   const { items: [now] } = await callTool('pantry_list');
   assert.deepEqual([now.location, now.qty], ['congelador', 200]);
 });
+
+test('an ingredient written as a whole line keeps its amount, in the recipe and in a proposal', async (t) => {
+  const { http, agent } = await kitchen(t);
+  const { recipe } = await callTool('save_recipe', { title: 'Bizcocho de prueba', servings: 8, ingredients: ['250 g de harina', '3 huevos', 'sal al gusto', 'media cebolla'], steps: ['Mezclar.', 'Hornear 35 minutos.'] });
+  assert.deepEqual(recipe.ingredients.map((i) => [i.name, i.quantity ?? null, i.unit ?? null]), [['Harina', 250, 'g'], ['Huevo', 3, null], ['Sal', null, null], ['Cebolla', 0.5, null]]);
+  const { id } = await agent('proposal_open', { uri: `hoard://cookhoard/recipe/${recipe.id}`, request: 'Menos harina' });
+  await agent('update_recipe', { recipe_id: recipe.id, changes: { ingredients: ['180 g de harina', '4 huevos', 'sal al gusto', 'media cebolla'] } });
+  const { changes } = await http(`/api/family/proposals/${id}`);
+  assert.deepEqual(changes.map((c) => [c.before, c.after]), [['250 g', '180 g'], ['3', '4']]);
+  await http(`/api/family/proposals/${id}/decide`, { keep: 'all' });
+  const amounts = async () => (await callTool('get_recipe', { recipe_id: recipe.id })).ingredients.slice(0, 2).map((i) => [i.quantity, i.unit ?? null, i.note]);
+  assert.deepEqual(await amounts(), [[180, 'g', 'Harina'], [4, null, 'Huevo']]);
+  await http(`/api/family/proposals/${id}/undo`, { changes: 'all' });
+  assert.deepEqual(await amounts(), [[250, 'g', 'Harina'], [3, null, 'Huevo']]);
+});

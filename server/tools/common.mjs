@@ -109,9 +109,17 @@ export function ingredientRef(state, value, { create = false } = {}) {
   return null;
 }
 
-/** Recipe line input (name or object) → stored ingredient line; new names become user ingredients. */
+/** «250 g de harina» or «sal al gusto» given as a name: amount and name apart, so the line can be scaled, bought and seen when it changes. */
+function readLine(state, input) {
+  if (input.quantity !== undefined || knownId(input.name, lexOf(state))) return input;
+  const read = parseIngredientLine(input.name);
+  if (!read || (!read.quantity && !read.note)) return input;
+  return { ...input, name: read.name.slice(0, 100), quantity: read.quantity ?? undefined, unit: input.unit ?? read.unit ?? undefined, optional: input.optional ?? (read.optional || undefined), note: input.note || input.name };
+}
+
+/** Recipe line input (name, whole line or object) → stored ingredient line; new names become user ingredients. */
 export function mapIngredientLine(state, value) {
-  const input = typeof value === 'string' ? { name: value } : value;
+  const input = readLine(state, typeof value === 'string' ? { name: value } : value);
   const id = ingredientRef(state, input.name, { create: true });
   return { ingredientId: id, quantity: input.quantity, unit: input.unit, optional: input.optional, isCore: input.isCore, note: input.note || input.name };
 }

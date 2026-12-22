@@ -75,6 +75,7 @@ function writeRecipe(state, id, doc) {
       const at = before.findIndex((row) => row.id === line.id && row.name === line.name);
       const { qty, unit } = readAmount(line.amount);
       const kept = at >= 0 ? { ...old.ingredients[at] } : { ingredientId: ingredientRef(state, line.name, { create: true }), note: line.name };
+      if (at >= 0 && before[at].amount !== line.amount) kept.note = line.name;   // the line as it was written still says the old amount
       return { ...kept, quantity: qty, unit, optional: line.optional || undefined };
     }),
     steps: doc.steps.map((step) => ({ id: step.id, text: step.text, ...(step.minutes ? { timerSec: Math.round(step.minutes * 60) } : {}), ...(step.temperature ? { temperatureC: step.temperature } : {}) })),
