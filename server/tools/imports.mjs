@@ -84,8 +84,8 @@ export const IMPORT_TOOLS = [
     run: async ({ path: file, title, use_model }) => {
       const read = await docsExtract(file, { maxPages: 12, timeoutS: 240 });
       const text = String(read.text ?? '').trim().slice(0, 60_000);
-      if (!read.ok) return { status: 'reader_unavailable', why: read.error };
-      if (text.length < 20) return { status: 'no_text' };
+      if (!read.ok) return { status: 'reader_unavailable', why: read.error, message: `No se ha podido leer el archivo: ${read.error}` };
+      if (text.length < 20) return { status: 'no_text', message: 'No hay texto que leer en ese archivo. Con una foto más nítida o el texto pegado sale.' };
       const result = await importTextDraft({ text, title, use_model });
       deleteUpload(file);
       return result;
