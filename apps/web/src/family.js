@@ -86,10 +86,12 @@ export function FamilyRelated({ recipeId, uri, lang, t, onCount, onImport }) {
         const response = await fetch('/api/family/open', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ uri: item.uri, locator: item.locator, start: true }),
+          body: JSON.stringify({ uri: item.uri, locator: item.locator, start: true, mode: window.hoardGestures?.openMode?.() }),
         });
         const result = await response.json();
         if (response.ok && result.ok && result.opened) return;
+        // A phone, or a computer that is not the Hub's, has no window to bring: the page goes there itself (hoardGestures.arrive).
+        if (response.ok && result.ok && result.url && window.hoardGestures?.arrive) { window.hoardGestures.arrive(result); return; }
       } catch {
         // The resolver already supplied the corresponding browser address.
       }
