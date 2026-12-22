@@ -62,6 +62,10 @@ test('the bridge proxies to the running app, which records the call', async (t) 
   const bad = await client.callTool({ name: 'find_recipes', arguments: { limit: 999 } });
   assert.equal(bad.isError, true);
   assert.match(bad.content[0].text, /limit/);
+  // A place that is not there comes back with what the app says to put it right.
+  const lost = await talk('proposal_add', { proposal: opened.id, changes: [{ path: 'steps/7/text', after: 'Hervir diez minutos.' }] }, 'talk-1');
+  assert.equal(lost.isError, true);
+  assert.match(json(lost).hint, /^Places: /);
 });
 
 test('when the app is not running the bridge starts it and keeps working', async (t) => {

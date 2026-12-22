@@ -60,6 +60,8 @@ async function ensureRunning() {
 
 class Unreachable extends Error {}
 class OutcomeUnknown extends Error {}
+// What the app says beside the error: how to put it right, and between which ones to choose.
+const told = (from) => Object.fromEntries(['code', 'hint', 'candidates', 'details', 'issues'].filter((key) => from[key] !== undefined).map((key) => [key, from[key]]));
 
 async function proxy(tool, args, meta) {
   let token;
@@ -69,7 +71,7 @@ async function proxy(tool, args, meta) {
       body: JSON.stringify({ name: tool.name, arguments: args }), signal: AbortSignal.timeout(tool.openWorld ? 900000 : 120000) });
     const body = await response.json().catch(() => ({}));
     if (response.status === 401) throw new Unreachable('token rechazado');
-    if (!response.ok) throw Object.assign(new Error(body.error || `Error ${response.status}`), { app: true, code: body.code });
+    if (!response.ok) throw Object.assign(new Error(body.error || `Error ${response.status}`), { app: true, ...told(body) });
     return body;
   } catch (error) {
     if (error.app || error instanceof Unreachable) throw error;
@@ -106,7 +108,7 @@ for (const tool of [...TOOLS, ...PROPOSALS]) {
       if (error instanceof OutcomeUnknown) {
         return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: 'No se recibió la respuesta. El cambio puede haberse aplicado: consulta el estado antes de repetirlo.', status: 'outcome_unknown', outcome_unknown: true, reconcile_action: 'read_current_state_before_retry' }) }] };
       }
-      return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: error.message, ...(error.code ? { code: error.code } : {}) }) }] };
+      return { isError: true, content: [{ type: 'text', text: JSON.stringify({ error: error.message, ...told(error) }) }] };
     }
   });
 }
