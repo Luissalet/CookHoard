@@ -31,14 +31,43 @@ export default function ImportScreen() {
 }
 
 const READABLE = 'image/*,application/pdf,text/plain,.docx';
-/** Pick a file, or take a photo with the phone. */
+/** Pick a file, take a photo with the phone, drop it on the page or paste it. */
 function FilePick({ onFile, busy, label }) {
-  const { t } = useApp();
+  const { t, lang } = useApp();
   const pick = useRef(null);
   const camera = useRef(null);
+  const [over, setOver] = useState(false);
+  const latest = useRef(null);
+  latest.current = busy ? null : onFile;
+  useEffect(() => {
+    let depth = 0;
+    const carries = (event) => [...(event.dataTransfer?.types ?? [])].includes('Files');
+    const readable = (file) => file && (/^(image\/|application\/pdf|text\/plain)/.test(file.type) || /\.(docx|pdf|txt|jpe?g|png|webp|heic)$/i.test(file.name));
+    const enter = (event) => { if (!carries(event)) return; event.preventDefault(); depth += 1; setOver(true); };
+    const move = (event) => { if (carries(event)) event.preventDefault(); };
+    const leave = (event) => { if (carries(event) && --depth <= 0) { depth = 0; setOver(false); } };
+    const drop = (event) => {
+      if (!carries(event)) return;
+      event.preventDefault(); depth = 0; setOver(false);
+      const file = [...event.dataTransfer.files].find(readable);
+      if (file) latest.current?.(file);
+    };
+    // A screenshot or a copied file; pasted text still goes to whatever field has the focus.
+    const paste = (event) => {
+      const file = [...(event.clipboardData?.files ?? [])].find(readable);
+      if (file && latest.current) { event.preventDefault(); latest.current(file); }
+    };
+    window.addEventListener('dragenter', enter); window.addEventListener('dragover', move); window.addEventListener('dragleave', leave);
+    window.addEventListener('drop', drop); document.addEventListener('paste', paste);
+    return () => {
+      window.removeEventListener('dragenter', enter); window.removeEventListener('dragover', move); window.removeEventListener('dragleave', leave);
+      window.removeEventListener('drop', drop); document.removeEventListener('paste', paste);
+    };
+  }, []);
   const take = (event) => { const [file] = event.target.files ?? []; event.target.value = ''; if (file) onFile(file); };
   return (
     <div className="actions">
+      {over ? <div className="card drop-notice" role="status">{lang === 'en' ? 'Drop the file to read it' : 'Suelta el archivo para leerlo'}</div> : null}
       <button type="button" className="btn" disabled={busy} onClick={() => pick.current.click()}><Icon name="import" size={18} />{label}</button>
       <button type="button" className="btn pick-camera" disabled={busy} onClick={() => camera.current.click()}>{t('import.camera')}</button>
       <input ref={pick} type="file" accept={READABLE} hidden onChange={take} />

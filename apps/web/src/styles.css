@@ -270,3 +270,4 @@ details > summary { cursor: pointer; color: var(--hoard-text-muted); margin-bott
 [data-hoard-arrived] { outline: 2px solid var(--hoard-accent); outline-offset: 3px; }
 .pick-camera { display: none; }
 @media (max-width: 760px) { .pick-camera { display: inline-flex; } }
+.drop-notice { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 40; margin: 0; pointer-events: none; white-space: nowrap; border: 1px dashed var(--hoard-accent); }
