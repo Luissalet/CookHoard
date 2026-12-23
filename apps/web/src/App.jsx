@@ -12,6 +12,7 @@ import Prices from './screens/Prices.jsx';
 import Settings from './screens/Settings.jsx';
 import { parseRoute } from './family.js';
 import { useCopilotRefresh } from './copilot-hooks.js';
+import { useGestures } from './gestures.js';
 
 const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
@@ -54,6 +55,7 @@ export default function App() {
   }, []);
   useEffect(() => { refreshCounts(); }, [route.screen, refreshCounts]);
   useCopilotRefresh(refreshCounts);   // the sidebar counts follow what the assistant did
+  useGestures({ t, go, toast, refreshCounts });
 
   const value = useMemo(() => ({ t, lang, setLang, go, route, toast, refreshCounts }), [t, lang, setLang, go, route, toast, refreshCounts]);
   const Screen = { today: Today, recipes: Recipes, import: ImportScreen, pantry: Pantry, menu: Menu, shopping: Shopping, prices: Prices, settings: Settings }[route.screen];
