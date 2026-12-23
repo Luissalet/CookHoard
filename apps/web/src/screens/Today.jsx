@@ -7,6 +7,7 @@ import { ExpiryBadge, RecipeThumb, CostLine } from '../components/shared.jsx';
 import { fmtDate, fmtMoney, fmtMinutes, fmtQty } from '../format.js';
 
 import './today.css';
+import { thing } from '../marks.js';
 
 const dinnerLabels = {
   es: { time: 'Tiempo máximo', anyTime: 'Cualquier tiempo', have: 'Con lo que tengo', portions: 'Raciones', anyPortions: 'Según la receta', empty: 'No hay cenas con estos filtros.', unknown: 'Comprueba las cantidades' },
@@ -91,7 +92,7 @@ export default function Today() {
               <div className="leftovers">
                 <h3>{t('today.leftovers')}</h3>
                 {v.dinner.leftovers.map((l) => (
-                  <article key={l.ingredient_id} className="leftover">
+                  <article key={l.ingredient_id} className="leftover" {...thing('pantry-item', l.ingredient_id, l.title)}>
                     <div className="meta">
                       <button className="link" onClick={() => go('recipes', l.recipe_id)}>{l.title.replace(/^Sobras: /, '')}</button>
                       <span>{t('today.leftovers.remaining', { n: fmtQty(l.leftover_servings, lang) })}</span>
@@ -127,7 +128,7 @@ export default function Today() {
             ) : (
               <div className="dinner-list">
                 {dinner.options.map((o) => (
-                  <article key={o.recipe_id} className="dinner" onClick={() => go('recipes', o.recipe_id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') go('recipes', o.recipe_id); }}>
+                  <article key={o.recipe_id} className="dinner" {...thing('recipe', o.recipe_id, o.title)} onClick={() => go('recipes', o.recipe_id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') go('recipes', o.recipe_id); }}>
                     <RecipeThumb recipe={{ image: o.image }} />
                     <div className="dinner-body">
                       <h3>{o.title}</h3>
@@ -149,7 +150,7 @@ export default function Today() {
             {v.expiring.length === 0 ? <Empty icon="check">{t('today.expiring.empty')}</Empty> : (
               <ul className="rows">
                 {v.expiring.slice(0, 8).map((e) => (
-                  <li key={e.id}><span><button className="link" onClick={() => go('pantry', e.id)}>{e.name}</button>{e.leftover && !/^Sobras/i.test(e.name) ? <small className="muted"> · {t('pantry.leftover')}</small> : null}</span><ExpiryBadge days={e.days_left} kind={e.expiry_kind} /></li>
+                  <li key={e.id} {...thing('pantry-item', e.id, e.name)}><span><button className="link" onClick={() => go('pantry', e.id)}>{e.name}</button>{e.leftover && !/^Sobras/i.test(e.name) ? <small className="muted"> · {t('pantry.leftover')}</small> : null}</span><ExpiryBadge days={e.days_left} kind={e.expiry_kind} /></li>
                 ))}
               </ul>
             )}
@@ -161,7 +162,7 @@ export default function Today() {
             {planned ? (
               <>
                 <button className="chip-row" onClick={() => go('recipes', planned.recipe_id)}>
-                  <b>{planned.title}</b>{planned.servings ? <span className="muted">{t('stock.forServings', { n: planned.servings })}</span> : null}
+                  <b {...thing('recipe', planned.recipe_id, planned.title)}>{planned.title}</b>{planned.servings ? <span className="muted">{t('stock.forServings', { n: planned.servings })}</span> : null}
                 </button>
                 <div className="actions">
                   <button className="btn btn-primary" onClick={() => go('recipes', planned.recipe_id, 'cook', ...(planned.servings ? [planned.servings] : []))}>

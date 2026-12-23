@@ -10,6 +10,7 @@ import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 
 import MenuShopping from './MenuShopping.jsx';
 import MenuArchivePicker from '../components/MenuArchivePicker.jsx';
+import { thing } from '../marks.js';
 
 export default function Menu() {
   const { route } = useApp();
@@ -147,7 +148,7 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date, shopping }) {
               const pinned = pinPending?.day === i + 1 ? pinPending.pinned : Boolean(d.pinned);
               const portions = d.servings ?? (estimate?.recipe_id === d.recipeId ? estimate.servings : null);
               return (
-                <article key={i} className="day card" ref={day === i + 1 ? arrival : null} tabIndex={day === i + 1 ? -1 : undefined}>
+                <article key={i} className="day card" {...(week && state.data.week ? thing('menu-day', addDays(state.data.week, i), d.title) : {})} ref={day === i + 1 ? arrival : null} tabIndex={day === i + 1 ? -1 : undefined}>
                   <h3>{t(`day.${i + 1}`)}</h3>
                   <button className="link day-title" onClick={() => go('recipes', d.recipeId)}>{d.title}</button>
                   <div className="meta">

@@ -12,6 +12,7 @@ import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 import { fmtDate, fmtMinutes, fmtMoney, fmtQty } from '../format.js';
 import { clipFields } from '../copilot-context.js';
 import { FamilyLinks, FamilyRelated, FamilySourceLink, useFamilyArrival } from '../family.js';
+import { thing } from '../marks.js';
 
 export default function Recipes() {
   const { route } = useApp();
@@ -70,7 +71,7 @@ function RecipeList() {
       {result.data && rows.length === 0 ? <Empty>{t('recipes.none')}{active ? <> <button className="link" onClick={() => { setQuery(''); setMinutes(0); setDiets([]); setSource('all'); setSaved(false); }}>{t('recipes.clear')}</button></> : null}</Empty> : null}
       <div className="recipe-grid">
         {rows.map((r) => (
-          <article key={r.id} className="recipe-card" onClick={() => go('recipes', r.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') go('recipes', r.id); }}>
+          <article key={r.id} className="recipe-card" {...thing('recipe', r.id, r.title)} onClick={() => go('recipes', r.id)} tabIndex={0} onKeyDown={(e) => { if (e.key === 'Enter') go('recipes', r.id); }}>
             <RecipeThumb recipe={r} />
             <div className="recipe-card-body">
               <h3>{r.title}</h3>
@@ -120,7 +121,7 @@ function CookingHistory() {
       {rows.length ? (
         <ul className="rows card cook-history">
           {rows.map((m) => (
-            <li key={m.id} data-make-id={m.id}>
+            <li key={m.id} data-make-id={m.id} {...thing('recipe', m.recipeId, m.recipe_title)}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div>
                   <b>{fmtLocal(m.createdAt, lang, { day: 'numeric', month: 'short', year: 'numeric' })}</b> <small className="muted">{fmtLocal(m.createdAt, lang, { hour: '2-digit', minute: '2-digit' })}</small>{' · '}
@@ -208,7 +209,7 @@ function RecipeDetail({ id }) {
       <header className="recipe-head" ref={arrival} tabIndex={-1}>
         <RecipeThumb recipe={r} className="thumb-large" />
         <div>
-          <h1>{r.title}</h1>
+          <h1 {...thing('recipe', r.id, r.title)} data-hoard-drag="off">{r.title}</h1>
           <button type="button" className="link" onClick={() => document.getElementById('family-related')?.focus()}>
             {relatedCount ? t('family.relatedCount', { n: relatedCount }) : t('family.related')}
           </button>

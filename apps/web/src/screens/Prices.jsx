@@ -8,6 +8,7 @@ import { FamilySourceLink, useFamilyArrival } from '../family.js';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 import AddPrice from '../components/AddPrice.jsx';
 import PriceWatch from '../components/PriceWatch.jsx';
+import { thing } from '../marks.js';
 
 function Spark({ history, label }) {
   const points = history.slice().reverse();
@@ -88,7 +89,7 @@ function PriceBook() {
         <h2><Icon name="receipt" /> {t('prices.tickets')}</h2>
         {tickets.data && tickets.data.count === 0 ? <p className="muted">{t('prices.noTickets')}</p> : null}
         <ul className="rows">
-          {(tickets.data?.tickets ?? []).map((tk) => <li key={tk.id}><span><button className="link" onClick={() => go('prices', 'ticket', tk.id)}>{tk.store ?? t('ticket.result')}</button> <small className="muted">{fmtDate(tk.date, lang)}</small></span><span>{fmtMoney(tk.total, lang)}</span></li>)}
+          {(tickets.data?.tickets ?? []).map((tk) => <li key={tk.id} {...thing('ticket', tk.id, tk.store ?? t('ticket.result'))}><span><button className="link" onClick={() => go('prices', 'ticket', tk.id)}>{tk.store ?? t('ticket.result')}</button> <small className="muted">{fmtDate(tk.date, lang)}</small></span><span>{fmtMoney(tk.total, lang)}</span></li>)}
         </ul>
       </section>
 

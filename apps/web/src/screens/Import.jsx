@@ -8,6 +8,7 @@ import { daysUntil, fmtDate, fmtMoney, fmtQty } from '../format.js';
 import { FamilySourceLink, useFamilyArrival } from '../family.js';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 import { changedFields, clip, clipFields, rebaseForm } from '../copilot-context.js';
+import { thing } from '../marks.js';
 
 export default function ImportScreen() {
   const { t, go, route } = useApp();
@@ -210,7 +211,7 @@ function DraftsTab({ drafts }) {
       <ErrorNote error={drafts.error} onRetry={drafts.reload} t={t} />
       {drafts.data && rows.length === 0 ? <Empty icon="check">{t('draft.none')}</Empty> : null}
       {rows.map((d) => (
-        <article key={d.id} className="card draft-row" onClick={() => go('import', 'drafts', d.id)} tabIndex={0} role="link" onKeyDown={(e) => { if (e.key === 'Enter') go('import', 'drafts', d.id); }}>
+        <article key={d.id} className="card draft-row" {...thing('recipe-draft', d.id, d.title)} onClick={() => go('import', 'drafts', d.id)} tabIndex={0} role="link" onKeyDown={(e) => { if (e.key === 'Enter') go('import', 'drafts', d.id); }}>
           <RecipeThumb recipe={{ source: { thumbnail: d.thumbnail } }} />
           <div>
             <h3>{d.title}</h3>

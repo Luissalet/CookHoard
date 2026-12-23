@@ -8,6 +8,7 @@ import { fmtDate, fmtQty } from '../format.js';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 import { useFamilyArrival } from '../family.js';
 import { changedFields, rebaseForm, clipFields } from '../copilot-context.js';
+import { thing } from '../marks.js';
 
 const PLACES = ['nevera', 'despensa', 'congelador'];
 const UNITS = ['', 'ud', 'kg', 'g', 'L', 'ml', 'ración'];
@@ -63,7 +64,7 @@ export default function Pantry() {
           {place === 'all' ? <h2>{t(`pantry.${g.place}`)} <small className="muted">{g.items.length}</small></h2> : null}
           <ul className="pantry-list">
             {g.items.map((item) => (
-              <li key={item.id} ref={item.id === itemId ? arrival : null} tabIndex={item.id === itemId ? -1 : undefined}>
+              <li key={item.id} ref={item.id === itemId ? arrival : null} {...thing('pantry-item', item.id, item.name)} tabIndex={item.id === itemId ? -1 : undefined}>
                 <div className="pantry-main">
                   <b>{item.name}</b>
                   <span className="muted small">{item.qty ? `${fmtQty(item.qty, lang)} ${item.unit ?? ''}` : ''}{item.leftover ? ` · ${t('pantry.leftover')}` : ''}{item.opened_at ? ` · ${t('pantry.opened')} ${fmtDate(item.opened_at, lang)}` : ''}</span>

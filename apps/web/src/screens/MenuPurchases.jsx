@@ -13,6 +13,7 @@ import PurchaseTracking from '../components/PurchaseTracking.jsx';
 import PurchaseEstimate from '../components/PurchaseEstimate.jsx';
 import PurchaseMerchant from '../components/PurchaseMerchant.jsx';
 import PurchaseRemainder from '../components/PurchaseRemainder.jsx';
+import { thing } from '../marks.js';
 
 export default function MenuPurchases({ id, focusedLine, focusedReceipt, status = 'all', initialQuery = '', startReconciliation = false, focusReceive = false }) {
   const { go, lang, route, t, toast } = useApp();
@@ -144,7 +145,7 @@ export default function MenuPurchases({ id, focusedLine, focusedReceipt, status 
     {order && <MenuPurchaseDetail key={order.id} order={order} focusedLine={focusedLine} focusedReceipt={focusedReceipt}
       startReconciliation={startReconciliation} focusReceive={focusReceive} onUpdate={updateOrder} />}
     {orders && (orders.length ? <ul className="rows card">
-      {orders.map((entry) => <li key={entry.id}>
+      {orders.map((entry) => <li key={entry.id} {...thing('menu-purchase', entry.id, purchaseLabel(entry))}>
         <div>
           <button className="link" onClick={() => go(...orderPath(status, query), entry.id)}>
             {purchaseLabel(entry)}
