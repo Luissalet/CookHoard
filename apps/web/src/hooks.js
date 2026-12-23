@@ -18,6 +18,8 @@ export function useAsync(fn, deps = []) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   useEffect(() => { run(); }, [run]);
+  // Something was changed from the family's menu or undone from a notice.
+  useEffect(() => { document.addEventListener('cook-changed', run); return () => document.removeEventListener('cook-changed', run); }, [run]);
   return { ...state, reload: run, setData: (data) => setState((s) => ({ ...s, data })) };
 }
 

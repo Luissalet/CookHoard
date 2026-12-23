@@ -4,9 +4,17 @@ import {
   priceFor, lineCost, ingredientInfo, applyPurchase, reconcilePantry, round2, fold, isShoppingPending, unitInfo, manualShoppingItem,
   consumeLeftovers,
 } from '@cookhoard/core';
+import { randomUUID } from 'node:crypto';
 import { readKitchen, updateKitchen } from '../store.mjs';
 import { today } from '../clock.mjs';
 import { z, fail, tool, lexOf, nameOf, ingredientRef } from './common.mjs';
+
+// What «used up» took away, kept while the app runs so it can be put back exactly as it was.
+const usedUp = new Map();
+const rowsOf = (state, id) => ({ index: state.shopping.findIndex((row) => row.ingredientId === id),
+  row: state.shopping.find((row) => row.ingredientId === id) ?? null, record: state.pantry[id] ?? null });
+const snapshot = (state, id) => structuredClone(rowsOf(state, id));
+const sameAs = (a, b) => JSON.stringify([a.row, a.record]) === JSON.stringify([b.row, b.record]);
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa AAAA-MM-DD.');
 const placeEnum = z.enum(PLACES);
@@ -235,6 +243,44 @@ export const PANTRY_TOOLS = [
         return state;
       });
       return { ingredient_id, ...portions };
+    } }),
+
+  tool({ name: 'pantry_use_up', schema: z.object({ ingredient_id: z.string().min(1) }),
+    description: 'Take a finished item or leftovers out of the pantry, with an undo token. Gastar de la despensa.\nThe token works with pantry_undo_use_up while the app keeps running and nothing else has changed that item.\nSinónimos: se ha acabado, gastado, quitar de la nevera',
+    run: ({ ingredient_id }) => {
+      const before = snapshot(readKitchen(), ingredient_id);
+      if (!before.row?.checked) fail('Ese ingrediente no está en la despensa.');
+      updateKitchen((state) => {
+        if (state.pantry[ingredient_id]?.leftover) consumeLeftovers(state, ingredient_id);
+        else {
+          state.shopping = state.shopping.map((row) => row.ingredientId === ingredient_id ? { ...row, checked: false } : row);
+          delete state.pantry[ingredient_id];
+          reconcilePantry(state);
+        }
+        return state;
+      });
+      const undo = randomUUID();
+      usedUp.set(undo, { ingredient_id, before, after: snapshot(readKitchen(), ingredient_id) });
+      if (usedUp.size > 50) usedUp.delete(usedUp.keys().next().value);
+      return { ingredient_id, undo };
+    } }),
+
+  tool({ name: 'pantry_undo_use_up', schema: z.object({ undo: z.string().min(1) }),
+    description: 'Put back what pantry_use_up took out. Deshacer un gasto de la despensa.\nQuantity, place, expiry date and leftover portions come back as they were.\nSinónimos: deshacer, devolver a la nevera, no se había acabado',
+    run: ({ undo }) => {
+      const kept = usedUp.get(undo) || fail('Ya no se puede deshacer.');
+      const { ingredient_id, before, after } = kept;
+      if (!sameAs(snapshot(readKitchen(), ingredient_id), after)) fail('Ha cambiado desde entonces: no se puede deshacer.');
+      updateKitchen((state) => {
+        const at = state.shopping.findIndex((row) => row.ingredientId === ingredient_id);
+        if (at >= 0) state.shopping.splice(at, 1);
+        state.shopping.splice(before.index, 0, structuredClone(before.row));
+        if (before.record) state.pantry[ingredient_id] = structuredClone(before.record);
+        else delete state.pantry[ingredient_id];
+        return state;
+      });
+      usedUp.delete(undo);
+      return { ingredient_id, restored: true };
     } }),
 
   tool({ name: 'pantry_set', idempotent: true,

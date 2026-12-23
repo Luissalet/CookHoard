@@ -2,7 +2,7 @@
 
 Generated from the tool catalogue by `npm run docs:api` (version 0.2.0). Do not edit by hand: a test fails when this file is out of date.
 
-CookHoard has 112 tools (42 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
+CookHoard has 114 tools (42 read-only). The same catalogue is served three ways: the MCP bridge (`apps/mcp`), the agent routes of the app and the web interface.
 
 ## Endpoints
 
@@ -83,6 +83,8 @@ Requests must come from `localhost`, `127.0.0.1` or `[::1]`, or from a host list
 - [`recipe_draft_discard`](#recipe_draft_discard)
 - [`pantry_list`](#pantry_list)
 - [`pantry_consume_leftovers`](#pantry_consume_leftovers)
+- [`pantry_use_up`](#pantry_use_up)
+- [`pantry_undo_use_up`](#pantry_undo_use_up)
 - [`pantry_set`](#pantry_set)
 - [`shopping_list`](#shopping_list)
 - [`shopping_import_text`](#shopping_import_text)
@@ -942,6 +944,34 @@ Use the ingredient_id returned by record_cooking or what_to_cook. Omit servings 
 | `servings` | integer | no |  |
 
 Phrases: he comido sobras, gastar una ración, terminar las sobras
+
+### `pantry_use_up`
+
+Take a finished item or leftovers out of the pantry, with an undo token. Gastar de la despensa.
+
+The token works with pantry_undo_use_up while the app keeps running and nothing else has changed that item.
+
+*writes*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `ingredient_id` | string | yes |  |
+
+Phrases: se ha acabado, gastado, quitar de la nevera
+
+### `pantry_undo_use_up`
+
+Put back what pantry_use_up took out. Deshacer un gasto de la despensa.
+
+Quantity, place, expiry date and leftover portions come back as they were.
+
+*writes*
+
+| Argument | Type | Required | Default |
+| --- | --- | --- | --- |
+| `undo` | string | yes |  |
+
+Phrases: deshacer, devolver a la nevera, no se había acabado
 
 ### `pantry_set`
 

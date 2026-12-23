@@ -9,6 +9,7 @@ import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 import { useFamilyArrival } from '../family.js';
 import { changedFields, rebaseForm, clipFields } from '../copilot-context.js';
 import { thing } from '../marks.js';
+import { takeOut } from '../gestures.js';
 
 const PLACES = ['nevera', 'despensa', 'congelador'];
 const UNITS = ['', 'ud', 'kg', 'g', 'L', 'ml', 'ración'];
@@ -37,11 +38,7 @@ export default function Pantry() {
   async function usedUp(item) {
     setActionError(null);
     try {
-      if (item.leftover) await call('pantry_consume_leftovers', { ingredient_id: item.id });
-      else await call('set_kitchen_item', { ingredient_id: item.id, checked: false });
-      toast(item.leftover ? t('today.leftovers.finished') : `${item.name}: ${t('pantry.usedUp').toLowerCase()}`);
-      list.reload();
-      refreshCounts();
+      await takeOut([item.id], { message: item.leftover ? t('today.leftovers.finished') : `${item.name}: ${t('pantry.usedUp').toLowerCase()}`, toast, refresh: refreshCounts });
     } catch (problem) {
       setActionError(problem);
     }
@@ -64,7 +61,12 @@ export default function Pantry() {
           {place === 'all' ? <h2>{t(`pantry.${g.place}`)} <small className="muted">{g.items.length}</small></h2> : null}
           <ul className="pantry-list">
             {g.items.map((item) => (
-              <li key={item.id} ref={item.id === itemId ? arrival : null} {...thing('pantry-item', item.id, item.name)} tabIndex={item.id === itemId ? -1 : undefined}>
+              <li key={item.id} ref={item.id === itemId ? arrival : null} {...thing('pantry-item', item.id, item.name)} tabIndex={0} onKeyDown={(e) => {
+                // Supr on the focused row does what its tick does, only where the notice can undo it.
+                if (e.key !== 'Delete' || e.repeat || e.target !== e.currentTarget || !window.hoardGestures?.toast) return;
+                e.preventDefault();
+                usedUp(item);
+              }}>
                 <div className="pantry-main">
                   <b>{item.name}</b>
                   <span className="muted small">{item.qty ? `${fmtQty(item.qty, lang)} ${item.unit ?? ''}` : ''}{item.leftover ? ` · ${t('pantry.leftover')}` : ''}{item.opened_at ? ` · ${t('pantry.opened')} ${fmtDate(item.opened_at, lang)}` : ''}</span>

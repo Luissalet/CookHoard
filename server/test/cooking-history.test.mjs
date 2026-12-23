@@ -81,3 +81,25 @@ test('eating leftovers updates today and the pantry without adding a shopping it
   assert.equal((await callTool('pantry_list')).items.length, 0);
   assert.equal((await callTool('shopping_list')).count, 0);
 });
+
+test('using up leftovers or a pantry item can be undone exactly, unless it changed since', async (t) => {
+  setup(t);
+  const { recipe } = await callTool('save_recipe', { title: 'Test undo stew', steps: ['Cook.'], ingredients: ['arroz'] });
+  const { leftovers } = await callTool('record_cooking', { recipe_id: recipe.id, servings_made: 4, servings_eaten: 1 });
+  await callTool('pantry_set', { ingredient: 'Queso', qty: 0.5, unit: 'kg', place: 'nevera', expires_at: '2027-02-01' });
+  const items = async () => (await callTool('pantry_list')).items;
+  const before = await items();
+  const kitchen = () => structuredClone([readKitchen().shopping, readKitchen().pantry]);
+  for (const ingredient_id of [leftovers.ingredient_id, before.find(({ name }) => name === 'Queso').id]) {
+    const was = kitchen();
+    const { undo } = await callTool('pantry_use_up', { ingredient_id });
+    assert.equal((await items()).some(({ id }) => id === ingredient_id), false);
+    assert.deepEqual(await callTool('pantry_undo_use_up', { undo }), { ingredient_id, restored: true });
+    assert.deepEqual(kitchen(), was);
+    await assert.rejects(callTool('pantry_undo_use_up', { undo }));
+  }
+  assert.deepEqual(await items(), before);
+  const { undo } = await callTool('pantry_use_up', { ingredient_id: leftovers.ingredient_id });
+  await callTool('record_cooking', { recipe_id: recipe.id, servings_made: 3, servings_eaten: 1 });
+  await assert.rejects(callTool('pantry_undo_use_up', { undo }), /Ha cambiado/);
+});

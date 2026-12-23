@@ -24,7 +24,7 @@ CookHoard is a local web app (Express and React, on `http://127.0.0.1:5210` by d
 - A photo (also taken with the phone's camera), PDF or document of a recipe (chosen, dropped on the page or pasted) becomes a draft from **Import → Text** or with `import_recipe_file`; Kafka reads the text.
 
 **Pantry and ingredients**
-- Filter items by fridge, pantry or freezer. Edit quantities, mark an item as opened or used up, and set, estimate or clear its expiry. The pantry treats dates you enter as exact. It marks estimated dates with `≈` and shows how they were estimated. Uneaten portions recorded in the cooking history go into the fridge as leftovers with an estimated expiry.
+- Filter items by fridge, pantry or freezer. Edit quantities, mark an item as opened or used up, and set, estimate or clear its expiry. The pantry treats dates you enter as exact. It marks estimated dates with `≈` and shows how they were estimated. Uneaten portions recorded in the cooking history go into the fridge as leftovers with an estimated expiry. Using up an item or leftovers (its tick, or Delete on the focused row) can be undone from the notice.
 - Own ingredient dictionary: unknown ingredients are created on the fly; add ingredients with category, aliases and shelf life, and teach aliases (for example a ticket abbreviation) that apply to recipes and tickets from then on.
 
 **Tickets and prices**
