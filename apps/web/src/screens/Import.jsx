@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { call } from '../api.js';
+import { call, upload } from '../api.js';
 import { useApp } from '../App.jsx';
 import { useAsync } from '../hooks.js';
 import { Badge, Empty, ErrorNote, Field, Icon, Note, PageHeader, Segmented, Spinner } from '../components/ui.jsx';
@@ -27,6 +27,23 @@ export default function ImportScreen() {
       {tab === 'ticket' ? <TicketImport queue={queue} /> : null}
       {tab === 'drafts' ? <DraftsTab drafts={drafts} /> : null}
     </>
+  );
+}
+
+const READABLE = 'image/*,application/pdf,text/plain,.docx';
+/** Pick a file, or take a photo with the phone. */
+function FilePick({ onFile, busy, label }) {
+  const { t } = useApp();
+  const pick = useRef(null);
+  const camera = useRef(null);
+  const take = (event) => { const [file] = event.target.files ?? []; event.target.value = ''; if (file) onFile(file); };
+  return (
+    <div className="actions">
+      <button type="button" className="btn" disabled={busy} onClick={() => pick.current.click()}><Icon name="import" size={18} />{label}</button>
+      <button type="button" className="btn pick-camera" disabled={busy} onClick={() => camera.current.click()}>{t('import.camera')}</button>
+      <input ref={pick} type="file" accept={READABLE} hidden onChange={take} />
+      <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={take} />
+    </div>
   );
 }
 
@@ -119,6 +136,14 @@ function TextImport() {
     try { setDraft((await call('import_recipe_text', { text, ...(title ? { title } : {}), use_model: useModel })).draft); } catch (err) { setError(err); }
     setBusy(false);
   };
+  const readFile = async (file) => {
+    setBusy(true); setError(null); setDraft(null);
+    try {
+      const out = await call('import_recipe_file', { path: await upload(file), ...(title ? { title } : {}), use_model: useModel });
+      if (out.draft) setDraft(out.draft); else setError(new Error(out.status === 'no_text' ? t('import.file.empty') : out.why || t('import.needs')));
+    } catch (err) { setError(err); }
+    setBusy(false);
+  };
   return (
     <div className="stack">
       <form className="card form" onSubmit={submit}>
@@ -128,6 +153,10 @@ function TextImport() {
         <label className="check"><input type="checkbox" checked={useModel} onChange={(e) => setUseModel(e.target.checked)} />{t('import.useModel')}</label>
         <div className="actions"><button className="btn btn-primary" disabled={busy || text.trim().length < 10}><Icon name="text" size={18} />{t('import.text.go')}</button></div>
       </form>
+      <section className="card">
+        <h3>{t('import.file')}</h3>
+        <FilePick onFile={readFile} busy={busy} label={t('import.file.go')} />
+      </section>
       {busy ? <Spinner label={t('loading')} /> : null}
       <ErrorNote error={error} t={t} />
       {draft ? <DraftReview draft={draft} onDone={(id) => go('recipes', id)} onDiscard={() => setDraft(null)} /> : null}
@@ -330,6 +359,7 @@ function TicketImport({ queue }) {
         <form className="card form" onSubmit={(e) => { e.preventDefault(); run('file', () => call('ticket_import_file', { path: file.trim() })); }}>
           <Field label={t('ticket.file')} hint={t('ticket.file.hint')}><input value={file} onChange={(e) => setFile(e.target.value)} placeholder="C:\Tickets\mercadona.pdf" /></Field>
           <div className="actions"><button className="btn" disabled={!!busy || !file.trim()}>{t('ticket.file.go')}</button></div>
+          <FilePick busy={!!busy} label={t('import.file.go')} onFile={(picked) => run('file', async () => call('ticket_import_file', { path: await upload(picked) }))} />
         </form>
         <div className="card form">
           <h3>{t('ticket.mail')}</h3>

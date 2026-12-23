@@ -268,3 +268,5 @@ details > summary { cursor: pointer; color: var(--hoard-text-muted); margin-bott
 .recipe-head > div { min-inline-size: 0; }
 [data-family-links], .recipe-head h1 { overflow-wrap: anywhere; }
 [data-hoard-arrived] { outline: 2px solid var(--hoard-accent); outline-offset: 3px; }
+.pick-camera { display: none; }
+@media (max-width: 760px) { .pick-camera { display: inline-flex; } }

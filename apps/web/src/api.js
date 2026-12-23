@@ -18,3 +18,16 @@ export async function call(name, args = {}) {
 export async function health() {
   try { const r = await fetch('/api/health'); return r.ok ? await r.json() : null; } catch { return null; }
 }
+
+/** A photo or document picked in the browser, kept by the app while it is read. */
+export async function upload(file) {
+  let response;
+  try {
+    response = await fetch('/api/uploads', { method: 'POST', headers: { 'Content-Type': file.type || 'application/octet-stream' }, body: file });
+  } catch {
+    throw new ApiError('offline', 0, 'offline');
+  }
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new ApiError(body.error || `Error ${response.status}`, response.status, body.code);
+  return body.path;
+}
