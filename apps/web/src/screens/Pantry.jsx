@@ -9,6 +9,7 @@ import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 import { useFamilyArrival } from '../family.js';
 import { changedFields, rebaseForm, clipFields } from '../copilot-context.js';
 import { thing } from '../marks.js';
+import Proposals, { thingUri } from '../components/Proposals.jsx';
 import { takeOut } from '../gestures.js';
 
 const PLACES = ['nevera', 'despensa', 'congelador'];
@@ -23,15 +24,17 @@ export default function Pantry() {
   const place = fromPlace ? routePlace : selectedPlace;
   const [editing, setEditing] = useState(null);
   const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState('');
   const [actionError, setActionError] = useState(null);
   const list = useAsync(() => call('pantry_list', {}), []);
-  const items = (list.data?.items ?? []).filter((i) => itemId || place === 'all' || i.location === place);
+  const plain = (text) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const items = (list.data?.items ?? []).filter((i) => itemId || ((place === 'all' || i.location === place) && (!query.trim() || plain(i.name).includes(plain(query.trim())))));
   const target = list.data?.items.find((item) => item.id === itemId);
   const arrival = useFamilyArrival(Boolean(itemId), target?.name, (title) => { if (route.fromFamily) toast(t('family.arrived', { title })); });
   const placeArrival = useFamilyArrival(fromPlace, list.data && t(`pantry.${place}`), (title) => { if (route.fromFamily) toast(t('family.arrived', { title })); });
   const counts = list.data?.counts ?? {};
   useCopilotRefresh(() => { list.reload(); });
-  useCopilotContext(() => ({ view: { place } }));
+  useCopilotContext(() => ({ view: { place, ...(query ? { query } : {}) } }));
   // The item in the open form as the list has it now (the assistant may have changed it since the form opened).
   const current = editing ? (list.data?.items ?? []).find((i) => i.id === editing.id) ?? editing : null;
 
@@ -56,12 +59,14 @@ export default function Pantry() {
       <PageHeader title={t('pantry')} sub={list.data ? t(items.length === 1 ? 'pantry.item1' : 'pantry.items', { n: items.length }) : ''} arrivalRef={fromPlace ? placeArrival : undefined}>
         <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" size={16} />{t('pantry.add')}</button>
       </PageHeader>
+      <Proposals uri={thingUri('pantry-place', 'all')} onApplied={() => { list.reload(); refreshCounts(); }} />
       <Segmented value={place} onChange={(next) => { if (first) go('pantry'); setPlace(next); }} label={t('pantry')} options={[{ value: 'all', label: t('pantry.all'), count: list.data?.total }, ...PLACES.map((p) => ({ value: p, label: t(`pantry.${p}`), count: counts[p] }))]} />
+      {!itemId && (list.data?.total > 8 || query) ? <div className="search" style={{ marginBottom: 12 }}><Icon name="search" size={18} /><input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('pantry.search')} aria-label={t('pantry.search')} /></div> : null}
       <ErrorNote error={list.error} onRetry={list.reload} t={t} />
       <ErrorNote error={actionError} t={t} />
       {!list.data && list.loading ? <Spinner label={t('loading')} /> : null}
       {itemId && list.data && !target && !list.error ? <Empty>{t('family.missing')} <button className="link" onClick={() => go('pantry')}>{t('family.back')}</button></Empty> : null}
-      {list.data && !itemId && items.length === 0 ? <Empty>{t('pantry.empty')}</Empty> : null}
+      {list.data && !itemId && items.length === 0 ? <Empty>{t(query.trim() ? 'pantry.noMatch' : 'pantry.empty')}</Empty> : null}
       {grouped.map((g) => (
         <section key={g.place} className="card pantry-group">
           {place === 'all' ? <h2>{t(`pantry.${g.place}`)} <small className="muted">{g.items.length}</small></h2> : null}

@@ -10,6 +10,7 @@ import { useAsync } from '../hooks.js';
 import { Empty, ErrorNote, Field, Icon, Modal, PageHeader, Spinner } from '../components/ui.jsx';
 import { fmtMoney, fmtQty } from '../format.js';
 import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
+import Proposals, { thingUri } from '../components/Proposals.jsx';
 
 export default function Shopping() {
   const { route } = useApp();
@@ -139,6 +140,7 @@ function ShoppingList({ focusedItem }) {
           <Icon name="receipt" size={16} />{archiving ? t('loading') : t('shopping.archive')}
         </button>
       </PageHeader>
+      <Proposals uri={thingUri('shopping', 'current')} onApplied={() => { list.reload(); refreshCounts(); }} />
       {archive?.uri && <p className="small no-print" role="status">
         <FamilySourceLink key={archive.uri} uri={archive.uri}>{t('shopping.archiveOpen')}</FamilySourceLink>
       </p>}

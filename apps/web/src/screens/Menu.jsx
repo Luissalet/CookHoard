@@ -10,6 +10,7 @@ import { useCopilotContext, useCopilotRefresh } from '../copilot-hooks.js';
 
 import MenuShopping from './MenuShopping.jsx';
 import MenuArchivePicker from '../components/MenuArchivePicker.jsx';
+import Proposals, { thingUri } from '../components/Proposals.jsx';
 import { thing } from '../marks.js';
 
 export default function Menu() {
@@ -34,6 +35,7 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date, shopping }) {
   const [error, setError] = useState(null);
   const [agendaPending, setAgendaPending] = useState(null);
   const [pinPending, setPinPending] = useState(null);
+  const [proposed, setProposed] = useState(0);
   const menu = state.data?.menu;
   const archive = state.data?.menu_archive;
   const arrival = useFamilyArrival(Boolean(day) && !shopping, menu?.days[day - 1]?.title, (title) => {
@@ -48,6 +50,12 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date, shopping }) {
     setBusy(false);
   };
   const plan = () => act(() => call('plan_week', { week }));
+  // The week against the agenda and what expires: the answer is a proposal, to keep or discard day by day.
+  const fit = () => act(async () => {
+    const out = await call('menu_fit_week', { week });
+    if (out.changes.length) setProposed((n) => n + 1);
+    else toast(t(out.agenda_read ? 'menu.fitNothing' : 'menu.fitNoAgenda'));
+  });
   const change = (day) => act(() => call('change_menu_day', { day, week }));
   const addMissing = () => act(() => call('add_menu_missing', { week }), t('menu.added'));
   const archiveMenu = () => act(async () => {
@@ -109,6 +117,7 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date, shopping }) {
     <>
       <PageHeader title={t('menu')} sub={state.data ? t('menu.week', { date: fmtDate(state.data.week, lang, { day: 'numeric', month: 'long' }) }) : ''}>
         {week && <button className="btn btn-primary" onClick={plan} disabled={busy}><Icon name="menu" size={16} />{menu ? t('menu.replan') : t('menu.plan')}</button>}
+        {week && menu && <button className="btn" onClick={fit} disabled={busy}><Icon name="timer" size={16} />{t('menu.fit')}</button>}
         {week && menu && <button className="btn" onClick={addMissing} disabled={busy}><Icon name="shopping" size={16} />{t('menu.addMissing')}</button>}
         {menu && week !== 'next' && <button className="btn" onClick={copyToNextWeek} disabled={busy}>
           <Icon name="copy" size={16} />{t('menu.copyNextWeek')}
@@ -136,6 +145,7 @@ function MenuWeek({ week: requestedWeek, day: requestedDay, date, shopping }) {
         <label className="check"><input type="checkbox" checked={agendaPending ?? state.data.agenda_menu} disabled={busy}
           onChange={(event) => toggleAgenda(event.target.checked)} />{t('menu.agenda')}</label>
       </div>}
+      {week && state.data?.week && <Proposals uri={thingUri('menu-day', state.data.week)} turn={proposed} onApplied={() => { state.reload(); cost.reload(); refreshCounts(); }} />}
       <ErrorNote error={(!moving && error) || state.error} onRetry={state.reload} t={t} />
       {!state.data && state.loading ? <Spinner label={t('loading')} /> : null}
       {state.data && !menu ? <Empty icon="menu">{t(date ? 'menu.dateUnavailable' : week === 'next' ? 'menu.nextNone' : 'menu.none')}</Empty> : null}

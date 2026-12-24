@@ -13,6 +13,7 @@ import { fmtDate, fmtMinutes, fmtMoney, fmtQty } from '../format.js';
 import { clipFields } from '../copilot-context.js';
 import { FamilyLinks, FamilyRelated, FamilySourceLink, useFamilyArrival } from '../family.js';
 import { thing } from '../marks.js';
+import Proposals, { thingUri } from '../components/Proposals.jsx';
 
 export default function Recipes() {
   const { route } = useApp();
@@ -206,6 +207,7 @@ function RecipeDetail({ id }) {
   return (
     <article className="recipe-detail">
       <button className="link back" onClick={() => go('recipes')}><Icon name="left" size={16} />{t('recipes')}</button>
+      <Proposals uri={thingUri('recipe', id)} onApplied={() => recipe.reload()} />
       <header className="recipe-head" ref={arrival} tabIndex={-1}>
         <RecipeThumb recipe={r} className="thumb-large" />
         <div>
@@ -285,6 +287,7 @@ function RecipeDetail({ id }) {
             <div className="costbox">
               <h3>{t('recipe.nutrition')}</h3>
               <p className="small">{Object.entries(r.nutrition_per_serving).filter(([, v]) => typeof v === 'number').map(([k, v]) => `${t(`nutri.${k}`) === `nutri.${k}` ? k : t(`nutri.${k}`)}: ${Math.round(v)}`).join(' · ')}</p>
+              {r.nutrition_per_serving.not_counted?.length ? <p className="small muted">{t('recipe.notCounted', { list: r.nutrition_per_serving.not_counted.join(', ') })}</p> : null}
             </div>
           ) : null}
         </section>
