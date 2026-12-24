@@ -2,6 +2,7 @@
 // Recipes use their title and main ingredients. Purchases use their reference and ingredients.
 // The server queries all spheres with the current shared client.
 import * as famRelated from './hoard-commons/fam-related.js';
+import { installKnown } from './hoard-commons/fam-known.js';
 import { readKitchen } from './store.mjs';
 import { parse as parseFamilyUri } from './hoard-commons/fam-open.js';
 import { findPurchase, purchaseRelatedQuery } from './tools/purchases.mjs';
@@ -44,7 +45,8 @@ export function recipeOfRequest(query = {}, state = readKitchen()) {
 }
 
 /**
- * GET /api/family/related, /api/family/related/open and /api/family/related.js. Call it before installSpa.
+ * GET /api/family/related, /api/family/related/open and /api/family/related.js, and the known routes and script that
+ * the related element loads next to it. Call it before installSpa.
  * `ask` / `open` default to the shared package's related() / openTarget() (tests pass fakes only when they must).
  */
 export function installRecipeRelated(app, { ask = related, open = openTarget, timeoutS = 4 } = {}) {
@@ -70,5 +72,6 @@ export function installRecipeRelated(app, { ask = related, open = openTarget, ti
   app.get(SCRIPT_PATH, (req, res) => {
     res.set('Cache-Control', 'no-cache').type('application/javascript').send(relatedScript());
   });
+  if (typeof app.post === 'function') installKnown(app);
   return { installed: true, path: RELATED_PATH, script: SCRIPT_PATH };
 }

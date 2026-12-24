@@ -135,7 +135,7 @@ test('the memory failing answers ok:false with a reason, quickly', async (t) => 
 
 test('the element and the links script are served; the open and describe routes answer', async (t) => {
   const s = await serve(t);
-  for (const [url, file, mark] of [['/api/family/related.js', 'related.js', /customElements\.define\(TAG, HoardRelated\)/], ['/api/family/uri-links.js', 'uri-links.js', /enhance/]]) {
+  for (const [url, file, mark] of [['/api/family/related.js', 'related.js', /customElements\.define\(TAG, HoardRelated\)/], ['/api/family/uri-links.js', 'uri-links.js', /enhance/], ['/api/family/known.js', 'known.js', /hoard-known/]]) {
     const js = await fetch(s.base + url);
     assert.equal(js.status, 200, url);
     assert.match(js.headers.get('content-type'), /javascript/);
