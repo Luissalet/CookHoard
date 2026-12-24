@@ -35,19 +35,25 @@ export default function Pantry() {
   // The item in the open form as the list has it now (the assistant may have changed it since the form opened).
   const current = editing ? (list.data?.items ?? []).find((i) => i.id === editing.id) ?? editing : null;
 
+  // A double press would take the same thing out twice, and the second one has nothing left to take.
+  const leaving = useRef(new Set());
   async function usedUp(item) {
+    if (leaving.current.has(item.id)) return;
+    leaving.current.add(item.id);
     setActionError(null);
     try {
       await takeOut([item.id], { message: item.leftover ? t('today.leftovers.finished') : `${item.name}: ${t('pantry.usedUp').toLowerCase()}`, toast, refresh: refreshCounts });
     } catch (problem) {
       setActionError(problem);
+    } finally {
+      leaving.current.delete(item.id);
     }
   }
   const grouped = place === 'all' ? PLACES.map((p) => ({ place: p, items: items.filter((i) => i.location === p) })).filter((g) => g.items.length) : [{ place, items }];
 
   return (
     <>
-      <PageHeader title={t('pantry')} sub={list.data ? t('pantry.items', { n: items.length }) : ''} arrivalRef={fromPlace ? placeArrival : undefined}>
+      <PageHeader title={t('pantry')} sub={list.data ? t(items.length === 1 ? 'pantry.item1' : 'pantry.items', { n: items.length }) : ''} arrivalRef={fromPlace ? placeArrival : undefined}>
         <button className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" size={16} />{t('pantry.add')}</button>
       </PageHeader>
       <Segmented value={place} onChange={(next) => { if (first) go('pantry'); setPlace(next); }} label={t('pantry')} options={[{ value: 'all', label: t('pantry.all'), count: list.data?.total }, ...PLACES.map((p) => ({ value: p, label: t(`pantry.${p}`), count: counts[p] }))]} />

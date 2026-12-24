@@ -244,7 +244,7 @@ details > summary { cursor: pointer; color: var(--hoard-text-muted); margin-bott
   .table.prices th:nth-child(3), .table.prices td:nth-child(3), .table.prices th:nth-child(5), .table.prices td:nth-child(5) { display: none; }
   .recipe-grid { grid-template-columns: 1fr 1fr; gap: 10px; } .recipe-card .thumb { height: 100px; } .recipe-card-body { padding: 8px; } .recipe-card h3 { font-size: 14.5px; }
   .cooking { padding: 12px 16px 16px; } .cooking-text { font-size: 26px; } .draft-edit { flex-wrap: wrap; } .draft-edit .qty { width: 70px; } .draft-edit .unit { width: 76px; } .draft-edit .name { flex-basis: 100%; order: 3; }
-  .floating-bar { bottom: 72px; } .sticky-save { bottom: 72px; } .section-head .search { width: 100%; }
+  .floating-bar { bottom: 72px; margin-right: 64px; } .sticky-save { bottom: 72px; padding-right: 64px; } .section-head .search { width: 100%; }
 }
 @media (max-width: 420px) { .recipe-grid { grid-template-columns: 1fr; } .recipe-card { flex-direction: row; } .recipe-card .thumb { width: 96px; height: auto; min-height: 96px; }}
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

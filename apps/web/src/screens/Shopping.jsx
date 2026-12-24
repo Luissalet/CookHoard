@@ -130,7 +130,7 @@ function ShoppingList({ focusedItem }) {
 
   return (
     <>
-      <PageHeader title={t('shopping')} sub={data ? `${data.count}` : ''} arrivalRef={route.fromFamily ? arrival : undefined}>
+      <PageHeader title={t('shopping')} sub={data ? `${data.count} ${t('count.shopping_to_buy')}` : ''} arrivalRef={route.fromFamily ? arrival : undefined}>
         <button type="button" className="btn no-print" onClick={() => go('shopping', 'orders')}><Icon name="shopping" size={16} />{t('purchase.orders')}</button>
         <button className="btn" onClick={() => copy(data.text)} disabled={!data?.count}><Icon name="copy" size={16} />{t('shopping.copyText')}</button>
         <button className="btn" onClick={() => copy(data.markdown)} disabled={!data?.count}><Icon name="copy" size={16} />{t('shopping.copyMd')}</button>
